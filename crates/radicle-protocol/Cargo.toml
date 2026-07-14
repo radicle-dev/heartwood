@@ -9,9 +9,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [features]
-i2p = ["cypheraddr/i2p", "radicle/i2p"]
+i2p = ["radicle/i2p"]
 test = ["radicle/test", "qcheck"]
-tor = ["cypheraddr/tor", "radicle/tor"]
+tor = ["radicle/tor"]
 unstable-sha256 = [
   "radicle/unstable-sha256",
   "radicle-core/unstable-sha256",
@@ -21,7 +21,6 @@ unstable-sha256 = [
 [dependencies]
 bloomy = "1.2"
 bytes = { workspace = true }
-cypheraddr = { workspace = true, features = ["serde"] }
 fastrand = { workspace = true }
 log = { workspace = true, features = ["std"] }
 nonempty = { workspace = true, features = ["serialize"] }
@@ -43,3 +42,4 @@ radicle = { workspace = true, features = ["test"] }
 
 [lints]
 workspace = true
+
