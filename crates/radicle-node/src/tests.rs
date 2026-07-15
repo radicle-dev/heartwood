@@ -823,7 +823,7 @@ fn subscribe_since_advances_for_the_responding_peer_only() {
             cfg.local_time = now;
             cfg.config.limits.rate.outbound = RateLimit {
                 capacity,
-                fill_rate: 1.0,
+                fill_rate: 1,
             }
             .into();
         });

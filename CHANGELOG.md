@@ -48,6 +48,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `"policy": "allow", "scope": "all"` no longer seeds all repositories.
   Replace these keys with
   `"seedingPolicy": { "default": "allow", "scope": "all" }`.
+- The rate limits `node.limits.rate.{inbound,outbound}.fillRate` is now an 
+  integer. Configurations written by earlier versions
+  (e.g. by `rad auth`) contain `"fillRate": 5.0` and fail to load. One quick
+  way to fix is by running:
+  `perl -pi -e 's/("fillRate"\s*:\s*\d+)\.0+\b/$1/g' "$(rad path)/config.json"`
+  or, on Windows (PowerShell):
+  `$f = Join-Path (rad path) config.json; [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f) -replace '("fillRate"\s*:\s*\d+)\.0+\b', '$1'))`
+  Fractional fill rates are no longer supported and must be replaced with a
+  whole number.
 
 ## 1.11.0 - 2026-12-23
 

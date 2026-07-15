@@ -50,7 +50,9 @@ impl RateLimiter {
         !self
             .buckets
             .entry(addr)
-            .or_insert_with(|| TokenBucket::from_rate(tokens, now))
+            .or_insert_with(|| {
+                TokenBucket::new(tokens.capacity(), tokens.rate(), tokens.refill_exp(), now)
+            })
             .take(1, now)
     }
 }
@@ -58,38 +60,48 @@ impl RateLimiter {
 /// Any type that can be assigned a number of rate-limit tokens.
 pub trait AsTokens {
     /// Get the token capacity for this object.
-    fn capacity(&self) -> usize;
+    fn capacity(&self) -> u64;
+
     /// Get the refill rate for this object.
-    /// A rate of `1.0` means one token per second.
-    fn rate(&self) -> f64;
+    /// A rate of `1` means one token per refill.
+    fn rate(&self) -> u64;
+
+    // Get the refill exponent for this object.
+    // An exponent of `0` means one refill per second,
+    // an exponent of `1` means one refill every 2 seconds,
+    // an exponent of `2` means one refill every 4 seconds,
+    // etc.
+    fn refill_exp(&self) -> usize {
+        0
+    }
 }
 
 impl AsTokens for config::RateLimit {
-    fn rate(&self) -> f64 {
+    fn rate(&self) -> u64 {
         self.fill_rate
     }
 
-    fn capacity(&self) -> usize {
+    fn capacity(&self) -> u64 {
         self.capacity
     }
 }
 
 impl AsTokens for config::LimitRateInbound {
-    fn capacity(&self) -> usize {
+    fn capacity(&self) -> u64 {
         config::RateLimit::from(*self).capacity()
     }
 
-    fn rate(&self) -> f64 {
+    fn rate(&self) -> u64 {
         config::RateLimit::from(*self).rate()
     }
 }
 
 impl AsTokens for config::LimitRateOutbound {
-    fn capacity(&self) -> usize {
+    fn capacity(&self) -> u64 {
         config::RateLimit::from(*self).capacity()
     }
 
-    fn rate(&self) -> f64 {
+    fn rate(&self) -> u64 {
         config::RateLimit::from(*self).rate()
     }
 }
@@ -119,20 +131,6 @@ pub struct TokenBucket {
 }
 
 impl TokenBucket {
-    /// Convert the configured rate once, when we first see a host.
-    fn from_rate(limit: &impl AsTokens, now: LocalTime) -> Self {
-        let mut rate = limit.rate();
-        let mut exp = 0;
-        // Double the refill interval until it yields at least one token.
-        // A non-positive rate leaves the initial burst but never refills.
-        while rate > 0.0 && rate < 1.0 && exp < u64::BITS as usize {
-            rate *= 2.0;
-            exp += 1;
-        }
-        Self::new(limit.capacity() as u64, rate.round() as u64, exp, now)
-    }
-
-    #[must_use]
     pub fn new(
         tokens: u64,
         tokens_per_refill: u64,
@@ -188,16 +186,17 @@ mod test {
 
     use super::*;
 
-    #[test]
-    fn configured_rate_is_converted_once() {
-        for (rate, tokens, exp) in [(0.0, 0, 0), (0.25, 1, 2), (0.2, 2, 3), (5.0, 5, 0)] {
-            let config = config::RateLimit {
-                capacity: 3,
-                fill_rate: rate,
-            };
-            let bucket = TokenBucket::from_rate(&config, ZERO);
-            assert_eq!(bucket.tokens_per_refill, tokens);
-            assert_eq!(bucket.refill_interval_exp, exp);
+    impl AsTokens for (u64, u64, usize) {
+        fn capacity(&self) -> u64 {
+            self.0
+        }
+
+        fn rate(&self) -> u64 {
+            self.1
+        }
+
+        fn refill_exp(&self) -> usize {
+            self.2
         }
     }
 
@@ -240,7 +239,7 @@ mod test {
     #[test]
     fn limiter_refill() {
         let mut r = RateLimiter::default();
-        let t = (3, 0.25); // Three tokens burst. One token every 4 seconds.
+        let t = (3, 1, 2); // Three tokens burst. One token every 4 seconds.
         let a = Host::Dns(String::from("seed.radicle.example.com"));
         let n = arbitrary::r#gen::<NodeId>(1);
         let n = Some(&n);
@@ -279,12 +278,12 @@ mod test {
         assert_eq!(r.limit(a.clone(), n, &t, LocalTime::from_secs(60)), true); // Limited
     }
 
-    impl AsTokens for (usize, f64) {
-        fn capacity(&self) -> usize {
+    impl AsTokens for (u64, u64) {
+        fn capacity(&self) -> u64 {
             self.0
         }
 
-        fn rate(&self) -> f64 {
+        fn rate(&self) -> u64 {
             self.1
         }
     }
@@ -295,7 +294,7 @@ mod test {
     #[test]
     #[rustfmt::skip]
     fn limiter_multi() {
-        let t = (1, 1.0); // One token per second. One token burst.
+        let t = (1, 1); // One token per second. One token burst.
         let n = arbitrary::r#gen::<NodeId>(1);
         let n = Some(&n);
         let mut r = RateLimiter::default();
@@ -315,8 +314,8 @@ mod test {
     #[test]
     #[rustfmt::skip]
     fn limiter_different_rates() {
-        let t1 = (1, 1.0); // One token per second. One token burst.
-        let t2 = (2, 2.0); // Two tokens per second. Two token burst.
+        let t1 = (1, 1); // One token per second. One token burst.
+        let t2 = (2, 2); // Two tokens per second. Two token burst.
         let n = arbitrary::r#gen::<NodeId>(1);
         let n = Some(&n);
         let mut r = RateLimiter::default();
