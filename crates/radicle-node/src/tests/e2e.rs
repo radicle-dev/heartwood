@@ -1799,11 +1799,17 @@ fn clone_founder_without_identity_root() {
     let tmp = tempfile::tempdir().unwrap();
     let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
     let bob = Node::init(tmp.path(), config::relay("bob"), 37);
-    let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+    // Eve must accept the founder's legacy signed refs to exercise the root fallback.
+    let mut config = config::relay("eve");
+    config.fetch = serde_json::from_value(serde_json::json!({
+        "signedReferences": { "featureLevel": { "minimum": "none" } }
+    }))
+    .unwrap();
+    let eve = Node::init(tmp.path(), config, 42);
     let rid = alice.project("acme", "");
     let founder = alice.secret_key.clone();
 
-    let alice = alice.spawn();
+    let mut alice = alice.spawn();
     let mut bob = bob.spawn();
     bob.connect(&alice);
     bob.handle.seed(rid, Scope::All).unwrap();
@@ -1813,7 +1819,7 @@ fn clone_founder_without_identity_root() {
             .unwrap()
             .is_success()
     );
-    bob.disconnect(&alice);
+    bob.disconnect(&mut alice);
     drop(alice);
 
     let doc = {
@@ -2853,7 +2859,7 @@ fn catchup_on_refs_announcements() {
 
     alice.connect(&seed);
     seed.has_repository(&acme);
-    alice.disconnect(&seed);
+    alice.disconnect(&mut seed);
     bob.connect(&seed);
     bob.has_repository(&acme);
 
@@ -2863,7 +2869,7 @@ fn catchup_on_refs_announcements() {
 
     log::debug!(target: "test", "Waiting for seed to fetch Bob's refs from Bob..");
     seed.has_remote_of(&acme, &bob.id); // Seed fetches Bob's refs.
-    bob.disconnect(&seed);
+    bob.disconnect(&mut seed);
     bob.shutdown();
 
     log::debug!(target: "test", "Alice re-connects to the seed..");

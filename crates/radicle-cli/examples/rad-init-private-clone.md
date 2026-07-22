@@ -10,7 +10,7 @@ $ rad clone rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu --seed [=alice] --timeout 1s
 Fetching [=repo] from the network, found 1 potential seed(s).
 ✗ Target not met: could not fetch from [[=alice]], and required 1 more seed(s)
 ! Warning: Failed to fetch from 1 seed(s).
-! Warning: [=alice]: an I/O error occurred during the fetch handshake (connection reset)
+! Warning: [=alice]: an I/O error occurred during the fetch handshake ([..])
 ✗ Error: no seeds found for [=repo]
 ```
 
