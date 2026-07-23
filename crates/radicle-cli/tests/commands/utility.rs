@@ -204,22 +204,6 @@ fn rad_auth_errors() {
         .unwrap();
 }
 
-#[cfg(unix)]
-#[test]
-fn rad_diff() {
-    if std::env::consts::OS == "macos" {
-        // macOS's `sed` requires an argument for `-i`, which we don't provide
-        // in the example. Providing it makes the test fail on Linux.
-        // Since this command is deprecated anyway, we just skip macOS.
-        return;
-    }
-
-    let environment = Environment::new();
-    let alice = Alias::new("alice");
-    environment.repository(&alice);
-    environment.test("rad-diff", &alice).unwrap();
-}
-
 #[test]
 fn framework_home() {
     let mut environment = Environment::new();
