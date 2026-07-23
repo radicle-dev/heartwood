@@ -189,8 +189,7 @@ Run `cd heartwood` to go to the repository directory.
 
 ``` ~bob
 $ cd heartwood
-$ rad fork
-✓ Forked repository rad:[=repo] for [=bob]
+$ git push rad master
 ```
 
 ``` ~alice

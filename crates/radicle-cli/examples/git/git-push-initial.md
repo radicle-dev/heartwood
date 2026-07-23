@@ -1,9 +1,12 @@
-Bob has fetched the project but has not forked it yet. Only Alice has
-a namespace in the repository:
+If we have fetched a project into storage and have an existing working
+copy, then we still do not have a namespace in the stored repository,
+i.e. there is no ref hierarchy for our NID. This is demonstrated below
+where our NID is
+`z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk`:
 
 ```
 $ rad inspect --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --refs
-[=alice]
+z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
 └── refs
     ├── cobs
     │   └── xyz.radicle.id
@@ -16,20 +19,18 @@ $ rad inspect --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --refs
         └── sigrefs
 ```
 
-To remedy this, we can use the `rad fork` command for the project we
-wish to fork:
+To remedy this, we can push the default branch to our namespace:
 
 ```
-$ rad fork rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Forked repository ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] for [=bob]
+$ git push rad master
 ```
 
 Now, if we `rad inspect` the project's refs again we will see that we
 have a copy of the main set of refs:
 
 ```
-$ rad inspect --repo [=repo] --refs
-[=alice]
+$ rad inspect --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --refs
+z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
 └── refs
     ├── cobs
     │   └── xyz.radicle.id
@@ -40,7 +41,7 @@ $ rad inspect --repo [=repo] --refs
         ├── id
         ├── root
         └── sigrefs
-[=bob]
+z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
 └── refs
     ├── heads
     │   └── master
@@ -49,5 +50,5 @@ $ rad inspect --repo [=repo] --refs
         └── sigrefs
 ```
 
-We are now able to set up a remote in our own working copy of the
-project and push to our own fork.
+We can now continue pushing changes from our working copy to our own
+namespace.

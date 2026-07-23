@@ -536,11 +536,12 @@ fn fetch_followed_remotes() {
     let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
     let bob = Node::init(tmp.path(), config::relay("bob"), 37);
     let acme = alice.project("acme", "");
+    let repo = alice.storage.repository(acme).unwrap();
     let mut signers = Vec::with_capacity(5);
     {
         for i in 0..5 {
             let signer = SigningKey::mock(i);
-            rad::fork_remote(acme, &alice.id, &signer, &alice.storage).unwrap();
+            repo.initialize_namespace(&alice.id, &signer);
             signers.push(signer);
         }
     }
@@ -609,7 +610,8 @@ fn missing_remote() {
     assert!(result.is_success());
     log::debug!(target: "test", "Fetch complete with {}", bob.id);
 
-    rad::fork_remote(acme, &alice.id, &carol, &bob.storage).unwrap();
+    let repo = bob.storage.repository(acme).unwrap();
+    repo.initialize_namespace(&alice.id, &carol);
 
     alice.issue(
         acme,
@@ -902,7 +904,8 @@ fn clone() {
         .unwrap();
     assert!(result.is_success());
 
-    rad::fork(acme, &alice.signer, &alice.storage).unwrap();
+    let repo = alice.storage.repository(acme).unwrap();
+    repo.initialize_namespace(&bob.id, &alice.signer);
 
     let working = rad::checkout(
         acme,
@@ -1251,7 +1254,7 @@ mod historical_delegates {
         assert!(repo.is_ancestor_of(vote, deciding).unwrap());
 
         // Eve has a fork but no identity COB ref of her own.
-        rad::fork(rid, &eve, &alice.storage).unwrap();
+        repo.initialize_namespace(&alice.id, &eve);
         repo.clean(eve.public_key()).unwrap();
         assert_eq!(repo.identity_doc().unwrap().commit, removed);
         assert!(repo.remote(carol.public_key()).is_ok());
@@ -1523,7 +1526,7 @@ mod historical_delegates {
             .unwrap();
         assert_eq!(source.set_identity_head().unwrap(), next);
         source.sign_refs(&alice.signer).unwrap();
-        rad::fork_remote(rid, &alice.id, &eve.signer, &alice.storage).unwrap();
+        source.initialize_namespace(&alice.id, &eve.signer);
         let remotes = pull();
         assert!(!remotes.contains(&eve.id));
         assert!(!remotes.contains(bob.public_key()));
@@ -1675,7 +1678,11 @@ mod historical_delegates {
         let bob = SigningKey::mock(37);
         let eve = SigningKey::mock(42);
         let (rid, _, removed) = project(&mut alice, &bob, Removal::DecidingVote);
-        rad::fork_remote(rid, &alice.id, &eve, &alice.storage).unwrap();
+        alice
+            .storage
+            .repository(rid)
+            .unwrap()
+            .initialize_namespace(&alice.id, &eve);
 
         assert_eq!(alice.storage.clean(rid).unwrap(), vec![*eve.public_key()]);
         let repo = alice.storage.repository(rid).unwrap();
@@ -2276,13 +2283,15 @@ fn outdated_sigrefs() {
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(bob.storage.contains(&rid).unwrap());
-    rad::fork(rid, &bob.signer, &bob.storage).unwrap();
+    let repo = bob.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &bob.signer);
 
     eve.handle
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(eve.storage.contains(&rid).unwrap());
-    rad::fork(rid, &eve.signer, &eve.storage).unwrap();
+    let repo = eve.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &eve.signer);
 
     alice
         .handle
@@ -2385,13 +2394,15 @@ fn outdated_delegate_sigrefs() {
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(bob.storage.contains(&rid).unwrap());
-    rad::fork(rid, &bob.signer, &bob.storage).unwrap();
+    let repo = bob.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &bob.signer);
 
     eve.handle
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(eve.storage.contains(&rid).unwrap());
-    rad::fork(rid, &eve.signer, &eve.storage).unwrap();
+    let repo = eve.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &eve.signer);
 
     alice
         .handle
@@ -2683,13 +2694,15 @@ fn background_foreground_fetch() {
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(bob.storage.contains(&rid).unwrap());
-    rad::fork(rid, &bob.signer, &bob.storage).unwrap();
+    let repo = bob.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &bob.signer);
 
     eve.handle
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(eve.storage.contains(&rid).unwrap());
-    rad::fork(rid, &eve.signer, &eve.storage).unwrap();
+    let repo = eve.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &eve.signer);
 
     // Alice fetches Eve's fork and we make note of the sigrefs
     alice
@@ -3131,7 +3144,8 @@ fn fetch_does_not_contain_rad_sigrefs_parent() {
         .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
     assert!(bob.storage.contains(&rid).unwrap());
-    rad::fork(rid, &bob.signer, &bob.storage).unwrap();
+    let repo = bob.storage.repository(rid).unwrap();
+    repo.initialize_namespace(&alice.id, &bob.signer);
 
     let issue_id = alice.issue(
         rid,
@@ -3247,7 +3261,11 @@ fn identity_resurrect_propagates_via_scope_all_delegate() {
     // Create Bob's remote namespace in Alice's storage so threshold = 2 validates,
     // then add Bob as a co-delegate with threshold = 2.
     // Alice then proposes `r2` (making the repo private) and immediately redacts it.
-    rad::fork_remote(rid, &alice.id, &bob.secret_key, &alice.storage).unwrap();
+    alice
+        .storage
+        .repository(rid)
+        .unwrap()
+        .initialize_namespace(&alice.id, &bob.secret_key);
     let (root, r2, r2_redact) = {
         let repo = alice.storage.repository(rid).unwrap();
         let root = repo.identity_root().unwrap();
