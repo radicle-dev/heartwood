@@ -3,7 +3,7 @@ mod args;
 use std::ops::ControlFlow;
 
 use radicle::cob::{cache::Remove, issue, patch, store::access::ReadOnly};
-use radicle::storage::{self, ReadStorage, WriteStorage};
+use radicle::storage::{ReadStorage, WriteStorage};
 
 use crate::terminal as term;
 
@@ -22,7 +22,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     if args.no_confirm || term::confirm(format!("Clean {rid}?")) {
         let mut db = term::cob::cache_writer(&profile)?;
         let cleaned = storage.clean(rid)?;
-        if !path.exists() {
+        if !storage.path_of(&rid).exists() {
             Remove::<issue::Issue>::remove_all(&mut db, &rid)?;
             Remove::<patch::Patch>::remove_all(&mut db, &rid)?;
         } else if !cleaned.is_empty() {
