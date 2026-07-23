@@ -96,7 +96,7 @@ Any other seeds can also still fetch changes from Alice without any
 errors:
 
 ``` ~seed
-$ rad sync rad:[=repo] -f
+$ rad sync --repo rad:[=repo] -f
 Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=alice]

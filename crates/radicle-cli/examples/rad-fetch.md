@@ -18,7 +18,7 @@ our local storage. Note that the `seed` command can also be told to fetch
 by passing the `--fetch` option.
 
 ```
-$ rad sync --fetch [=repo]
+$ rad sync --fetch --repo [=repo]
 Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=alice]

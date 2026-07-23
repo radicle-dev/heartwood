@@ -28,7 +28,7 @@ Bob can now fetch the private repo without specifying a seed, because he knows
 that Alice has the repo after she announced her refs:
 
 ``` ~bob
-$ rad sync [=repo] --fetch
+$ rad sync --repo [=repo] --fetch
 Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 preferred seed(s).
 🌱 Fetched from [=alice]

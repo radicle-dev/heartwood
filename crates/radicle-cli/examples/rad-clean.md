@@ -29,7 +29,7 @@ $ rad inspect --sigrefs
 Now let's clean the `heartwood` project:
 
 ``` ~alice
-$ rad clean [=repo] --no-confirm
+$ rad clean --repo [=repo] --no-confirm
 Removed [=bob]
 ✓ Successfully cleaned [=repo]
 ```
@@ -49,7 +49,7 @@ Cleaning a repository again will remove no remotes, since we're
 already at the minimal set of remotes:
 
 ``` ~alice
-$ rad clean [=repo] --no-confirm
+$ rad clean --repo [=repo] --no-confirm
 ✓ Successfully cleaned [=repo]
 ```
 
@@ -57,7 +57,7 @@ Since Eve did not fork the repository, and has no refs of their own,
 when they run `rad clean` it will remove the project entirely:
 
 ``` ~eve
-$ rad clean [=repo] --no-confirm
+$ rad clean --repo [=repo] --no-confirm
 Removed [=alice]
 ✓ Successfully cleaned [=repo]
 ```
@@ -66,6 +66,6 @@ And attempting to clean the repository again, or any nonexistent
 repository, has no effect on the storage at all:
 
 ``` ~eve (fail)
-$ rad clean [=repo] --no-confirm
-✗ Error: repository [=repo] was not found
+$ rad clean --repo [=repo] --no-confirm
+✗ Error: failed to resolve path '[..]/z42hL2jL4XNk6K8oHQaSWfMgCL7ji': No such file or directory; class=Os (2); code=NotFound (-3)
 ```

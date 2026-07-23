@@ -2,7 +2,7 @@ Bob has fetched the project but has not forked it yet. Only Alice has
 a namespace in the repository:
 
 ```
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --refs
+$ rad inspect --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --refs
 [=alice]
 └── refs
     ├── cobs
@@ -28,7 +28,7 @@ Now, if we `rad inspect` the project's refs again we will see that we
 have a copy of the main set of refs:
 
 ```
-$ rad inspect [=repo] --refs
+$ rad inspect --repo [=repo] --refs
 [=alice]
 └── refs
     ├── cobs

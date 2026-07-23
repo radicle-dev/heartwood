@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Improvements
+
+- The way repository IDs are passed to CLI commands is unified accross the CLI:
+  Whenever the repository ID is optional (in most cases inferred from the
+  current working directory), it is now passed via `--repo`, and not a
+  positional argument (or `--rid`).
+
 ## 1.11.0 - 2026-12-23
 
 ### Improvements

@@ -151,7 +151,7 @@ Hints:
   ● accepted
   ● rejected:
     ✘ … by delegate votes   ↥ … by parent   ⇄ … by sibling
-$ rad inspect [=repo] --sigrefs
+$ rad inspect --repo [=repo] --sigrefs
 [=alice] [oid=:alice_refs] parent
 [=bob] [oid=:bob_refs] parent
 $ rad id accept [=add_eve:7]
@@ -180,7 +180,7 @@ Fetching [=repo] from the network, found 2 potential seed(s).
 🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 ✓ Synced with 4 seed(s)
-$ rad inspect [=repo] --sigrefs
+$ rad inspect --repo [=repo] --sigrefs
 [=alice] [oid=:updated_refs] parent
 [=bob] [=bob_refs] parent
 [=eve] [oid=:eve_refs] parent

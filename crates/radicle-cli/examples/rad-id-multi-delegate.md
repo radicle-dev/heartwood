@@ -1,7 +1,7 @@
 ``` ~alice
 $ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
 [oid=:add_bob]
-$ rad inspect --sigrefs rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad inspect --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --sigrefs
 [=alice] [..] parent
 [=bob] [..] parent
 [=eve] [oid=:eve_refs] parent
@@ -9,7 +9,7 @@ $ rad inspect --sigrefs rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
 
 ``` ~bob
 $ rad watch --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --node [=eve] -r 'refs/rad/sigrefs' -t [=eve_refs] -i 500 --timeout 5000ms
-$ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad sync --fetch --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
 Fetching ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=alice]
@@ -26,11 +26,11 @@ Hints:
   ● accepted
   ● rejected:
     ✘ … by delegate votes   ↥ … by parent   ⇄ … by sibling
-$ rad inspect [=repo] --sigrefs
+$ rad inspect --repo [=repo] --sigrefs
 [=alice] [..] parent
 [=bob] [..] root
 [=eve] [..] parent
-$ rad inspect [=repo] --delegates
+$ rad inspect --repo [=repo] --delegates
 did:key:[=alice] (alice)
 did:key:[=bob] (bob)
 $ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did:key:[=eve] --no-confirm
@@ -68,12 +68,12 @@ $ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did
 ```
 
 ``` ~alice
-$ rad sync --fetch [=repo]
+$ rad sync --fetch --repo [=repo]
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
 🌱 Fetched from [=eve]
 🌱 Fetched from [=bob]
-$ rad inspect [=repo] --delegates
+$ rad inspect --repo [=repo] --delegates
 did:key:[=alice] (alice)
 did:key:[=bob] (bob)
 $ rad id accept [=add_eve] --repo [=repo] --no-confirm
@@ -90,7 +90,7 @@ $ rad id accept [=add_eve] --repo [=repo] --no-confirm
 │ ✓ did:key:[=alice                                        ] alice (you) │
 │ ✓ did:key:[=bob                                          ] bob         │
 ╰────────────────────────────────────────────────────────────────────────╯
-$ rad inspect [=repo] --delegates
+$ rad inspect --repo [=repo] --delegates
 did:key:[=alice] (alice)
 did:key:[=bob] (bob)
 did:key:[=eve] (eve)
