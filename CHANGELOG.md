@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rad inspect`), nor via `-r` (previously accepted by `rad issue` and
   `rad cob`), nor as a
   positional argument (or `--rid`).
+- The deprecated command `rad node sessions` was removed.
+  Use `rad node status` instead.
 
 ## 1.11.0 - 2026-12-23
 
