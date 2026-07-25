@@ -40,7 +40,7 @@ pub const REPLAY_BATCH_SIZE: usize = 128;
 pub struct Cursor {
     time: Timestamp,
     node: String,
-    kind: String,
+    priority: i64,
     id: i64,
 }
 
@@ -50,7 +50,7 @@ impl Cursor {
         Self {
             time,
             node: String::new(),
-            kind: String::new(),
+            priority: 0,
             id: 0,
         }
     }
@@ -61,14 +61,20 @@ impl Cursor {
         until: Timestamp,
     ) -> Result<sql::CursorWithOwnership<'a>, Error> {
         let mut stmt = db.prepare(
-            "SELECT rowid, node, repo, type, message, signature, timestamp
+            "SELECT rowid, node, repo, type, message, signature, timestamp,
+                    -- Introduce the node before its inventory and refs at the same timestamp.
+                    CASE type
+                        WHEN 'node' THEN 0
+                        WHEN 'inventory' THEN 1
+                        ELSE 2
+                    END AS priority
              FROM announcements
-             WHERE (timestamp, node, type, rowid) > (?1, ?2, ?3, ?4) AND timestamp < ?5
-             ORDER BY timestamp, node, type, rowid",
+             WHERE (timestamp, node, priority, rowid) > (?1, ?2, ?3, ?4) AND timestamp < ?5
+             ORDER BY timestamp, node, priority, rowid",
         )?;
         stmt.bind((1, &self.time))?;
         stmt.bind((2, self.node.as_str()))?;
-        stmt.bind((3, self.kind.as_str()))?;
+        stmt.bind((3, self.priority))?;
         stmt.bind((4, self.id))?;
         stmt.bind((5, &until))?;
         Ok(stmt.into_iter())
@@ -299,7 +305,7 @@ impl Store for Database {
                 next = Some(Cursor {
                     time: row.try_read("timestamp")?,
                     node: row.try_read::<&str, _>("node")?.to_owned(),
-                    kind: row.try_read::<&str, _>("type")?.to_owned(),
+                    priority: row.try_read("priority")?,
                     id: row.try_read("rowid")?,
                 });
             }
