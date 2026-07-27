@@ -63,6 +63,7 @@ radicle-surf = { version = "0.30", path = "crates/radicle-surf", default-feature
 radicle-systemd = { version = "0.13.1", path = "crates/radicle-systemd" }
 radicle-term = { version = "0.19.2", path = "crates/radicle-term" }
 radicle-windows = { version = "0.1.1", path = "crates/radicle-windows" }
+radicle-varint = { version = "0.1", path = "crates/radicle-varint" }
 schemars = { version = "1.0.4", default-features = false }
 serde = { version = "1.0", default-features = false }
 serde_json = "1.0"
