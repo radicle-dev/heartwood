@@ -1733,7 +1733,7 @@ fn maintain_connections_checks_routes_before_recording_attempts() {
             .addresses_mut()
             .insert(
                 bob.nid(),
-                protocol::PROTOCOL_VERSION,
+                node::PROTOCOL_VERSION,
                 node::Features::default(),
                 &"bob".parse().unwrap(),
                 0,
