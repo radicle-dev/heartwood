@@ -5002,7 +5002,6 @@ version = "0.22.0"
 dependencies = [
  "backtrace",
  "bytes",
- "crossbeam-channel",
  "dhat",
  "fastrand",
  "getrandom 0.4.3",
