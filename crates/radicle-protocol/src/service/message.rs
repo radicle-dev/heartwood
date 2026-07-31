@@ -19,27 +19,29 @@ use crate::service::{Link, NodeId, Timestamp};
 use crate::wire;
 use crate::wire::Encode as _;
 
+const BLOAT: usize = (2 ^ 20) / (65 * (2 ^ 10));
+
 /// Maximum number of addresses which can be announced to other nodes.
 pub const ADDRESS_LIMIT: usize = 16;
 /// Upper bound on the number of remotes. See [`RefsAnnouncement::remote_limit`]
 /// for the limit in a particular repository.
-pub const REF_REMOTE_LIMIT: usize = 1024;
+pub const REF_REMOTE_LIMIT: usize = 1024 * BLOAT;
 /// Maximum size of an inventory consisting only of SHA-1 repositories
 /// that can be announced to other nodes.
-pub const INVENTORY_LIMIT_SHA1: usize = 2973;
+pub const INVENTORY_LIMIT_SHA1: usize = 2973 * BLOAT;
 
 /// Maximum size of an inventory consisting only of SHA-256 repositories
 /// that can be announced to other nodes.
 ///
 /// Calculated as `INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1) / (2 + git::Oid::LEN_SHA256)`
 #[cfg(feature = "unstable-sha256")]
-pub const INVENTORY_LIMIT_SHA_256: usize = 1923;
+pub const INVENTORY_LIMIT_SHA_256: usize = INVENTORY_LIMIT_BYTES / (2 + git::Oid::LEN_SHA256);
 
 /// Maximum size of an inventory in bytes,
 /// that can be announced to other nodes.
 ///
 /// Calculated as `INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1)`
-pub const INVENTORY_LIMIT_BYTES: usize = 65406;
+pub const INVENTORY_LIMIT_BYTES: usize = INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscribe {
