@@ -9,7 +9,6 @@ use radicle::git::{Oid, fmt::Qualified, refs::storage::cob_with_namespace};
 use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage::git::Repository;
-use radicle::storage::git::cob::DraftStore;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
 use radicle::storage::{self, ReadRepository as _, WriteRepository as _};
 use radicle::storage::{
@@ -301,10 +300,15 @@ impl FetchState {
             }
         }
 
-        let drafts = DraftStore::new(repo, local);
         let mut keep = BTreeSet::new();
         for (TypedId { type_name, id }, mut tips) in affected.into_values() {
-            let refs = object::Storage::objects(&drafts, &type_name, &id)?;
+            let refs = object::Storage::objects(repo, &type_name, &id)?;
+            let draft = radicle::git::refs::storage::draft::cob(&local, &type_name, &id);
+            match repo.reference_oid(&local, &draft.strip_namespace()) {
+                Ok(tip) => tips.push(tip),
+                Err(err) if err.is_not_found() => {}
+                Err(err) => return Err(radicle::storage::git::cob::ObjectsError::from(err).into()),
+            }
             tips.extend(
                 refs.iter()
                     .filter(|r| !changed.contains(r.name.as_str()))

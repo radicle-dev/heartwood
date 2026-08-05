@@ -690,8 +690,10 @@ fn fetch_preserves_only_required_cob_refs() {
 
     // Only Bob's COB ref needs this tip.
     let draft_tip = repo.reference_oid(&alice.id, &drafted).unwrap();
-    let drafts = radicle::storage::git::cob::DraftStore::new(&repo, bob.id);
-    cob::object::Storage::update(&drafts, &bob.id, &issue::TYPENAME, &draft, &draft_tip).unwrap();
+    let name = git::refs::storage::draft::cob(&bob.id, &issue::TYPENAME, &draft);
+    repo.raw()
+        .reference(name.as_str(), draft_tip.into(), true, "test")
+        .unwrap();
 
     // Eve deletes her tip and Carol replies to the first issue in the
     // same fetch as Alice's deletions. Only the surviving tips count.

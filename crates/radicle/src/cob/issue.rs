@@ -1637,21 +1637,25 @@ mod test {
 
     #[test]
     fn remove_preserves_tree_only_operations_in_our_draft() {
-        use crate::storage::git::cob::DraftStore;
-
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
         let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let local = node.signer.public_key();
-        let drafts = DraftStore::new(&*repo, *local);
+        let name = git::refs::storage::draft::cob(local, &TYPENAME, &id);
         let draft = store_entry(&repo, &node.signer, vec![tip], comment("Draft"));
-        cob::object::Storage::update(&drafts, local, &TYPENAME, &id, &draft).unwrap();
+        repo.backend
+            .reference(name.as_str(), draft.into(), true, "test")
+            .unwrap();
         assert_matches!(
             issues.remove(&id),
             Err(Error::Store(store::Error::RequiredRef(required))) if required == id
         );
 
-        cob::object::Storage::remove(&drafts, local, &TYPENAME, &id).unwrap();
+        repo.backend
+            .find_reference(name.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
         issues.remove(&id).unwrap();
         assert!(issues.get(&id).unwrap().is_none());
     }
@@ -2116,8 +2120,6 @@ mod test {
     #[test]
     fn clean_preserves_public_and_draft_ancestors() {
         use crate::storage::SignRepository as _;
-        use crate::storage::git::cob::DraftStore;
-        use radicle_cob::info::unreachable_authors;
 
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
@@ -2144,10 +2146,21 @@ mod test {
         write_cob_ref(&repo, &node.signer, &id, public);
         repo.sign_refs(&node.signer).unwrap();
         let draft = legacy_entry(&repo, &node.signer, vec![carol], &[close()]);
-        let drafts = DraftStore::new(&*repo, *local);
-        cob::object::Storage::update(&drafts, local, &TYPENAME, &id, &draft).unwrap();
+        let name = git::refs::storage::draft::cob(local, &TYPENAME, &id);
+        repo.backend
+            .reference(name.as_str(), draft.into(), true, "test")
+            .unwrap();
 
-        let missing = || unreachable_authors(&drafts, &TYPENAME, &id).unwrap();
+        let missing = || {
+            let mut refs = repo.objects(&TYPENAME, &id).unwrap();
+            refs.push(cob::object::Reference {
+                name: name.to_ref_string(),
+                target: cob::object::Commit {
+                    id: repo.backend.refname_to_id(name.as_str()).unwrap().into(),
+                },
+            });
+            radicle_cob::info::reachability(&*repo, &TYPENAME, &id, &refs).unreachable_authors
+        };
         // Our operation on Carol's branch is already unreachable.
         let before = missing();
         assert_eq!(before, BTreeSet::from([*local]));
