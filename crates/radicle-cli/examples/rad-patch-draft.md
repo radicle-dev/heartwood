@@ -39,7 +39,7 @@ $ rad patch show [=id]
 Once the patch is ready for review, we can use the `ready` command:
 
 ```
-$ rad patch ready [=id] --no-announce
+$ rad patch --no-announce ready [=id]
 ```
 
 ```
@@ -66,7 +66,7 @@ If for whatever reason, it needed to go back into draft mode, we could use
 the `--undo` flag:
 
 ```
-$ rad patch ready --undo [=id] --no-announce
+$ rad patch --no-announce ready --undo [=id]
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
 │ Title      Nothing yet                                   │

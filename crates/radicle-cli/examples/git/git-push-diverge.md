@@ -4,7 +4,7 @@ canonical head.
 First we add a second delegate, Bob, to our repo:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "" --delegate did:key:[=bob] --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji -q
+$ rad id -q --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji update --title "Add Bob" --description "" --delegate did:key:[=bob]
 [oid=:add_bob]
 ```
 

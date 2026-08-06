@@ -65,7 +65,7 @@ We can change the title and description of the patch itself by using a
 multi-line message (using two `--message` options here):
 
 ```
-$ rad patch edit [=id:7] --message "Add Metadata" --message "Add README & LICENSE" --no-announce
+$ rad patch --no-announce edit [=id:7] --message "Add Metadata" --message "Add README & LICENSE"
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title      Add Metadata                                  │

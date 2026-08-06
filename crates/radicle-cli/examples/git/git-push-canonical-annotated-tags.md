@@ -150,9 +150,9 @@ Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Remote bob added
 ✓ Remote-tracking branch bob/master created for [=bob]
-$ rad id update --title "Add Bob" --delegate did:key:[=bob] --no-confirm -q
+$ rad id -q --no-confirm update --title "Add Bob" --delegate did:key:[=bob]
 [oid=:add_bob]
-$ rad id update --title "Update canonical reference rules" --payload xyz.radicle.crefs rules '{ "refs/tags/*": { "threshold": 2, "allow": "delegates" }, "refs/tags/qa/*": { "threshold": 1, "allow": "delegates" } }' -q
+$ rad id -q update --title "Update canonical reference rules" --payload xyz.radicle.crefs rules '{ "refs/tags/*": { "threshold": 2, "allow": "delegates" }, "refs/tags/qa/*": { "threshold": 1, "allow": "delegates" } }'
 [oid=:update]
 ```
 
@@ -165,7 +165,7 @@ $ rad sync -f
 Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=alice]
-$ rad id accept [=update] -q
+$ rad id -q accept [=update]
 ```
 
 When Bob creates a new tag and pushes it, we see that there's a warning that

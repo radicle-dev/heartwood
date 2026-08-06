@@ -3,7 +3,7 @@ Alice allows Bob to fetch it, and Bob, without the updated identity document
 is able to fetch it by specifying Alice as a seed.
 
 ``` ~alice
-$ rad id update --title "Allow Bob" --description "" --allow did:key:[=bob] -q
+$ rad id -q update --title "Allow Bob" --description "" --allow did:key:[=bob]
 ...
 $ rad inspect --identity
 {

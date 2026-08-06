@@ -56,7 +56,7 @@ $ rad sync -f
 Fetching rad:[rid_key=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=alice]
-$ rad id accept [=branch_rules] -q
+$ rad id -q accept [=branch_rules]
 ```
 
 Bob immediately pushes a branch that matches the rule, thus populating and

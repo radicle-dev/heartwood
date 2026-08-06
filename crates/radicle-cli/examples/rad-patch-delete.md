@@ -32,7 +32,7 @@ $ rad patch comment [=id:7] -m "I think we should use MIT"
 ```
 
 ``` ~alice
-$ rad patch show [=id:7] -v
+$ rad patch show -v [=id:7]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title      Define LICENSE for project                                                                                                                                │
 │ Patch      [=id                                   ]                                                                                                                  │
@@ -85,7 +85,7 @@ To rad://[=repo]/[=alice]
 $ rad patch review [=id:7] --accept -m "LGTM!"
 ✓ Patch [=id:7] accepted
 ✓ Synced with 2 seed(s)
-$ rad patch show [=id:7] -v
+$ rad patch show -v [=id:7]
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title      Define LICENSE for project                                                                                                                                                                           │
 │ Patch      [=id                                   ]                                                                                                                                                             │
@@ -116,7 +116,7 @@ comment is dual-signed, so it remains valid without Bob's ref. His
 later review disappears when Alice fetches the deletion.
 
 ``` ~alice
-$ rad patch show [=id:7] -v
+$ rad patch show -v [=id:7]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title      Define LICENSE for project                                                                                                                                │
 │ Patch      [=id                                   ]                                                                                                                  │
@@ -146,6 +146,6 @@ $ rad patch delete [=id:7]
 ```
 
 ``` ~seed (fails)
-$ rad patch show --repo rad:[=repo] [=id:7] -v
+$ rad patch --repo rad:[=repo] show -v [=id:7]
 ✗ Error: Patch `[=id]` not found
 ```

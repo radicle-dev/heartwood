@@ -71,7 +71,7 @@ $ rad sync -f
 Fetching rad:[rid_key=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 🌱 Fetched from [=bob]
-$ rad id accept [=symbolic] -q
+$ rad id -q accept [=symbolic]
 ```
 
 As usual, alice works on "master".

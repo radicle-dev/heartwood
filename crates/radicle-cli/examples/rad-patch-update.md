@@ -49,7 +49,7 @@ Now, instead of using `git push` to update the patch, as we normally would,
 we run:
 
 ```
-$ rad patch update [=id] -m "Updated patch" --no-announce
+$ rad patch --no-announce update [=id] -m "Updated patch"
 [oid=:v2]
 ```
 
@@ -82,13 +82,13 @@ Updating the same head now creates a revision with a different base.
 Repeating the update with that base explicitly should do nothing.
 
 ```
-$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
+$ rad id -q update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }'
 [oid=:rules]
 $ git push rad [=h1]:refs/heads/accepted
-$ rad patch edit [=id] --target refs/heads/accepted --no-announce
-$ rad patch update [=id] -m "Update base" --no-announce
+$ rad patch --no-announce edit [=id] --target refs/heads/accepted
+$ rad patch --no-announce update [=id] -m "Update base"
 [oid=:v3]
-$ rad patch update [=id] --base [=h1] --no-message --no-announce
+$ rad patch --no-announce update [=id] --base [=h1] --no-message
 ```
 
 A push to the patch branch uses the same target. Again, specifying the
@@ -97,22 +97,22 @@ expected base explicitly leaves the revision unchanged.
 ```
 $ git commit -q --allow-empty -m "Another change"
 $ git push rad HEAD:refs/heads/patches/[=id]
-$ rad patch update [=id] --base [=h1] --no-message --no-announce
+$ rad patch --no-announce update [=id] --base [=h1] --no-message
 ```
 
 When the target cannot be resolved, an update needs an explicit base.
 
 ```
-$ rad patch edit [=id] --target refs/heads/missing --no-announce
+$ rad patch --no-announce edit [=id] --target refs/heads/missing
 ! Warning: head of the target branch `refs/heads/missing` could not be resolved because there is no rule that matches it
 ```
 
 ``` (fail)
-$ rad patch update [=id] --no-message --no-announce
+$ rad patch --no-announce update [=id] --no-message
 ✗ Error: head of the target branch `refs/heads/missing` could not be resolved because there is no rule that matches it
 ```
 
 ```
-$ rad patch update [=id] --base [=h2] --no-message --no-announce
+$ rad patch --no-announce update [=id] --base [=h2] --no-message
 [oid=:v5]
 ```

@@ -18,7 +18,7 @@ She allows Bob to view the repository. And when she syncs, one seed (Bob) gets
 the refs.
 
 ``` ~alice
-$ rad id update --title "Allow Bob" --description "" --allow did:key:[=bob] -q
+$ rad id -q update --title "Allow Bob" --description "" --allow did:key:[=bob]
 ...
 $ rad sync --announce --timeout 30s
 ✓ Synced with 1 seed(s)

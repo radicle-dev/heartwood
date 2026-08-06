@@ -11,7 +11,7 @@ $ rad inspect
 rad:[rid_key=:repo]
 $ git rev-parse HEAD
 [oid=:base]
-$ rad id update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+$ rad id -q --no-confirm update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob]
 [..]
 ```
 

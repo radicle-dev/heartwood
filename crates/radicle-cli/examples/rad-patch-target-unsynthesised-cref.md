@@ -4,7 +4,7 @@ Add a canonical reference rule for `accepted`. Initially no delegate has
 pushed the branch, so there is no quorum for `refs/heads/accepted`.
 
 ```
-$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
+$ rad id -q update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }'
 [..]
 ```
 

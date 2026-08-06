@@ -1,5 +1,5 @@
 ``` ~alice
-$ rad id update --title "Add Bob" --delegate did:key:[=bob] --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji -q
+$ rad id -q --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji update --title "Add Bob" --delegate did:key:[=bob]
 [oid=:add_bob]
 ```
 

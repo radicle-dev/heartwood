@@ -70,7 +70,7 @@ Finally, we do a review of the patch by hunk. The output of this command should
 match `git diff master -W100% -U5 --patience`:
 
 ```
-$ rad patch review --patch -U5 [=patch] --no-announce
+$ rad patch --no-announce review --patch -U5 [=patch]
 ╭──────────────────────╮
 │ .gitignore ❲deleted❳ │
 ├──────────────────────┤
@@ -117,7 +117,7 @@ $ rad patch review --patch -U5 [=patch] --no-announce
 Now let's accept these hunks one by one..
 
 ```
-$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ╭──────────────────────╮
 │ .gitignore ❲deleted❳ │
@@ -128,7 +128,7 @@ $ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
 ✓ Updated brain to [oid=:review1]
 ```
 ```
-$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ╭──────────────────────────────────────────────────────────╮
 │ DISCLAIMER.txt ❲created❳                                 │
@@ -139,7 +139,7 @@ $ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
 ✓ Updated brain to [oid=:review2]
 ```
 ```
-$ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept -U3 --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ╭─────────────────────────────╮
 │ MENU.txt                    │
@@ -155,7 +155,7 @@ $ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
 ✓ Updated brain to [oid=:review3]
 ```
 ```
-$ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept -U3 --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ╭───────────────────────────────────────╮
 │ MENU.txt                              │
@@ -172,7 +172,7 @@ $ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
 ```
 
 ```
-$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ╭────────────────────────────────────────────────────╮
 │ INSTRUCTIONS.txt -> notes/INSTRUCTIONS.txt ❲moved❳ │
@@ -181,7 +181,7 @@ $ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
 ```
 
 ```
-$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+$ rad patch --no-announce review --patch --accept --hunk 1 [=patch]
 ✓ Loaded existing review ([..]) for patch [=patch]
 ✓ All hunks have been reviewed
 ```

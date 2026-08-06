@@ -25,13 +25,13 @@ To rad://[rid_key=:repo]/[=alice]
 Retargeting to the same branch is a no-op (should not supply a warning):
 
 ```
-$ rad patch edit [=id:7] --target refs/heads/accepted --no-announce
+$ rad patch --no-announce edit [=id:7] --target refs/heads/accepted
 ```
 
 `rad patch edit --target` moves the patch to the default branch:
 
 ```
-$ rad patch edit [=id:7] --target delegates --no-announce
+$ rad patch --no-announce edit [=id:7] --target delegates
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title      Add new feature                               │
@@ -57,12 +57,12 @@ Retargeting to a branch that has a rule but no commits warns too, and is still
 allowed:
 
 ```
-$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
+$ rad id -q update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }'
 [..]
 ```
 
 ```
-$ rad patch edit [=id:7] --target refs/heads/accepted --no-message --no-announce
+$ rad patch --no-announce edit [=id:7] --target refs/heads/accepted --no-message
 ! Warning: canonical reference `refs/heads/accepted` is missing from local storage
 ```
 
@@ -70,7 +70,7 @@ $ rad patch edit [=id:7] --target refs/heads/accepted --no-message --no-announce
 patch:
 
 ``` (stderr) (fail)
-$ rad patch edit [=id:7] --revision missing --target delegates --no-announce
+$ rad patch --no-announce edit [=id:7] --revision missing --target delegates
 error: the argument '--revision <REVISION_ID>' cannot be used with '--target <TARGET>'
 
 Usage: rad patch edit --revision <REVISION_ID> --no-announce <PATCH_ID>
@@ -81,7 +81,7 @@ For more information, try '--help'.
 Editing only the title leaves the target unchanged:
 
 ```
-$ rad patch edit [=id:7] --message "Better title" --no-announce
+$ rad patch --no-announce edit [=id:7] --message "Better title"
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Better title                                   │

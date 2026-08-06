@@ -35,7 +35,7 @@ to the default branch, she must set the `threshold` to `2` when adding
 Bob as a delegate:
 
 ``` ~alice (fail)
-$ rad id update --repo [=repo] --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+$ rad id -q --no-confirm --repo [=repo] update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob]
 ✗ Error: failed to verify delegates for [=repo]
 ✗ Error: the threshold of 2 delegates cannot be met..
 ✗ Error: the delegate did:key:[=bob] is missing
@@ -59,7 +59,7 @@ Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
 🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
-$ rad id update --repo [=repo] --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+$ rad id -q --no-confirm --repo [=repo] update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob]
 [oid=:add_bob]
 $ rad sync
 Fetching [=repo] from the network, found 2 potential seed(s).
@@ -114,7 +114,7 @@ $ rad sync --announce --replicas 1
 Bob then adds Eve as a delegate:
 
 ``` ~bob
-$ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did:key:[=eve] --no-confirm -q
+$ rad id -q --no-confirm --repo [=repo] update --title "Add Eve" --description "" --delegate did:key:[=eve]
 [oid=:add_eve]
 $ rad sync
 Fetching [=repo] from the network, found 2 potential seed(s).

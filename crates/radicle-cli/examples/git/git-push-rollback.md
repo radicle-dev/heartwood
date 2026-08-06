@@ -4,7 +4,7 @@ First we add a second delegate, Bob, to our repo. We also change the threshold
 to 2:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --delegate did:key:[=bob] --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --threshold 2 -q
+$ rad id -q --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji update --title "Add Bob" --delegate did:key:[=bob] --threshold 2
 [oid=:add_bob]
 ```
 

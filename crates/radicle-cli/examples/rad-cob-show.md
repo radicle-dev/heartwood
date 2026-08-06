@@ -6,7 +6,7 @@ with other software components easier.
 First create an issue.
 
 ```
-$ rad issue open --title "spice harvester broken" --description "Fremen have attacked, maybe we went too far?" --no-announce
+$ rad issue --no-announce open --title "spice harvester broken" --description "Fremen have attacked, maybe we went too far?"
 ╭──────────────────────────────────────────────────╮
 │ Title   spice harvester broken                   │
 │ Issue   [oid=:issue                            ] │
@@ -80,7 +80,7 @@ $ rad cob show --repo [=repo] --type xyz.radicle.patch --object [=patch][=patch_
 Finally let's update the issue and see the output of `rad cob show` also changes.
 
 ```
-$ rad issue label [=issue:7] --add bug --no-announce
+$ rad issue --no-announce label [=issue:7] --add bug
 $ rad cob show --repo [=repo] --type xyz.radicle.issue --object [=issue]
 {"assignees":[],"title":"spice harvester broken","state":{"status":"open"},"labels":["bug"],"thread":{"comments":{"[=issue]":{"author":"[=alice]","reactions":[],"resolved":false,"body":"Fremen have attacked, maybe we went too far?","edits":[{"author":"[=alice]","timestamp":1671125284000,"body":"Fremen have attacked, maybe we went too far?","embeds":[]}]}},"timeline":["[=issue]"]}}
 ```

@@ -96,8 +96,8 @@ We can also label patches as well as assign DIDs to the patch to help
 organise your workflow:
 
 ```
-$ rad patch label [=id:7] --add fun --no-announce
-$ rad patch assign [=id:7] --add did:key:[=alice] --no-announce
+$ rad patch --no-announce label [=id:7] --add fun
+$ rad patch --no-announce assign [=id:7] --add did:key:[=alice]
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title      Define power requirements                     │
@@ -144,19 +144,19 @@ To rad://[=repo]/[=alice]
 And let's leave a quick comment for our team:
 
 ```
-$ rad patch comment [=id:7] --message 'I cannot wait to get back to the 90s!' --no-announce
+$ rad patch --no-announce comment [=id:7] --message 'I cannot wait to get back to the 90s!'
 ╭───────────────────────────────────────╮
 │ alice (you) now [base16{7}=:note]               │
 │ I cannot wait to get back to the 90s! │
 ╰───────────────────────────────────────╯
-$ rad patch comment [=id:7] --message 'My favorite decade!' --reply-to [=note] -q --no-announce
+$ rad patch -q --no-announce comment [=id:7] --message 'My favorite decade!' --reply-to [=note]
 [oid=:reply]
 ```
 
 If we realize we made a mistake in the comment, we can go back and edit it:
 
 ```
-$ rad patch comment [=id:7] --edit [=note] --message 'I cannot wait to get back to the 80s!' --no-announce
+$ rad patch --no-announce comment [=id:7] --edit [=note] --message 'I cannot wait to get back to the 80s!'
 ╭───────────────────────────────────────╮
 │ alice (you) now [=note]               │
 │ I cannot wait to get back to the 80s! │
@@ -166,7 +166,7 @@ $ rad patch comment [=id:7] --edit [=note] --message 'I cannot wait to get back 
 And if we really made a mistake, then we can redact the comment entirely:
 
 ```
-$ rad patch comment [=id:7] --redact [=reply:7] --no-announce
+$ rad patch --no-announce comment [=id:7] --redact [=reply:7]
 ✓ Redacted comment [=reply]
 ```
 
@@ -181,7 +181,7 @@ $ rad patch checkout [=id:7]
 We can also add a review verdict as such:
 
 ```
-$ rad patch review [=id:7] --accept --no-message --no-announce
+$ rad patch --no-announce review [=id:7] --accept --no-message
 ✓ Patch [=id:7] accepted
 ```
 
@@ -222,7 +222,7 @@ $ rad patch list
 If you make a mistake on the patch description, you can always change it!
 
 ```
-$ rad patch edit [=id:7] --message "Define power requirements" --message "Add requirements file" --no-announce
+$ rad patch --no-announce edit [=id:7] --message "Define power requirements" --message "Add requirements file"
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title      Define power requirements                     │

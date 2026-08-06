@@ -3,7 +3,7 @@ issue ref, the cache omits his tree-signed comment and her reply to it.
 Showing the issue suggests following Bob.
 
 ``` ~alice
-$ rad issue show [=issue] --repo [=repo] --header
+$ rad issue --repo [=repo] --header show [=issue]
 ╭──────────────────────────────────────────────────╮
 │ Title   Build fails                              │
 │ Issue   [=issue                                ] │
@@ -21,7 +21,7 @@ Once Alice follows Bob, the hint disappears even before she fetches his refs.
 ``` ~alice
 $ rad follow did:key:[=bob]
 ✓ Follow policy updated for [=bob]
-$ rad issue show [=issue] --repo [=repo] --header
+$ rad issue --repo [=repo] --header show [=issue]
 ╭──────────────────────────────────────────────────╮
 │ Title   Build fails                              │
 │ Issue   [=issue                                ] │
@@ -35,6 +35,6 @@ $ rad issue show [=issue] --repo [=repo] --header
 Until Alice fetches Bob's ref, updating the issue would discard her reply.
 
 ``` ~alice (fail)
-$ rad issue state [=issue] --solved --repo [=repo] --no-announce
+$ rad issue --no-announce --repo [=repo] state [=issue] --solved
 ✗ Error: store: update error: cannot update [=issue]: your tip [=tip] was pruned. Try fetching these namespaces: [=bob]
 ```

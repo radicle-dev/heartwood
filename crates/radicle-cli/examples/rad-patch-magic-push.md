@@ -3,7 +3,7 @@
 First, we update the identity document to add a canonical reference rule for a new `accepted` branch, allowing delegates to merge into it.
 
 ```
-$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
+$ rad id -q update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }'
 [..]
 ```
 
@@ -190,7 +190,7 @@ To rad://[=repo]/[=alice]
 This will create a third feature branch and verify that pushing to `refs/for/refs/heads/accepted` successfully opens a patch.
 
 ```
-$ rad patch show [=p3:7] -v
+$ rad patch show -v [=p3:7]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title      Initialize accepted branch                                                                                                                                │
 │ Patch      [=p3                                   ]                                                                                                                  │

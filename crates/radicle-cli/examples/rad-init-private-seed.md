@@ -2,7 +2,7 @@ Alice allows Bob to fetch this repo, but doesn't announce it, which means
 that Bob needs to know to fetch it from Alice.
 
 ``` ~alice
-$ rad id update --title "Allow Bob" --description "" --allow did:key:[=bob] -q
+$ rad id -q update --title "Allow Bob" --description "" --allow did:key:[=bob]
 [..]
 ```
 

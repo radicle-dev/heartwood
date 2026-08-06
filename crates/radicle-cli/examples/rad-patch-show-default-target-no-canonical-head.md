@@ -23,7 +23,7 @@ Then add Bob as a delegate with threshold `2` (Bob already has a fork,
 so the identity update succeeds):
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+$ rad id -q --no-confirm update --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob]
 [..]
 ```
 

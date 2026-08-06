@@ -92,7 +92,7 @@ To rad://[=repo]/[=bob]
 And let's leave a quick comment for our team:
 
 ```
-$ rad patch comment [=id] --message 'I cannot wait to get back to the 90s!' -q
+$ rad patch -q comment [=id] --message 'I cannot wait to get back to the 90s!'
 [oid=:comment]
 ✓ Synced with 1 seed(s)
 ```

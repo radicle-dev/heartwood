@@ -3,7 +3,7 @@ all three.
 
 ``` ~bob
 $ cd heartwood
-$ rad issue open --title "No license file" --description "…" -q
+$ rad issue -q open --title "No license file" --description "…"
 ✓ Synced with 1 seed(s)
 $ git commit -m "Change copyright" --allow-empty -q
 $ git push rad HEAD:bob/copy

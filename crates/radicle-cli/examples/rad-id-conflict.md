@@ -1,7 +1,7 @@
 First let's add Bob as a delegate, and sync the changes to Bob:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] --threshold 2 -q
+$ rad id -q update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] --threshold 2
 [oid=:add_bob]
 ```
 ``` ~bob
@@ -16,11 +16,11 @@ One thing that can happen is that two delegates propose a revision at the same
 time:
 
 ``` ~alice
-$ rad id update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"heart"' -q
+$ rad id -q update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"heart"'
 [oid=:alice_edit]
 ```
 ``` ~bob
-$ rad id update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"wood"' -q
+$ rad id -q update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"wood"'
 [oid=:bob_edit]
 ```
 
@@ -92,8 +92,8 @@ decides to go with Bob's proposal, so she redacts her own first and then
 accepts his:
 
 ``` ~alice
-$ rad id redact [=alice_edit:7] -q
-$ rad id accept [=bob_edit:7] -q
+$ rad id -q redact [=alice_edit:7]
+$ rad id -q accept [=bob_edit:7]
 $ rad id list
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title               Author                                                      Status     Created   Parent  │

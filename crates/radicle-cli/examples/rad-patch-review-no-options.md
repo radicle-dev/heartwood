@@ -9,14 +9,14 @@ $ rad cob list --repo [=repo] --type xyz.radicle.patch
 ```
 
 ``` (fail)
-$ rad patch review [=id:7] --no-message --no-announce
+$ rad patch --no-announce review [=id:7] --no-message
 ✗ Error: expected one of `--accept` or `--reject`, or supply a review message
 ```
 
 This time we will supply a message:
 
 ```
-$ rad patch review [=id:7] -m "Looks reasonable, no strong opinion." --no-announce
+$ rad patch --no-announce review [=id:7] -m "Looks reasonable, no strong opinion."
 ✓ Patch [=id:7] reviewed
 ```
 
@@ -26,6 +26,6 @@ Currently, there is no way to edit a review from the CLI.
 Note that the review command will still succeed, but with no effect:
 
 ```
-$ rad patch review [=id:7] -m "Changed my mind." --no-announce
+$ rad patch --no-announce review [=id:7] -m "Changed my mind."
 ✓ Patch [=id:7] reviewed
 ```

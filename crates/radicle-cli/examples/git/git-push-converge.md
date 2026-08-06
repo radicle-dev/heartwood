@@ -5,7 +5,7 @@ First we add our new delegates, Bob & Eve, to our repo, while also setting the
 `threshold` to `3`:
 
 ``` ~alice
-$ rad id update --title "Add Bob & Eve" --delegate did:key:[=bob] --delegate did:key:[=eve] --threshold 3 --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji -q
+$ rad id -q --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji update --title "Add Bob & Eve" --delegate did:key:[=bob] --delegate did:key:[=eve] --threshold 3
 [oid=:delegates]
 ```
 

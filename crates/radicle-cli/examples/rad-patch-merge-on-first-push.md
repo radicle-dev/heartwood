@@ -4,7 +4,7 @@ pushed to their default branch.
 Here we start off with Alice adding Bob as a delegate:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] -q
+$ rad id -q update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob]
 [oid=:add_bob]
 ```
 

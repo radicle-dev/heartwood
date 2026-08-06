@@ -3,7 +3,7 @@ Handle arbitrary COBs.
 First create an issue.
 
 ```
-$ rad issue open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply" --no-announce
+$ rad issue --no-announce open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply"
 ╭─────────────────────────────────────────────────────────╮
 │ Title   flux capacitor underpowered                     │
 │ Issue   [oid=:issue                            ]        │
@@ -110,7 +110,7 @@ date     Thu, 15 Dec 2022 17:28:04 +0000
 Finally let's updated the issue and see the `parent` header:
 
 ```
-$ rad issue label [=issue:7] --add bug --no-announce
+$ rad issue --no-announce label [=issue:7] --add bug
 $ rad cob log --repo [=repo] --type xyz.radicle.issue --object [=issue]
 commit   [oid=:label]
 resource [=identity]

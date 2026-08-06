@@ -67,7 +67,7 @@ We meant to stack the patches. To exclude the requirements commit from
 this patch, we create a new revision with that commit as its `base`:
 
 ```
-$ rad patch update [=p2:7] -b [=reqs] -m "Whoops, forgot to set the base" --no-announce
+$ rad patch --no-announce update [=p2:7] -b [=reqs] -m "Whoops, forgot to set the base"
 [oid=:v2]
 ```
 

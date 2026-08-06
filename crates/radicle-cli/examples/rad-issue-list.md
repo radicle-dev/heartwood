@@ -12,7 +12,7 @@ $ rad issue list
 We can now assign ourselves to the open issue.
 
 ```
-$ rad issue assign [=issue] --add did:key:[=alice] --no-announce
+$ rad issue --no-announce assign [=issue] --add did:key:[=alice]
 ```
 
 It will now also show up in the list of issues assigned to us.
@@ -29,7 +29,7 @@ $ rad issue list --assigned me
 If we now fix this issue, we can close it.
 
 ```
-$ rad issue state --solved [=issue] --no-announce
+$ rad issue --no-announce state --solved [=issue]
 ✓ Issue [=issue] is now solved
 ```
 

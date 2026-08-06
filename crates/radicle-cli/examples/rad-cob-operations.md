@@ -4,7 +4,7 @@ operations of a COB.
 To demonstrate, we will first create an issue and interact with it:
 
 ```
-$ rad issue open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply" --no-announce
+$ rad issue --no-announce open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply"
 ╭─────────────────────────────────────────────────────────╮
 │ Title   flux capacitor underpowered                     │
 │ Issue   [oid=:issue                            ]        │
@@ -13,13 +13,13 @@ $ rad issue open --title "flux capacitor underpowered" --description "Flux capac
 │                                                         │
 │ Flux capacitor power requirements exceed current supply │
 ╰─────────────────────────────────────────────────────────╯
-$ rad issue react [=issue] --to [=issue] --emoji ✨ --no-announce
-$ rad issue comment [=issue] --message "Max power!" --no-announce
+$ rad issue --no-announce react [=issue] --to [=issue] --emoji ✨
+$ rad issue --no-announce comment [=issue] --message "Max power!"
 ╭─────────────────────────╮
 │ alice (you) now [base16{7}=:note] │
 │ Max power!              │
 ╰─────────────────────────╯
-$ rad issue assign [=issue] --add did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-announce
+$ rad issue --no-announce assign [=issue] --add did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
 ```
 
 Now, let's see the list of operations using `rad cob log`:
