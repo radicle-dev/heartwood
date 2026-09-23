@@ -239,13 +239,17 @@ impl Session {
         }
     }
 
-    pub fn to_attempted(&mut self) {
-        assert!(
-            self.is_initial(),
-            "Can only transition to 'attempted' state from 'initial' state"
-        );
+    /// Move the session state to "attempted". Returns `false` if the session was not in the
+    /// "initial" state, in which case the session is left untouched.
+    #[must_use]
+    pub fn to_attempted(&mut self) -> bool {
+        if !self.is_initial() {
+            return false;
+        }
         self.state = State::Attempted;
         self.attempts += 1;
+
+        true
     }
 
     pub fn to_connected(&mut self, since: LocalTime) {

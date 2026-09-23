@@ -1234,15 +1234,25 @@ where
         true
     }
 
-    pub fn attempted(&mut self, nid: NodeId, addr: Address) {
-        debug!(target: "service", "Attempted connection to {nid} ({addr})");
+    pub fn attempted(&mut self, nid: NodeId, addr: Address) -> bool {
+        debug!(target: "service", "Attempted connection to {nid}@{addr}");
 
         if let Some(sess) = self.sessions.get_mut(&nid) {
-            sess.to_attempted();
+            if sess.to_attempted() {
+                return true;
+            }
+            warn!(
+                target: "service",
+                "Ignoring stale connection attempt to {nid}@{addr}: session is {sess}"
+            );
         } else {
             #[cfg(debug_assertions)]
             panic!("Service::attempted: unknown session {nid}@{addr}");
+
+            #[cfg(not(debug_assertions))]
+            warn!(target: "service", "Connection attempt to {nid}@{addr} has no session");
         }
+        false
     }
 
     pub fn listening(&mut self, local_addr: net::SocketAddr) {
