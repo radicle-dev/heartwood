@@ -837,6 +837,93 @@ fn clone_without_founder_namespace() {
     assert_eq!(cloned.identity_doc().unwrap().doc, doc);
 }
 
+fn downgrade_to_legacy_sigrefs(repo: &radicle::storage::git::Repository, signer: &SigningKey) {
+    let remote = signer.public_key();
+    let raw = repo.raw();
+
+    raw.find_reference(git::refs::storage::id_root(remote).as_str())
+        .unwrap()
+        .delete()
+        .unwrap();
+
+    let sigrefs = git::refs::storage::sigrefs(remote);
+    let canonical = repo
+        .references_of(remote)
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name.as_str() != git::refs::storage::SIGREFS_BRANCH.as_str())
+        .map(|(name, oid)| format!("{oid} {name}\n"))
+        .collect::<String>();
+    let signature =
+        radicle::crypto::signature::Signer::try_sign(signer, canonical.as_bytes()).unwrap();
+
+    let mut tree = raw.treebuilder(None).unwrap();
+    tree.insert("refs", raw.blob(canonical.as_bytes()).unwrap(), 0o100644)
+        .unwrap();
+    tree.insert(
+        "signature",
+        raw.blob(&signature.to_vec()).unwrap(),
+        0o100644,
+    )
+    .unwrap();
+    let tree = raw.find_tree(tree.write().unwrap()).unwrap();
+    let author =
+        git::raw::Signature::now(&remote.to_string(), "anonymous@radicle.example.com").unwrap();
+    let commit = raw
+        .commit(None, &author, &author, "Update signed refs\n", &tree, &[])
+        .unwrap();
+    raw.reference(sigrefs.as_str(), commit, true, "legacy sigrefs")
+        .unwrap();
+}
+
+#[test]
+fn clone_founder_without_identity_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let bob = Node::init(tmp.path(), config::relay("bob"), 37);
+    let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+    let rid = alice.project("acme", "");
+    let founder = alice.secret_key.clone();
+
+    let alice = alice.spawn();
+    let mut bob = bob.spawn();
+    bob.connect(&alice);
+    bob.handle.seed(rid, Scope::All).unwrap();
+    assert!(
+        bob.handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+    bob.disconnect(&alice);
+    drop(alice);
+
+    let doc = {
+        let repo = bob.storage.repository(rid).unwrap();
+        downgrade_to_legacy_sigrefs(&repo, &founder);
+        repo.identity_doc().unwrap().doc
+    };
+
+    let mut eve = eve.spawn();
+    eve.connect(&bob);
+    eve.handle.seed(rid, Scope::All).unwrap();
+
+    assert!(
+        eve.handle
+            .fetch(rid, bob.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+
+    let cloned = eve.storage.repository(rid).unwrap();
+    assert!(
+        cloned
+            .reference_oid(founder.public_key(), &git::refs::storage::IDENTITY_ROOT)
+            .is_err()
+    );
+    assert_eq!(cloned.identity_doc().unwrap().doc, doc);
+}
+
 #[test]
 fn fetch_up_to_date() {
     let tmp = tempfile::tempdir().unwrap();

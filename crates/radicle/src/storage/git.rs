@@ -1010,13 +1010,22 @@ impl ReadRepository for Repository {
                 // or does not have `rad/root`, attempt to find the root
                 // by walking backwards from `rad/id`, which tracks the
                 // head of the identity COB.
-                let root = self.identity_root().map_err(|err| {
-                    if err.is_not_found() {
-                        RepositoryError::Doc(DocError::Missing)
-                    } else {
-                        err
-                    }
-                })?;
+                let root = self
+                    .identity_root()
+                    .or_else(|err| {
+                        if err.is_not_found() {
+                            self.founder_identity_root(founder)
+                        } else {
+                            Err(err)
+                        }
+                    })
+                    .map_err(|err| {
+                        if err.is_not_found() {
+                            RepositoryError::Doc(DocError::Missing)
+                        } else {
+                            err
+                        }
+                    })?;
 
                 log::debug!(target: "storage", "Obtained identity COB root commit '{root}' via identity root of the repository.");
                 root
@@ -1148,6 +1157,14 @@ impl SignRepository for Repository {
 }
 
 impl Repository {
+    fn founder_identity_root(&self, founder: &RemoteId) -> Result<Oid, RepositoryError> {
+        let head = self.identity_head_of(founder)?;
+        let root = self.identity_root_at(head)?;
+
+        log::debug!(target: "storage", "Obtained identity COB root commit '{root}' via '{}' in namespace of founder '{founder}' of identity document '{}'.", git::refs::storage::IDENTITY_BRANCH.as_str(), self.id);
+        Ok(root)
+    }
+
     fn sign_refs_with(
         &self,
         signer: &impl crypto::Signer,
@@ -1282,6 +1299,34 @@ mod tests {
                 "refs/rad/sigrefs"
             ]
         );
+    }
+
+    #[test]
+    fn canonical_identity_head_without_founder_identity_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let signer = SigningKey::mock(54);
+        let storage = Storage::open(tmp.path().join("storage"), fixtures::user()).unwrap();
+
+        transport::local::register(storage.clone());
+
+        let (rid, _, _, _) =
+            fixtures::project(tmp.path().join("project"), &storage, &signer).unwrap();
+        let repo = storage.repository(rid).unwrap();
+        let expected = repo.canonical_identity_head().unwrap();
+
+        let founder = signer.public_key();
+        repo.raw()
+            .find_reference(git::refs::storage::id_root(founder).as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+        repo.raw()
+            .find_reference(CANONICAL_IDENTITY.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+
+        assert_eq!(repo.canonical_identity_head().unwrap(), expected);
     }
 
     #[test]
