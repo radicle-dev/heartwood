@@ -55,6 +55,8 @@ pub enum DocError {
     Threshold(#[from] ThresholdError),
     #[error("git: {0}")]
     Git(#[from] git::raw::Error),
+    #[error("signature: {0}")]
+    Signature(#[from] crypto::signature::Error),
     #[error("missing identity document")]
     Missing,
 }
@@ -1060,7 +1062,7 @@ impl Doc {
         format: ObjectFormat,
     ) -> Result<(git::Oid, Vec<u8>, Signature), DocError> {
         let (oid, bytes) = self.encode(format)?;
-        let sig = signer.sign(oid.as_ref());
+        let sig = crypto::signature::Signer::try_sign(signer, oid.as_ref())?;
 
         Ok((oid, bytes, sig))
     }

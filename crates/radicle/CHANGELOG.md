@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Attempts to sign an identity document now propagate errors from the signer
+  (e.g. when `ssh-agent` fails), instead of causing a panic. A new variant,
+  `radicle::identity::DocError::Signature`, was introduced for this.
+
 ### Removed
 
 ### Security
