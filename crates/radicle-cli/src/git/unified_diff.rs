@@ -676,24 +676,30 @@ impl<'a> Writer<'a> {
 mod test {
     use super::*;
 
+    fn fixture_diff() -> Diff {
+        let diff = git::raw::Diff::from_buffer(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/diff.diff"
+        )))
+        .unwrap();
+        Diff::try_from(diff).unwrap()
+    }
+
     #[test]
     fn edited_moves_and_copies_roundtrip() {
         for action in ["rename", "copy"] {
             let input = format!(
                 "diff --git a/old b/new\nsimilarity index 75%\n{action} from old\n{action} to new\nindex 1234567..abcdef0 100644\n--- a/old\n+++ b/new\n@@ -1 +1 @@\n-old\n+new\n"
             );
-            let diff = Diff::parse(&input, git::ObjectFormat::Sha1).unwrap();
+            let diff = git::raw::Diff::from_buffer(input.as_bytes()).unwrap();
+            let diff = Diff::try_from(diff).unwrap();
             assert_eq!(diff.to_unified_string().unwrap(), input);
         }
     }
 
     #[test]
     fn diff_encode_decode_diff() {
-        let diff_a = diff::Diff::parse(
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/diff.diff")),
-            git::ObjectFormat::Sha1,
-        )
-        .unwrap();
+        let diff_a = fixture_diff();
         // Lines are expected to match but line ending might differ depending
         // on the platform.
         assert!(
@@ -705,11 +711,8 @@ mod test {
 
     #[test]
     fn diff_content_encode_decode_content() {
-        let diff_content = diff::DiffContent::parse(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/data/diff_body.diff"
-        )))
-        .unwrap();
+        let diff = fixture_diff();
+        let diff_content = &diff.modified().next().unwrap().diff;
         // Lines are expected to match but line ending might differ depending
         // on the platform.
         assert!(
