@@ -19,7 +19,7 @@ use crate::service::{Link, NodeId, Timestamp};
 use crate::wire;
 use crate::wire::Encode as _;
 
-const BLOAT: usize = (2 ^ 20) / (65 * (2 ^ 10));
+const BLOAT: usize = (1 << 20) / (65 * (1 << 10));
 
 /// Maximum number of addresses which can be announced to other nodes.
 pub const ADDRESS_LIMIT: usize = 16;
@@ -772,13 +772,13 @@ mod tests {
 
     #[test]
     fn ref_remote_limit_sha1() {
-        check_ref_remote_limit(git::Oid::ZERO_SHA1, 1024);
+        check_ref_remote_limit(git::Oid::ZERO_SHA1, 15_360);
     }
 
     #[test]
     #[cfg(feature = "unstable-sha256")]
     fn ref_remote_limit_sha256() {
-        check_ref_remote_limit(git::Oid::ZERO_SHA256, 990);
+        check_ref_remote_limit(git::Oid::ZERO_SHA256, 15_360);
     }
 
     fn check_ref_remote_limit(at: git::Oid, limit: usize) {
@@ -796,12 +796,13 @@ mod tests {
         };
         let msg: Message = AnnouncementMessage::from(ann).signed(&signer).into();
         let buf = msg.encode_to_vec();
-        assert!(buf.len() <= usize::from(wire::Size::MAX));
+        assert!(buf.len() <= wire::MAX_MESSAGE_SIZE);
         assert_eq!(Message::decode_exact(&buf).unwrap(), msg);
     }
 
     #[test]
     fn inventory_limit_sha1() {
+        assert!(INVENTORY_LIMIT_SHA1 >= 2973);
         let mut inventory = Vec::with_capacity(INVENTORY_LIMIT_SHA1);
         for _ in 0..INVENTORY_LIMIT_SHA1 {
             inventory.push(RepoId::from(radicle::test::arbitrary::oid(

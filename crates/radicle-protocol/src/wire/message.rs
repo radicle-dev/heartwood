@@ -51,7 +51,7 @@ impl TryFrom<u16> for MessageType {
 }
 
 impl Message {
-    /// The maximum supported message size in bytes.
+    /// Maximum ping/pong payload size in bytes, excluding the message type.
     pub const MAX_SIZE: wire::Size =
         wire::Size::MAX - (mem::size_of::<MessageType>() as wire::Size);
 
@@ -83,9 +83,9 @@ impl wire::Encode for AnnouncementMessage {
 }
 
 impl RefsAnnouncement {
-    // Message::MAX_SIZE already excludes the message type. A signed
-    // announcement also carries the signer's public key and signature.
-    const MAX_BODY_SIZE: usize = Message::MAX_SIZE as usize - size_of::<PublicKeyBytes>() - 64;
+    // Exclude the message type, the signer's public key and signature.
+    const MAX_BODY_SIZE: usize =
+        wire::MAX_MESSAGE_SIZE - size_of::<MessageType>() - size_of::<PublicKeyBytes>() - 64;
 
     /// Maximum number of remotes that can be announced for this repository.
     #[must_use]
@@ -238,7 +238,11 @@ impl wire::Decode for Info {
 
 impl wire::Encode for Message {
     fn encode(&self, buf: &mut impl BufMut) {
-        let buf = &mut buf.limit(wire::Size::MAX as usize);
+        let limit = match self {
+            Self::Ping(_) | Self::Pong { .. } => wire::Size::MAX as usize,
+            _ => wire::MAX_MESSAGE_SIZE,
+        };
+        let buf = &mut buf.limit(limit);
 
         self.type_id().encode(buf);
 
@@ -459,21 +463,15 @@ mod tests {
     fn oversized_refs_announcement_is_rejected() {
         let at = Oid::ZERO_SHA256;
         let rid = RepoId::from(at);
-        let tip = radicle::storage::refs::RefsAt {
-            remote: arbitrary::r#gen(1),
-            at,
-        };
-        let ann = RefsAnnouncement {
-            rid,
-            refs: vec![tip; RefsAnnouncement::remote_limit(rid) + 1]
-                .try_into()
-                .unwrap(),
-            timestamp: arbitrary::r#gen(1),
-        };
-        let body = ann.encode_to_vec();
+        let mut body = rid.encode_to_vec();
+        let count = RefsAnnouncement::remote_limit(rid) + 1;
+        wire::Size::try_from(count).unwrap().encode(&mut body);
         assert!(matches!(
             <RefsAnnouncement as wire::Decode>::decode_exact(&body),
-            Err(wire::Invalid::RefsAnnouncementTooLarge { size }) if size == body.len()
+            Err(wire::Invalid::Bounded(crate::bounded::Error::InvalidSize {
+                expected: REF_REMOTE_LIMIT,
+                actual,
+            })) if actual == count
         ));
     }
 
@@ -521,8 +519,9 @@ mod tests {
         ));
 
         let mut bytes = Vec::new();
-        1924u16.encode(&mut bytes);
-        for _ in 0..1924 {
+        let count = wire::Size::try_from(INVENTORY_LIMIT_BYTES / 34 + 1).unwrap();
+        count.encode(&mut bytes);
+        for _ in 0..count {
             [0u8; 32].as_slice().encode(&mut bytes);
         }
         Timestamp::EPOCH.encode(&mut bytes);
@@ -535,7 +534,7 @@ mod tests {
     #[test]
     fn inv_ann_max_size() {
         let signer = radicle::crypto::SigningKey::mock(147);
-        let mut inv: [RepoId; INVENTORY_LIMIT_SHA1] = [Oid::ZERO_SHA1.into(); INVENTORY_LIMIT_SHA1];
+        let mut inv = vec![RepoId::from(Oid::ZERO_SHA1); INVENTORY_LIMIT_SHA1];
 
         for item in inv.iter_mut() {
             loop {
@@ -554,7 +553,7 @@ mod tests {
         let msg = Message::Announcement(ann);
         let data = msg.encode_to_vec();
 
-        assert!(data.len() < wire::Size::MAX as usize);
+        assert!(data.len() < wire::MAX_MESSAGE_SIZE);
     }
 
     #[test]
