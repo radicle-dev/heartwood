@@ -38,7 +38,7 @@ pub enum Error {
     #[error("receiving message from service failed because channel is disconnected")]
     ReceiveServiceDisconnected,
     #[error("receiving message from service failed because of timeout")]
-    ReceiveServiceTimeount,
+    ReceiveServiceTimeout,
     #[error("sending message to service failed because channel is disconnected")]
     SendServiceDisconnected,
 }
@@ -52,7 +52,7 @@ impl From<mpsc::RecvError> for Error {
 impl From<mpsc::RecvTimeoutError> for Error {
     fn from(err: mpsc::RecvTimeoutError) -> Self {
         match err {
-            mpsc::RecvTimeoutError::Timeout => Self::ReceiveServiceTimeount,
+            mpsc::RecvTimeoutError::Timeout => Self::ReceiveServiceTimeout,
             mpsc::RecvTimeoutError::Disconnected => Self::ReceiveServiceDisconnected,
         }
     }

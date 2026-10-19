@@ -53,6 +53,7 @@ mod mpsc {
 }
 
 /// How long shutdown waits for network tasks to finish before aborting them.
+// TODO: should this be configurable?
 const NETWORK_TASK_SHUTDOWN_TIMEOUT: time::Duration = time::Duration::from_secs(3);
 
 /// How long shutdown waits for iroh to drain and acknowledge connections.
