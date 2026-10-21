@@ -1,4 +1,6 @@
 pub mod handle;
+#[cfg(test)]
+mod liveness;
 
 use std::collections::HashMap;
 use std::fmt::Debug;
