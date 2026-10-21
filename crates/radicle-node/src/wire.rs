@@ -85,3 +85,23 @@ async fn read_varint(recv: &mut RecvStream) -> Result<(u64, usize), Error> {
 
     Ok((value, len))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_len_rejects_oversized() {
+        let max = wire::MAX_MESSAGE_SIZE as u64;
+
+        assert_eq!(checked_payload_len(max).unwrap(), wire::MAX_MESSAGE_SIZE);
+        assert!(matches!(
+            checked_payload_len(max + 1),
+            Err(Error::Oversized(_))
+        ));
+        assert!(matches!(
+            checked_payload_len(u64::MAX >> 2),
+            Err(Error::Oversized(_))
+        ));
+    }
+}
