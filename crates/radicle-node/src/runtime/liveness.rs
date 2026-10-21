@@ -23,9 +23,14 @@ struct Spawned {
 
 impl Spawned {
     fn new(base: &Path, alias: &str, seed: usize) -> Self {
+        Self::with(base, alias, seed, |_| {})
+    }
+
+    /// Like [`Spawned::new`], but let `modify` change the runtime before it runs.
+    fn with(base: &Path, alias: &str, seed: usize, modify: impl FnOnce(&mut Runtime)) -> Self {
         let node = Node::init(base, Config::test(Alias::new(alias)), seed);
         let (signals, receiver) = mpsc::std::sync_channel(1);
-        let rt = Runtime::init(
+        let mut rt = Runtime::init(
             node.home.clone(),
             node.config,
             node.home.socket_default(),
@@ -34,6 +39,7 @@ impl Spawned {
             node.secret_key,
         )
         .unwrap();
+        modify(&mut rt);
         let handle = rt.handle.clone();
         let thread = thread::spawn(move || {
             tokio::runtime::Builder::new_multi_thread()
@@ -117,5 +123,51 @@ fn slow_gossip_peer_does_not_block_runtime() {
     assert!(
         alice.exits_within(Duration::from_secs(10)),
         "runtime did not shut down while a gossip peer was not reading"
+    );
+}
+
+#[test]
+fn runtime_exits_after_service_thread_dies() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Put a relay between the service output and the runtime, so the test can
+    // close the runtime's side as if the service thread had crashed.
+    let (relay, output) = mpsc::tokio::unbounded_channel();
+    let relaying = Arc::new(AtomicBool::new(true));
+    let mut service_output = None;
+    let alice = Spawned::with(tmp.path(), "alice", 13, |rt| {
+        service_output = Some(std::mem::replace(&mut rt.output, output));
+    });
+    let relay_thread = thread::spawn({
+        let relaying = relaying.clone();
+        let mut service_output = service_output.unwrap();
+        move || {
+            while relaying.load(Ordering::Acquire) {
+                while let Ok(output) = service_output.try_recv() {
+                    let _ = relay.send(output);
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    });
+
+    // Close the runtime's output channel, then stop the service thread.
+    relaying.store(false, Ordering::Release);
+    relay_thread.join().unwrap();
+    alice.handle.service.send(ServiceInput::Shutdown).unwrap();
+
+    let start = Instant::now();
+    while alice.handle.listen_addrs().is_ok() {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "service thread did not stop"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    alice.signals.send(Signal::Terminate).unwrap();
+    assert!(
+        alice.exits_within(Duration::from_secs(10)),
+        "runtime did not exit after its service thread died"
     );
 }
