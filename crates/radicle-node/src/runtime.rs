@@ -653,15 +653,15 @@ async fn dispatch(
 ) {
     match io {
         Io::Write(remote, connection_id, messages) => {
-            let sender = gossip
-                .peers
-                .lock()
-                .await
-                .get(&remote)
-                .filter(|p| p.id == connection_id)
-                .map(|p| p.sender.clone());
-            if let Some(sender) = sender {
-                let _ = sender.send(messages).await;
+            let peers = gossip.peers.lock().await;
+            // Never wait for one peer here: that would stall all other I/O.
+            if let Some(peer) = peers.get(&remote).filter(|p| p.id == connection_id)
+                && let Err(mpsc::tokio::error::TrySendError::Full(_)) =
+                    peer.sender.try_send(messages)
+            {
+                log::debug!(target: "gossip", "Gossip peer {remote} is not reading, disconnecting..");
+                // TODO: Use standard error code and reason.
+                peer.connection.close(0u32.into(), b"gossip peer too slow");
             }
         }
         Io::Connect(remote, addr) => {
