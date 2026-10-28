@@ -52,8 +52,11 @@ pub async fn read_message(recv: &mut RecvStream) -> Result<(Message, usize), Err
 }
 
 fn checked_payload_len(len: u64) -> Result<usize, Error> {
-    let len = usize::try_from(len).map_err(|_| Error::Oversized(usize::MAX))?;
-    Ok(len)
+    match usize::try_from(len) {
+        Ok(len) if len <= wire::MAX_MESSAGE_SIZE => Ok(len),
+        Ok(len) => Err(Error::Oversized(len)),
+        Err(_) => Err(Error::Oversized(usize::MAX)),
+    }
 }
 
 async fn read_varint(recv: &mut RecvStream) -> Result<(u64, usize), Error> {
