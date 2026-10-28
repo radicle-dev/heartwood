@@ -106,6 +106,8 @@ pub enum Error {
     Service(Box<service::Error>),
     #[error("failed to send message to service")]
     ServiceSend(Box<ServiceInput>),
+    #[error("service stopped unexpectedly")]
+    ServiceStopped,
     #[error("control socket error: {0}")]
     Control(#[from] control::Error),
     #[error("iroh error: {0}")]
@@ -433,9 +435,11 @@ impl Runtime {
         let mut tasks = JoinSet::new();
         let result = loop {
             tokio::select! {
-                Some(output) = self.output.recv() => match output {
-                    RuntimeOutput::Io(io) => dispatch(io, gossip.clone(), worker.clone(), endpoint.clone(), &mut tasks).await,
-                    RuntimeOutput::Shutdown => break Ok(()),
+                output = self.output.recv() => match output {
+                    Some(RuntimeOutput::Io(io)) => dispatch(io, gossip.clone(), worker.clone(), endpoint.clone(), &mut tasks).await,
+                    Some(RuntimeOutput::Shutdown) => break Ok(()),
+                    // The service thread is gone without asking for shutdown.
+                    None => break Err(Error::ServiceStopped),
                 },
                 Some(result) = tasks.join_next(), if !tasks.is_empty() => {
                     if let Err(err) = result && !err.is_cancelled() {
