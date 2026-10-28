@@ -447,7 +447,7 @@ pub struct FetcherConfig {
 impl FetcherConfig {
     /// Set up a private network `FetcherConfig`, populating the
     /// [`FetcherConfig`]'s seeds with the allowed set from the
-    /// [`PrivateNetwork`]. It is recommended that
+    /// [`PrivateNetwork`], excluding the local node. It is recommended that
     /// [`FetcherConfig::with_candidates`] is not used to extend the candidate
     /// set.
     ///
@@ -461,15 +461,18 @@ impl FetcherConfig {
         replicas: ReplicationFactor,
         local_node: NodeId,
     ) -> Self {
-        let candidates = private
-            .allowed
-            .clone()
-            .into_iter()
-            .filter(|node| *node != local_node)
+        // N.b. the local node may be a delegate or in the allow list, but it is
+        // never fetched from, so it must not be a preferred seed either.
+        let mut seeds = private.allowed;
+        seeds.remove(&local_node);
+
+        let candidates = seeds
+            .iter()
+            .copied()
             .map(Candidate::new)
             .collect::<VecDeque<_>>();
         Self {
-            seeds: private.allowed,
+            seeds,
             replicas,
             candidates,
             local_node,
@@ -672,6 +675,48 @@ mod test {
             }
         }
         assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn reaches_target_of_preferred_seeds_in_private_network() {
+        let ids = arbitrary::array_distinct::<4, _>();
+
+        // The local node is allowed, e.g. as a delegate, but must not be part
+        // of the target, since it is never fetched from.
+        let local = ids[0];
+        let private = PrivateNetwork {
+            allowed: ids.iter().copied().collect(),
+        };
+
+        let replicas = ReplicationFactor::default();
+
+        let config = FetcherConfig::private(private, replicas, local);
+
+        let mut fetcher = Fetcher::new(config).expect("fetcher should be constructed correctly");
+        assert!(!fetcher.target().preferred_seeds().contains(&local));
+
+        let mut outcome = None;
+        while let Some(node) = fetcher.next_node() {
+            fetcher.ready_to_fetch(node, arbitrary::r#gen::<Address>(0));
+
+            if let Some((node, _)) = fetcher.next_fetch()
+                && let ControlFlow::Break(success) = fetcher.fetch_complete(
+                    node,
+                    FetchResult::Success {
+                        updated: vec![],
+                        namespaces: HashSet::new(),
+                        clone: false,
+                    },
+                )
+            {
+                outcome = Some(*success.outcome());
+                break;
+            }
+        }
+        assert_eq!(
+            outcome,
+            Some(SuccessfulOutcome::PreferredNodes { preferred: 3 })
+        );
     }
 
     #[test]
