@@ -81,6 +81,21 @@ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 3 potential s
 🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
 ```
 
+If one of the specified seeds cannot be reached, the target is not met, even
+though other seeds were fetched from:
+
+```
+$ rad sync --fetch --seed z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --seed z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7
+Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 4 potential seed(s).
+✗ Target not met: could not fetch from [z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7], and required 1 more seed(s)
+✗ Error: Fetched from 1 preferred seed(s), could not reach 1 seed(s)
+✗ Error: Could not replicate from 1 preferred seed(s)
+✗ Error: z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7: Could not connect. No addresses known.
+Successfully fetched from the following seeds:
+🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+```
+
 And the `--replicas` flag to sync with a number of nodes. First we'll
 create a new issue so that we have something to announce:
 

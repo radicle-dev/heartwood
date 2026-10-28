@@ -546,13 +546,12 @@ fn display_fetch_result(result: &sync::FetcherResult, verbose: bool) {
         sync::FetcherResult::TargetError(failed) => {
             let results = failed.fetch_results();
             let progress = failed.progress();
-            let target = failed.target();
             let succeeded = progress.succeeded();
             let missed = failed.missed_nodes();
             term::error(format!(
                 "Fetched from {} preferred seed(s), could not reach {} seed(s)",
-                succeeded,
-                target.replicas().lower_bound(),
+                progress.preferred(),
+                progress.failed(),
             ));
             term::error(format!(
                 "Could not replicate from {} preferred seed(s)",
