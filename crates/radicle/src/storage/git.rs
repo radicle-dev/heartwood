@@ -1549,14 +1549,15 @@ mod tests {
 
     #[test]
     fn identity_cache_tracks_tip_owners() {
-        use crate::test::setup::NodeWithRepo;
+        use crate::test::{cob, setup::NodeWithRepo};
 
         let NodeWithRepo { node, repo } = NodeWithRepo::default();
         let bob = SigningKey::mock(42);
-        let root = repo.identity_root().unwrap();
+        let root = cob::as_tree_only(&repo, &node.signer, repo.identity_root().unwrap());
         let id = ObjectId::from(root);
 
-        object::Storage::update(&*repo, bob.public_key(), &IDENTITY_TYPENAME, &id, &root).unwrap();
+        cob::publish(&repo, &node.signer, &IDENTITY_TYPENAME, &id, root);
+        cob::publish(&repo, &bob, &IDENTITY_TYPENAME, &id, root);
         assert_eq!(repo.identity_from(&id).unwrap().head(), root);
 
         object::Storage::remove(&*repo, node.signer.public_key(), &IDENTITY_TYPENAME, &id).unwrap();

@@ -962,17 +962,18 @@ impl CobAction for Action {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod test {
+    use nonempty::NonEmpty;
     use pretty_assertions::assert_eq;
 
     use super::*;
     use crate::cob::change::{Storage as _, Template};
+    use crate::cob::object::Storage as _;
     use crate::cob::{ActorId, Reaction, store::CobWithType};
     use crate::crypto::{Signer as _, SigningKey};
     use crate::git::Oid;
     use crate::issue::cache::Issues as _;
     use crate::test::arbitrary;
     use crate::{assert_matches, test};
-    use nonempty::NonEmpty;
 
     #[cfg(feature = "unstable-sha256")]
     #[test]
@@ -1400,6 +1401,24 @@ mod test {
         assert!(labels.contains(&wontfix_label));
     }
 
+    fn legacy_entry(
+        repo: &storage::git::Repository,
+        signer: &SigningKey,
+        parents: Vec<Oid>,
+        actions: &[Action],
+    ) -> Oid {
+        test::cob::store_tree_only_entry(repo, signer, &TYPENAME, parents, actions, vec![])
+    }
+
+    fn publish(
+        repo: &storage::git::Repository,
+        signer: &SigningKey,
+        object: &ObjectId,
+        entry: Oid,
+    ) {
+        test::cob::publish(repo, signer, &TYPENAME, object, entry);
+    }
+
     fn comment(body: &str) -> Action {
         Action::Comment {
             body: body.to_owned(),
@@ -1412,9 +1431,10 @@ mod test {
         repo: &storage::git::Repository,
         signer: &SigningKey,
     ) -> (ObjectId, Oid) {
-        let issue = ObjectId::from(store_entry(repo, signer, vec![], comment("Old")));
-        let close = store_entry(repo, signer, vec![*issue], close());
-        write_cob_ref(repo, signer, &issue, close);
+        let issue = ObjectId::from(legacy_entry(repo, signer, vec![], &[comment("Old")]));
+        let close = legacy_entry(repo, signer, vec![*issue], &[close()]);
+        publish(repo, signer, &issue, close);
+
         (issue, close)
     }
 
@@ -1425,20 +1445,46 @@ mod test {
         let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let bob = SigningKey::mock(42);
 
-        let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
+        let reply = legacy_entry(&repo, &bob, vec![tip], &[comment("Reply")]);
         let next = store_entry(&repo, &bob, vec![reply], comment("Follow-up"));
         let sibling = store_entry(&repo, &bob, vec![*id], comment("Sibling"));
 
         // Bob may build on our tip, share only the root, or point at
         // the same commit. In all cases he needs our ref.
         for (target, count) in [(next, 4), (sibling, 3), (tip, 2)] {
-            write_cob_ref(&repo, &bob, &id, target);
+            publish(&repo, &bob, &id, target);
             assert_matches!(
                 issues.remove(&id),
                 Err(Error::Store(store::Error::RequiredRef(required))) if required == id
             );
             assert_eq!(store::ops(&id, &TYPENAME, &*repo).unwrap().len(), count);
         }
+    }
+
+    #[test]
+    fn remove_allows_tree_only_replies_to_a_dual_signed_root() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let id = issues
+            .create(cob::Title::new("A").unwrap(), "A", &[], &[], [])
+            .unwrap()
+            .id;
+        let bob = SigningKey::mock(42);
+        let reply = store_entry(&repo, &bob, vec![*id], comment("Reply"));
+        let next = legacy_entry(&repo, &bob, vec![reply], &[comment("Follow-up")]);
+        publish(&repo, &bob, &id, next);
+
+        // Bob's own ref covers his tree-only operation.
+        issues.remove(&id).unwrap();
+        assert_eq!(store::ops(&id, &TYPENAME, &*repo).unwrap().len(), 3);
+
+        // Merging a separate dual-signed branch does not change that.
+        let tip = store_entry(&repo, &node.signer, vec![*id], comment("Separate branch"));
+        publish(&repo, &node.signer, &id, tip);
+        let child = store_entry(&repo, &bob, vec![tip, next], comment("Merge"));
+        publish(&repo, &bob, &id, child);
+        issues.remove(&id).unwrap();
+        assert_eq!(store::ops(&id, &TYPENAME, &*repo).unwrap().len(), 5);
     }
 
     #[test]
@@ -1460,6 +1506,71 @@ mod test {
         cob::object::Storage::remove(&drafts, local, &TYPENAME, &id).unwrap();
         issues.remove(&id).unwrap();
         assert!(issues.get(&id).unwrap().is_none());
+    }
+
+    #[test]
+    fn legacy_ancestors_of_a_dual_entry_are_kept() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let issue = ObjectId::from(legacy_entry(&repo, &node.signer, vec![], &[comment("A")]));
+        let reply = legacy_entry(&repo, &node.signer, vec![*issue], &[comment("Reply")]);
+        publish(&repo, &node.signer, &issue, reply);
+
+        issues
+            .get_mut(&issue)
+            .unwrap()
+            .label([Label::new("bug").unwrap()])
+            .unwrap();
+
+        let issue_ = issues.get(&issue).unwrap().unwrap();
+        assert_eq!(issue_.comments().count(), 2);
+        assert_eq!(issue_.labels().count(), 1);
+        assert_eq!(store::ops(&issue, &TYPENAME, &*repo).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn v1_10_contributor_can_still_comment_after_delegate_dual_entry() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let contributor = SigningKey::mock(!2);
+        let issue = issues
+            .create(cob::Title::new("A").unwrap(), "A", &[], &[], [])
+            .unwrap()
+            .id;
+
+        // A legacy client replies to a dual-signed issue.
+        let reply = legacy_entry(
+            &repo,
+            &contributor,
+            vec![*issue],
+            &[Action::Comment {
+                body: "From v1.10".to_owned(),
+                reply_to: Some(*issue),
+                embeds: vec![],
+            }],
+        );
+        publish(&repo, &contributor, &issue, reply);
+
+        let loaded = issues.get(&issue).unwrap().unwrap();
+        assert_eq!(loaded.comments().count(), 2);
+        assert_eq!(store::ops(&issue, &TYPENAME, &*repo).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn old_client_entry_by_same_author_on_a_dual_issue_is_kept() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let issue = issues
+            .create(cob::Title::new("A").unwrap(), "A", &[], &[], [])
+            .unwrap()
+            .id;
+
+        // Maya comments on her own dual-signed issue with an old (tree-only) client.
+        let legacy = legacy_entry(&repo, &node.signer, vec![*issue], &[comment("Old")]);
+        publish(&repo, &node.signer, &issue, legacy);
+
+        assert_eq!(issues.get(&issue).unwrap().unwrap().comments().count(), 2);
+        assert_eq!(store::ops(&issue, &TYPENAME, &*repo).unwrap().len(), 2);
     }
 
     #[test]
@@ -1691,7 +1802,7 @@ mod test {
             .id;
         let local = node.signer.public_key();
         let reply = |signer: &SigningKey| {
-            let entry = store_entry(&repo, signer, vec![*id], close());
+            let entry = legacy_entry(&repo, signer, vec![*id], &[close()]);
             write_cob_ref(&repo, signer, &id, entry);
             repo.sign_refs(signer).unwrap();
             entry
@@ -1707,14 +1818,14 @@ mod test {
         let public = store_entry(&repo, &node.signer, vec![parent], close());
         write_cob_ref(&repo, &node.signer, &id, public);
         repo.sign_refs(&node.signer).unwrap();
-        let draft = store_entry(&repo, &node.signer, vec![carol], close());
+        let draft = legacy_entry(&repo, &node.signer, vec![carol], &[close()]);
         let drafts = DraftStore::new(&*repo, *local);
         cob::object::Storage::update(&drafts, local, &TYPENAME, &id, &draft).unwrap();
 
         let missing = || unreachable_authors(&drafts, &TYPENAME, &id).unwrap();
         // Our operation on Carol's branch is already unreachable.
         let before = missing();
-        assert!(before.iter().all(|author| author == local));
+        assert_eq!(before, BTreeSet::from([*local]));
         let removed = repo.clean(local).unwrap();
         assert!(removed.contains(eve.public_key()));
         assert_eq!(missing(), before);
@@ -2203,10 +2314,6 @@ mod test {
 
     #[test]
     fn invalid_cob() {
-        use cob::change::Storage as _;
-        use cob::object::Storage as _;
-        use nonempty::NonEmpty;
-
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let eve = SigningKey::mock(126);
         let identity = repo.identity().unwrap().head();

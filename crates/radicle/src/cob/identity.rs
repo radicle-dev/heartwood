@@ -1572,8 +1572,8 @@ mod test {
     use crate::rad;
     use crate::storage::ReadStorage as _;
     use crate::storage::git::Storage;
-    use crate::test::fixtures;
     use crate::test::setup::{Network, NodeWithRepo};
+    use crate::test::{self, fixtures};
 
     use super::*;
 
@@ -1815,6 +1815,52 @@ mod test {
             };
             assert!(err.is_not_found());
         }
+    }
+
+    #[test]
+    fn legacy_proposal_after_a_dual_revision_is_kept() {
+        use crate::cob::object::Storage as _;
+
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(200);
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+
+        // Alice adds Bob as a delegate; updates now need both votes.
+        doc.threshold = 2;
+        doc.delegate(bob.public_key().into());
+        let r1 = identity
+            .update(
+                Title::new("Add Bob").unwrap(),
+                "",
+                &doc.clone().verified().unwrap(),
+            )
+            .unwrap();
+
+        // Recreate Alice's proposal as a legacy tree-only operation.
+        doc.visibility = Visibility::private([]);
+        let r2 = identity
+            .update(
+                Title::new("Make private").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+
+        let legacy_proposal = test::cob::as_tree_only(&repo, &node.signer, r2);
+
+        let id = ObjectId::from(identity.root);
+        repo.update(node.signer.public_key(), &TYPENAME, &id, &legacy_proposal)
+            .unwrap();
+
+        // Alice published the tree-only proposal on her own identity ref.
+        let identity = Identity::load(&*repo).unwrap();
+        assert_eq!(identity.current, r1);
+        assert_eq!(identity.revisions().count(), 3);
+        assert_eq!(
+            identity.revision(&legacy_proposal).unwrap().state,
+            State::Active
+        );
     }
 
     #[test]

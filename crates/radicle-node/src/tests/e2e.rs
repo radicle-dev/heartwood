@@ -213,29 +213,11 @@ fn public_to_private_to_public_replay() {
     let root_ref = format!("refs/namespaces/{}/refs/rad/root", remote);
 
     let public_commit = repo.raw().find_commit(public_root.into()).unwrap();
-    let header = public_commit.raw_header().unwrap_or_default();
 
     let tree = public_commit.tree().unwrap();
-    let mut signature = String::new();
-    let mut found = false;
-    for line in header.lines().skip(1) {
-        if !found {
-            if line.starts_with("gpgsig ") {
-                found = true;
-                signature.push_str(line.trim_start_matches("gpgsig "));
-                signature.push('\n');
-            }
-            continue;
-        }
-
-        if line.starts_with(' ') {
-            signature.push_str(line.trim_start_matches(' '));
-            signature.push('\n');
-        } else {
-            break;
-        }
-    }
-    assert!(found, "public identity root must include outer gpgsig");
+    // The tree signature is the last `gpgsig` block: the one an attacker can
+    // reuse on a new commit around the same tree.
+    let signature = radicle::test::cob::extract_tree_signature(&public_commit);
 
     let time = git::raw::Time::new(1700000000, 0);
     let author = git::raw::Signature::new("Bob", "bob@example.invalid", &time).unwrap();
@@ -644,6 +626,8 @@ fn missing_remote() {
 
 #[test]
 fn fetch_preserves_only_required_cob_refs() {
+    use radicle::test::cob::{as_tree_only, publish};
+
     let tmp = tempfile::tempdir().unwrap();
     let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
     let bob = Node::init(tmp.path(), config::relay("bob"), 37);
@@ -665,10 +649,17 @@ fn fetch_preserves_only_required_cob_refs() {
         let root = *issue.root().0;
         issue.comment("Reply", root, vec![]).unwrap();
     };
-    comment(&alice.signer, &other);
     let name = |id| {
         git::refs::storage::cob_with_namespace(&alice.id, &issue::TYPENAME, id).strip_namespace()
     };
+    // Alice's tree-only replies require her public refs.
+    for id in [&issue, &draft, &other] {
+        comment(&alice.signer, id);
+        let tip = source.reference_oid(&alice.id, &name(id)).unwrap();
+        let legacy = as_tree_only(&source, &alice.signer, tip);
+        publish(&source, &alice.signer, &issue::TYPENAME, id, legacy);
+    }
+    source.sign_refs(&alice.signer).unwrap();
     let cob = name(&issue);
     let unused = name(&other);
     let drafted = name(&draft);
@@ -696,8 +687,9 @@ fn fetch_preserves_only_required_cob_refs() {
     assert!(repo.reference_oid(&alice.id, &branch).is_ok());
 
     // Only Bob's COB ref needs this tip.
+    let draft_tip = repo.reference_oid(&alice.id, &drafted).unwrap();
     let drafts = radicle::storage::git::cob::DraftStore::new(&repo, bob.id);
-    cob::object::Storage::update(&drafts, &bob.id, &issue::TYPENAME, &draft, &draft).unwrap();
+    cob::object::Storage::update(&drafts, &bob.id, &issue::TYPENAME, &draft, &draft_tip).unwrap();
 
     // Eve deletes her tip and Carol replies to the first issue in the
     // same fetch as Alice's deletions. Only the surviving tips count.
@@ -716,7 +708,7 @@ fn fetch_preserves_only_required_cob_refs() {
     fetch();
     assert!(repo.reference_oid(carol.public_key(), &cob).is_ok());
     assert_eq!(repo.reference_oid(&alice.id, &cob).unwrap(), tip);
-    assert_eq!(repo.reference_oid(&alice.id, &drafted).unwrap(), *draft);
+    assert_eq!(repo.reference_oid(&alice.id, &drafted).unwrap(), draft_tip);
     assert_eq!(
         repo.reference_oid(carol.public_key(), &unused).unwrap(),
         *other
@@ -1033,6 +1025,7 @@ fn clone_without_founder_namespace() {
 mod historical_delegates {
     use super::*;
     use radicle::identity::{Identity, RepoId};
+    use radicle::test::cob::{as_tree_only, publish};
     use test_log::test;
 
     enum Removal {
@@ -1089,8 +1082,13 @@ mod historical_delegates {
         let title = Title::new("Remove Bob").unwrap();
         let removed = match removal {
             Removal::LegacyProposal => {
+                // Alice's tip includes Bob's proposal, but his namespace
+                // is required to establish reachability.
                 let mut proposer = Identity::load_mut(repo, bob).unwrap();
-                let legacy = proposer.update(title, "", &doc).unwrap();
+                let proposal = proposer.update(title, "", &doc).unwrap();
+                let legacy = as_tree_only(repo, bob, proposal);
+                let root = repo.identity_root().unwrap().into();
+                publish(repo, bob, &cob::identity::TYPENAME, &root, legacy);
                 let mut voter = Identity::load_mut(repo, alice).unwrap();
                 voter.accept(&legacy).unwrap();
                 legacy

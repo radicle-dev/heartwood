@@ -330,15 +330,27 @@ mod test {
     }
 
     // Write a parent link without requiring the parent or its tree to be readable.
-    // COB signatures cover the tree, so adding a parent preserves the signature.
+    // Re-sign the commit with the extra parent, keeping its tree signature.
     fn with_parent(repo: &git2::Repository, entry: &Entry, parent: Oid) -> Oid {
         let odb = repo.odb().unwrap();
         let object = odb.read(entry.id.into()).unwrap();
         let commit = std::str::from_utf8(object.data()).unwrap();
         let (tree, rest) = commit.split_once('\n').unwrap();
+        let (headers, signatures) = rest.split_once("\ngpgsig ").unwrap();
+        let (_, tree_signature) = signatures.split_once("\ngpgsig ").unwrap();
+        let (_, body) = tree_signature.split_once("\n\n").unwrap();
+        let headers = format!("{tree}\nparent {parent}\n{headers}");
+        let signature = crypto::ExtendedSignature::try_sign(
+            &crypto::SigningKey::mock(1),
+            format!("{headers}\n\n{body}").as_bytes(),
+        )
+        .unwrap()
+        .to_pem()
+        .unwrap();
+        let signature = signature.trim_end().replace('\n', "\n ");
         odb.write(
             git2::ObjectType::Commit,
-            format!("{tree}\nparent {parent}\n{rest}").as_bytes(),
+            format!("{headers}\ngpgsig {signature}\ngpgsig {tree_signature}").as_bytes(),
         )
         .unwrap()
         .into()

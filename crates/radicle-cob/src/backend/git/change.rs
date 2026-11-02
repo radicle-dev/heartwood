@@ -141,23 +141,21 @@ impl change::Storage for git2::Repository {
             embeds,
             contents,
         } = spec;
-        let manifest = store::Manifest::new(type_name, version);
+        let manifest = store::Manifest::new(type_name, version).with_dual_signatures();
         let revision = write_manifest(self, &manifest, embeds, &contents)?;
         let tree = self.find_tree(revision)?;
-        let signature = ExtendedSignature::try_sign(signer, revision.as_bytes())
-            .map_err(|source| error::Create::Signer(Box::new(source)))?;
 
         // Make sure there are no duplicates in the related list.
         related.sort();
         related.dedup();
 
-        let (id, timestamp) = write_commit(
+        let (id, timestamp, signature) = write_commit(
             self,
             resource,
             // Commit to tips, extra parents and resource.
             tips.iter().cloned().chain(related.clone()).chain(resource),
             message,
-            signature.clone(),
+            signer,
             related
                 .iter()
                 .map(|p| trailers::CommitTrailer::Related(*p).into()),
@@ -167,7 +165,7 @@ impl change::Storage for git2::Repository {
         Ok(Entry {
             id,
             revision: revision.into(),
-            signature: VerifiedSignature::tree(signature),
+            signature,
             resource,
             parents: tips,
             related,
@@ -410,30 +408,20 @@ fn write_commit(
     resource: Option<oid::Oid>,
     parents: impl IntoIterator<Item = oid::Oid>,
     message: String,
-    signature: ExtendedSignature,
+    signer: &impl crypto::Signer,
     trailers: impl IntoIterator<Item = OwnedTrailer>,
     tree: git2::Tree,
-) -> Result<(Oid, Timestamp), error::Create> {
-    let trailers: Vec<OwnedTrailer> = trailers
+) -> Result<(Oid, Timestamp, VerifiedSignature), error::Create> {
+    let trailers = trailers
         .into_iter()
-        .chain(resource.map(|r| trailers::CommitTrailer::Resource(r).into()))
-        .collect();
+        .chain(resource.map(|r| trailers::CommitTrailer::Resource(r).into()));
     let author = repo.signature()?;
     #[allow(unused_variables)]
     let timestamp = author.when().seconds();
 
-    let mut headers = Headers::new();
-    headers.push(
-        "gpgsig",
-        signature
-            .to_pem()
-            .map_err(signatures::error::Signatures::from)?
-            .as_str(),
-    );
-
     let author = Author {
         name: String::from_utf8(author.name_bytes().to_vec())?,
-        email: String::from_utf8(author.email_bytes().to_vec())?,
+        email: Did::from(signer.public_key()).encode(),
         time: {
             let when = author.when();
             metadata::author::Time::new(when.seconds(), when.offset_minutes())
@@ -468,18 +456,36 @@ fn write_commit(
         (author, timestamp)
     };
 
-    let commit = Commit::new(
+    let mut commit = Commit::new(
         tree.id().into(),
         parents,
         author.clone(),
         author,
-        headers,
+        Headers::new(),
         message,
         trailers,
     );
+
+    let commit_sig = ExtendedSignature::try_sign(signer, commit.to_string().as_bytes())
+        .map_err(|source| error::Create::Signer(Box::new(source)))?;
+    let tree_sig = ExtendedSignature::try_sign(signer, tree.id().as_bytes())
+        .map_err(|source| error::Create::Signer(Box::new(source)))?;
+
+    // Legacy readers keep only the last signature per key, so write
+    // the tree signature last.
+    for signature in [&commit_sig, &tree_sig] {
+        let pem = signature
+            .to_pem()
+            .map_err(signatures::error::Signatures::from)?;
+        commit.push_header("gpgsig", &pem);
+    }
     let oid = commit::write(repo, &commit)?;
 
-    Ok((oid, timestamp as u64))
+    Ok((
+        oid,
+        timestamp as u64,
+        VerifiedSignature::dual(commit_sig, tree_sig),
+    ))
 }
 
 fn write_manifest(
@@ -533,24 +539,35 @@ fn write_manifest(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use crypto::{Seed, Signer as _, SigningKey};
+    use crypto::signature::Verifier as _;
+    use crypto::{Seed, Signer as _, SigningKey, VerifyingKey};
     use did::Did;
     use metadata::author::{Author, Time};
-    use metadata::commit::headers::Headers;
+    use metadata::commit::headers::{Headers, Signature};
     use metadata::commit::trailers::OwnedTrailer;
     use nonempty::{NonEmpty, nonempty};
     use oid::Oid;
 
     use crate::change::Storage as _;
-    use crate::change::store::{FeatureLevel, Manifest, Version};
+    use crate::change::store::{FeatureLevel, Manifest, Template, Version};
     use crate::change_graph::ChangeGraph;
     use crate::object;
     use crate::object::Storage as _;
-    use crate::signatures::ExtendedSignature;
+    use crate::signatures::{ExtendedSignature, Signatures};
     use crate::test;
     use crate::type_name::TypeName;
 
     use super::{Commit, MAX_SIGNATURES, commit, error, load_contents, write_manifest};
+
+    fn extract_ssh_signatures(commit: &Commit) -> Vec<ExtendedSignature> {
+        commit
+            .signatures()
+            .map(|sig| match sig {
+                Signature::Ssh(pem) => ExtendedSignature::from_pem(pem.as_bytes()).unwrap(),
+                Signature::Pgp(_) => panic!("unexpected PGP signature"),
+            })
+            .collect()
+    }
 
     fn write_custom_entry(
         repo: &git2::Repository,
@@ -606,6 +623,108 @@ mod tests {
             Vec::<OwnedTrailer>::new(),
         );
         commit::write(repo, &commit).unwrap()
+    }
+
+    #[test]
+    fn committer_and_author_email_is_signer_did() {
+        let storage = test::Storage::new();
+        let repo = storage.as_raw();
+        let signer = SigningKey::from_seed(Seed::mock(1111));
+        let typename: TypeName = "xyz.radicle.id".parse().unwrap();
+
+        let template = Template::new(
+            typename,
+            Version::default(),
+            vec![],
+            "Initial identity".to_string(),
+            vec![],
+            nonempty![b"action".to_vec()],
+        );
+
+        let entry = repo.store(None, vec![], &signer, template).unwrap();
+        let odb = repo.odb().unwrap();
+        let object = odb.read(entry.id.into()).unwrap();
+        let commit = commit::parse(object.data()).unwrap();
+
+        assert_eq!(commit.author().name, "Terry Pratchett");
+        assert_eq!(
+            commit.author().email,
+            Did::from(signer.public_key()).encode()
+        );
+        assert_eq!(commit.committer().name, commit.author().name);
+        assert_eq!(
+            commit.committer().email,
+            Did::from(signer.public_key()).encode()
+        );
+        assert_eq!(commit.committer().time, commit.author().time);
+    }
+
+    #[test]
+    fn write_dual_signatures() {
+        let storage = test::Storage::new();
+        let repo = storage.as_raw();
+        let signer = SigningKey::from_seed(Seed::mock(1111));
+        let verifier = VerifyingKey::try_from(signer.public_key()).unwrap();
+        let typename: TypeName = "xyz.radicle.id".parse().unwrap();
+
+        let template = Template::new(
+            typename,
+            Version::default(),
+            vec![],
+            "Initial identity".to_string(),
+            vec![],
+            nonempty![b"action".to_vec()],
+        );
+
+        let entry = repo.store(None, vec![], &signer, template).unwrap();
+        assert_eq!(entry.feature_level(), FeatureLevel::Commit);
+
+        let odb = repo.odb().unwrap();
+        let object = odb.read(entry.id.into()).unwrap();
+        let commit = commit::parse(object.data()).unwrap();
+        let sigs = extract_ssh_signatures(&commit);
+
+        let [commit_sig, tree_sig] = sigs.as_slice() else {
+            panic!("store must write 2 gpgsig headers");
+        };
+        assert_eq!(commit_sig.key(), signer.public_key());
+        assert_eq!(tree_sig.key(), signer.public_key());
+
+        // First gpgsig covers the unsigned commit payload.
+        let unsigned = commit.unsigned_bytes();
+        assert!(
+            verifier.verify(&unsigned, commit_sig.sig()).is_ok(),
+            "first gpgsig must verify against unsigned commit bytes"
+        );
+        assert!(
+            verifier
+                .verify(entry.revision.as_ref(), commit_sig.sig())
+                .is_err(),
+            "first gpgsig must not verify against tree OID"
+        );
+
+        // Second gpgsig covers the tree OID.
+        assert!(
+            verifier
+                .verify(entry.revision.as_ref(), tree_sig.sig())
+                .is_ok(),
+            "second gpgsig must verify against tree OID"
+        );
+        assert!(
+            verifier.verify(&unsigned, tree_sig.sig()).is_err(),
+            "second gpgsig must not verify against unsigned commit bytes"
+        );
+
+        // Legacy readers flatten via BTreeMap in Signatures::try_from, so the
+        // second signature (tree) wins and passes valid_signatures().
+        let flattened = Signatures::try_from(&*commit).unwrap();
+        assert_eq!(flattened.len(), 1);
+        assert_eq!(flattened.get(signer.public_key()), Some(tree_sig.sig()));
+        let loaded = repo.load(entry.id).unwrap();
+        assert!(loaded.manifest.requires_dual_signatures());
+        assert_eq!(loaded.manifest, entry.manifest);
+        assert_eq!(loaded.feature_level(), FeatureLevel::Commit);
+        assert!(loaded.valid_signatures());
     }
 
     #[test]

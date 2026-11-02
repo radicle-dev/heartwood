@@ -28,8 +28,8 @@ This creates some remote tracking branches for us:
 ```
 $ git branch -r
   rad/master
-  rad/patches/[=p1]
   rad/patches/[=p2]
+  rad/patches/[=p1]
 ```
 
 And some remote refs:
@@ -42,13 +42,13 @@ $ rad inspect --refs
     │   ├── xyz.radicle.id
     │   │   └── [oid=:identity]
     │   └── xyz.radicle.patch
-    │       ├── [=p1]
-    │       └── [=p2]
+    │       ├── [=p2]
+    │       └── [=p1]
     ├── heads
     │   ├── master
     │   └── patches
-    │       ├── [=p1]
-    │       └── [=p2]
+    │       ├── [=p2]
+    │       └── [=p1]
     └── rad
         ├── id
         ├── root
@@ -68,8 +68,8 @@ When we push to `rad/master`, we automatically merge the patches:
 
 ``` (stderr) RAD_SOCKET=/dev/null
 $ git push rad master
-✓ Patch [=p1] merged
 ✓ Patch [=p2] merged
+✓ Patch [=p1] merged
 ✓ Canonical reference refs/heads/master updated to target commit [oid=:merge]
 To rad://[=repo]/[=alice]
    [base16{7}=:base]..[=merge:7]  master -> master
@@ -79,8 +79,8 @@ $ rad patch --merged
 ╭─────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title          Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────┤
-│ ✓  [=p1:7]  First change   alice   (you)  -        [=one ]  +0  -0  now             │
 │ ✓  [=p2:7]  Second change  alice   (you)  -        [=two ]  +0  -0  now             │
+│ ✓  [=p1:7]  First change   alice   (you)  -        [=one ]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────╯
 $ rad patch show [=p1]
 ╭──────────────────────────────────────────────────────────╮
@@ -137,8 +137,8 @@ $ rad inspect --refs
     │   ├── xyz.radicle.id
     │   │   └── [=identity]
     │   └── xyz.radicle.patch
-    │       ├── [=p1]
-    │       └── [=p2]
+    │       ├── [=p2]
+    │       └── [=p1]
     ├── heads
     │   └── master
     └── rad
@@ -163,7 +163,7 @@ $ rad patch --all
 ╭─────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title          Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────┤
-│ ✓  [=p1:7]  First change   alice   (you)  -        [=one ]  +0  -0  now             │
 │ ●  [=p2:7]  Second change  alice   (you)  -        [=two ]  +0  -0  now             │
+│ ✓  [=p1:7]  First change   alice   (you)  -        [=one ]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────╯
 ```

@@ -106,14 +106,14 @@ $ rad patch show [=id:7] -v
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Alice replied to Bob's comment before he posted his review.
-Bob cannot delete his ref because Alice still needs it to keep
-that comment reachable.
-
-``` ~bob (fails)
+``` ~bob
 $ rad patch delete [=id:7]
-✗ Error: store: cannot delete [..]: removing your ref would make operations unreachable
+✓ Synced with 2 seed(s)
 ```
+
+Alice's reply keeps Bob's earlier comment in the patch history. The
+comment is dual-signed, so it remains valid without Bob's ref. His
+later review disappears when Alice fetches the deletion.
 
 ``` ~alice
 $ rad patch show [=id:7] -v
@@ -134,38 +134,18 @@ $ rad patch show [=id:7] -v
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ ● Revision [=id                                   ] with range [=base                                 ]..[=code][=code_tail                     ] by alice (you) now │
 │ ↑ Revision [=v2                                   ] with range [=base                                 ]..[=mit][=mit_tail                       ] by alice (you) now │
-│   └─ ✓ accepted by bob [=bob                                          ] now                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Alice still sees Bob's review. Since it depends on her latest revision,
-she cannot delete her ref.
+Once Alice deletes the last public ref, the seed can no longer find
+the patch.
 
-``` ~alice (fails)
+``` ~alice
 $ rad patch delete [=id:7]
-✗ Error: store: cannot delete [..]: removing your ref would make operations unreachable
+✓ Synced with 2 seed(s)
 ```
 
-The seed also retains Bob's review.
-
-``` ~seed
+``` ~seed (fails)
 $ rad patch show --repo rad:[=repo] [=id:7] -v
-╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title      Define LICENSE for project                                                                                                                                                                           │
-│ Patch      [=id                                   ]                                                                                                                                                             │
-│ Author     alice [=alice                                        ]                                                                                                                                               │
-│ Head       [=mit][=mit_tail                       ]                                                                                                                                                             │
-│ Base       [=base                                 ]                                                                                                                                                             │
-│ Target     refs/heads/master                                                                                                                                                                                    │
-│ Commits    ahead 2, behind 0                                                                                                                                                                                    │
-│ Conflicts  none                                                                                                                                                                                                 │
-│ Status     draft                                                                                                                                                                                                │
-├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ [=mit ] Add MIT License                                                                                                                                                                                         │
-│ [=code] Introduce license                                                                                                                                                                                       │
-├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ● Revision [=id                                   ] with range [=base                                 ]..[=code][=code_tail                     ] by alice [=alice                                        ] now │
-│ ↑ Revision [=v2                                   ] with range [=base                                 ]..[=mit][=mit_tail                       ] by alice [=alice                                        ] now │
-│   └─ ✓ accepted by bob [=bob                                          ] now                                                                                                                                     │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+✗ Error: Patch `[=id]` not found
 ```

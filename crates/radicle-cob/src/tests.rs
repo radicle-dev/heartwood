@@ -8,6 +8,7 @@ use crate::{ObjectId, TypeName, object, test::arbitrary::Invalid};
 mod git {
     use std::collections::BTreeSet;
     use std::ops::ControlFlow;
+    use std::str::FromStr as _;
 
     use crypto::PublicKey;
     use crypto::Signer as _;
@@ -20,8 +21,8 @@ mod git {
     use oid::Oid;
 
     use crate::change::Storage as _;
-    use crate::change::store::Manifest;
-    use crate::signatures::ExtendedSignature;
+    use crate::change::store::{FeatureLevel, Manifest, Template};
+    use crate::signatures::{ExtendedSignature, Signatures};
     use crate::trailers::CommitTrailer;
     use crate::{
         Create, Entry, ObjectId, TypeName, Update, Updated, Version, create, get, list, update,
@@ -230,6 +231,7 @@ mod git {
 
         assert_eq!(object.manifest.version, Version::new(2).unwrap());
         for entry in &object.object {
+            use crate::change::Storage as _;
             let stored = storage.load(entry.id).unwrap();
             assert_eq!(stored.manifest, object.manifest);
         }
@@ -266,6 +268,62 @@ mod git {
     }
 
     impl Fixture {
+        fn create(&self, contents: &[u8]) -> ObjectId {
+            *create::<NonEmpty<Entry>, _>(
+                &self.storage,
+                &self.signer,
+                Some(self.resource),
+                vec![],
+                self.signer.public_key(),
+                Create {
+                    contents: nonempty!(contents.to_vec()),
+                    type_name: self.typename.clone(),
+                    message: "creating com.example.foo".to_string(),
+                    embeds: vec![],
+                    version: Version::default(),
+                },
+            )
+            .unwrap()
+            .id()
+        }
+
+        fn update(&self, object: ObjectId, contents: &[u8]) -> Oid {
+            update::<NonEmpty<Entry>, _>(
+                &self.storage,
+                &self.signer,
+                Some(self.resource),
+                vec![],
+                self.signer.public_key(),
+                Update {
+                    changes: nonempty!(contents.to_vec()),
+                    object_id: object,
+                    type_name: self.typename.clone(),
+                    embeds: vec![],
+                    message: "updating com.example.foo".to_string(),
+                },
+            )
+            .unwrap()
+            .head
+        }
+
+        fn store_dual_as(&self, signer: &SigningKey, tips: Vec<Oid>, contents: &[u8]) -> Entry {
+            self.storage
+                .store(
+                    Some(self.resource),
+                    vec![],
+                    signer,
+                    Template {
+                        version: Version::default(),
+                        type_name: self.typename.clone(),
+                        tips,
+                        message: "com.example.foo".to_string(),
+                        embeds: vec![],
+                        contents: nonempty!(contents.to_vec()),
+                    },
+                )
+                .unwrap()
+        }
+
         fn store_tree_only_as(
             &self,
             signer: &SigningKey,
@@ -322,6 +380,22 @@ mod git {
                 .unwrap();
         }
 
+        fn entries(&self, object: ObjectId) -> Vec<Oid> {
+            get::<NonEmpty<Entry>, _>(&self.storage, &self.typename, &object)
+                .unwrap()
+                .expect("BUG: cob was missing")
+                .object
+                .iter()
+                .map(|e| e.id)
+                .collect()
+        }
+
+        fn raw_commit(&self, oid: Oid) -> String {
+            let odb = self.storage.as_raw().odb().unwrap();
+            let obj = odb.read(oid.into()).unwrap();
+            std::str::from_utf8(obj.data()).unwrap().to_owned()
+        }
+
         fn write_raw_commit(&self, data: &str) -> Oid {
             let odb = self.storage.as_raw().odb().unwrap();
             Oid::from(
@@ -343,6 +417,89 @@ mod git {
                 typename: "com.example.foo".parse::<TypeName>().unwrap(),
             }
         }
+    }
+
+    fn header_block(commit: &str, name: &str) -> String {
+        let (header, _) = commit.split_once("\n\n").unwrap();
+        let mut block = String::new();
+        let mut inside = false;
+        for line in header.lines() {
+            if !line.starts_with(' ') {
+                inside = line.starts_with(&format!("{name} "));
+            }
+            if inside {
+                block.push_str(line);
+                block.push('\n');
+            }
+        }
+        assert!(!block.is_empty(), "no `{name}` header in commit");
+        block
+    }
+
+    fn signature_blocks(commit: &str) -> (String, String) {
+        let blocks = header_block(commit, "gpgsig");
+        let starts = blocks
+            .match_indices("\ngpgsig ")
+            .map(|(i, _)| i + 1)
+            .collect::<Vec<_>>();
+        let [start] = starts.as_slice() else {
+            panic!("expected two signature blocks in commit");
+        };
+        let (commit_block, tree_block) = blocks.split_at(*start);
+        (commit_block.to_owned(), tree_block.to_owned())
+    }
+
+    #[test]
+    fn entry_is_signed_over_tree_and_commit() {
+        let f = Fixture::new();
+        let object = f.create(b"issue");
+        let entry = f.storage.load(*object).unwrap();
+        let commit = f.raw_commit(*object);
+
+        assert_eq!(entry.feature_level(), FeatureLevel::Commit);
+        assert!(entry.has_commit_signature());
+        assert!(entry.has_tree_signature());
+        assert!(entry.valid_signatures());
+
+        // The tree signature comes last, where older readers look for it.
+        let (commit_block, tree_block) = signature_blocks(&commit);
+        assert!(commit.contains(&format!("\n{commit_block}{tree_block}")));
+    }
+
+    #[test]
+    fn signatures_of_a_dual_entry_keep_the_tree_signature() {
+        let f = Fixture::new();
+        let object = f.create(b"issue");
+        let entry = f.storage.load(*object).unwrap();
+        let commit = f.raw_commit(*object);
+        let commit = CommitData::<Oid, Oid>::from_str(&commit).unwrap();
+        let signatures = Signatures::try_from(&commit).unwrap();
+
+        assert_eq!(
+            signatures.into_iter().collect::<Vec<_>>(),
+            vec![(*entry.author(), *entry.signature.tree_signature().unwrap())]
+        );
+    }
+
+    #[test]
+    fn dual_entry_with_edited_message_is_rejected() {
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+        let object = f.create(b"issue");
+        let head = f.update(object, b"comment");
+        let commit = f.raw_commit(head);
+        let edited = commit.replace("updating com.example.foo", "closing com.example.foo");
+        assert_ne!(commit, edited);
+        let forged = f.write_raw_commit(&edited);
+        f.publish_as(mallory.public_key(), object, forged);
+
+        // Editing the commit message invalidates the commit signature on a
+        // 2-signature entry, which is rejected at load time.
+        assert!(matches!(
+            f.storage.load(forged),
+            Err(crate::backend::git::change::error::Load::InvalidSignature(id, _)) if id == forged
+        ));
+        assert_eq!(f.entries(object), vec![*object, head]);
     }
 
     #[test]
@@ -495,6 +652,183 @@ mod git {
         assert_eq!(authors, BTreeSet::from([*author]));
         assert!(
             crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[root.id])
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn tree_only_entries_are_kept_before_a_dual_entry() {
+        let f = Fixture::new();
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+        let legacy = f.store_tree_only_as(&f.signer, vec![root.id], b"comment", 200);
+        f.publish(object, legacy.id);
+        let current = f.update(object, b"close");
+
+        assert_eq!(root.feature_level(), FeatureLevel::Tree);
+        assert!(root.valid_signatures());
+        assert_eq!(legacy.feature_level(), FeatureLevel::Tree);
+        assert!(legacy.valid_signatures());
+        assert_eq!(f.entries(object), vec![root.id, legacy.id, current]);
+    }
+
+    #[test]
+    fn legacy_peer_can_reply_to_a_dual_entry() {
+        let f = Fixture::new();
+        let legacy_peer = SigningKey::mock(3);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+        let current = f.update(object, b"comment");
+
+        let peer_reply = f.store_tree_only_as(&legacy_peer, vec![current], b"reply", 9_999_999_999);
+        f.publish_as(legacy_peer.public_key(), object, peer_reply.id);
+
+        assert_eq!(f.entries(object), vec![root.id, current, peer_reply.id]);
+    }
+
+    #[test]
+    fn both_authors_can_publish_tree_only_replies_to_a_dual_entry() {
+        let f = Fixture::new();
+        let contributor = SigningKey::mock(2);
+        let legacy_peer = SigningKey::mock(3);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+
+        let dual_contrib = f.store_dual_as(&contributor, vec![root.id], b"comment");
+        let reply =
+            f.store_tree_only_as(&contributor, vec![dual_contrib.id], b"reply", 9_999_999_998);
+        f.publish_as(contributor.public_key(), object, reply.id);
+
+        let peer_tree = f.store_tree_only_as(
+            &legacy_peer,
+            vec![dual_contrib.id],
+            b"peer-tree",
+            9_999_999_999,
+        );
+        f.publish_as(legacy_peer.public_key(), object, peer_tree.id);
+
+        assert_eq!(
+            f.entries(object),
+            vec![root.id, dual_contrib.id, reply.id, peer_tree.id]
+        );
+    }
+
+    #[test]
+    fn invalid_dual_signature_combinations_are_rejected() {
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+        let object = f.create(b"issue");
+        let head = f.update(object, b"comment");
+        let commit = f.raw_commit(head);
+        let (commit_block, tree_block) = signature_blocks(&commit);
+
+        let variants = [
+            (
+                "modified message whitespace",
+                commit.replacen("\n\nupdating", "\n\n updating", 1),
+            ),
+            (
+                "2x tree signature blocks",
+                commit.replacen(
+                    &format!("{commit_block}{tree_block}"),
+                    &format!("{tree_block}{tree_block}"),
+                    1,
+                ),
+            ),
+            (
+                "2x commit signature blocks",
+                commit.replacen(
+                    &format!("{commit_block}{tree_block}"),
+                    &format!("{commit_block}{commit_block}"),
+                    1,
+                ),
+            ),
+        ];
+
+        for (name, forged_raw) in variants {
+            let forged = f.write_raw_commit(&forged_raw);
+            assert!(
+                matches!(
+                    f.storage.load(forged),
+                    Err(crate::backend::git::change::error::Load::InvalidSignature(id, _)) if id == forged
+                ),
+                "{name}: must be rejected at load time"
+            );
+            f.publish_as(mallory.public_key(), object, forged);
+        }
+
+        assert_eq!(f.entries(object), vec![*object, head]);
+    }
+
+    #[test]
+    fn dual_signatures_cannot_be_removed_reordered_or_extended() {
+        let f = Fixture::new();
+        let object = f.create(b"issue");
+        let head = f.update(object, b"comment");
+        let commit = f.raw_commit(head);
+        let (commit_sig, tree_sig) = signature_blocks(&commit);
+        let extra = ExtendedSignature::try_sign(&SigningKey::mock(99), b"external").unwrap();
+        let pem = extra.to_pem().unwrap();
+        let extra_sig = format!("gpgsig {}\n", pem.trim_end().replace('\n', "\n "));
+        let peer = SigningKey::mock(3);
+        for signatures in [
+            commit_sig.clone(),
+            tree_sig.clone(),
+            format!("{tree_sig}{commit_sig}"),
+            format!("{commit_sig}{tree_sig}{extra_sig}"),
+        ] {
+            let raw = commit.replacen(&format!("{commit_sig}{tree_sig}"), &signatures, 1);
+            let copy = f.write_raw_commit(&raw);
+            assert_ne!(copy, head);
+            assert!(f.storage.load(copy).is_err());
+            f.publish_as(peer.public_key(), object, copy);
+            assert_eq!(f.entries(object), vec![*object, head]);
+        }
+    }
+
+    #[test]
+    fn signed_merge_cannot_replay_copies_with_extra_headers() {
+        let f = Fixture::new();
+        let object = f.create(b"issue");
+        let head = f.update(object, b"comment");
+        let commit = f.raw_commit(head);
+        let (header, body) = commit.split_once("\n\n").unwrap();
+        let copies = ["junk-1", "junk-2"].map(|value| {
+            let copy = f.write_raw_commit(&format!("{header}\ngpgsig {value}\n\n{body}"));
+            assert_ne!(copy, head);
+            assert!(f.storage.load(copy).is_err());
+            copy
+        });
+        let mallory = SigningKey::mock(3);
+        let merge = f.store_dual_as(&mallory, copies.to_vec(), b"comment");
+        assert!(f.storage.load(merge.id).is_ok());
+        f.publish_as(mallory.public_key(), object, merge.id);
+        assert_eq!(f.entries(object), vec![*object, head]);
+    }
+
+    #[test]
+    fn dual_signed_changes_need_no_author_ref() {
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let object = f.create(b"issue");
+        let reply = f.store_dual_as(&bob, vec![*object], b"reply");
+        f.publish(object, reply.id);
+
+        // Only the founder publishes Bob's reply. Neither operation
+        // depends on its author's ref for reachability.
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        assert!(
+            crate::info::unreachable_authors(&f.storage, &f.typename, &object)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[reply.id])
                 .is_empty()
         );
     }
