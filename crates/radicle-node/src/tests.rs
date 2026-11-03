@@ -55,7 +55,7 @@ use radicle::{git, identity, rad};
 use radicle_log::test as logger;
 
 use crate::test::peer::Peer;
-use crate::test::peer::{AMY, BOB, CID};
+use crate::test::peer::{AMY, BOB, CID, Config};
 use crate::test::simulator;
 use crate::test::simulator::Simulation;
 use crate::{runtime, test};
@@ -2050,16 +2050,20 @@ fn prop_inventory_exchange_dense() {
 #[test]
 fn announcement_message_amplification() {
     let mut results = Vec::new();
-    let mut rng = fastrand::Rng::new();
+    // Start every node and the simulation at the same time. Creating a peer
+    // can take seconds on a slow disk, and a node whose clock is behind the
+    // simulation loses the stagger below.
+    let time = LocalTime::from_secs(1_700_000_000);
+    let at_time = move |c: &mut Config| c.local_time = time;
 
     while results.len() < *TEST_CASES {
-        let mut amy = Peer::amy();
-        let mut bob = Peer::bob();
-        let mut cid = Peer::cid();
-        let mut dan = Peer::dan();
-        let mut eve = Peer::eve();
+        let mut amy = Peer::amy_with(at_time);
+        let mut bob = Peer::bob_with(at_time);
+        let mut cid = Peer::cid_with(at_time);
+        let mut dan = Peer::dan_with(at_time);
+        let mut eve = Peer::eve_with(at_time);
         let mut sim = Simulation::new(
-            LocalTime::now(),
+            time,
             simulator::Options {
                 latency: 0..1, // 0 - 1s
                 failure_rate: 0.,
@@ -2069,19 +2073,19 @@ fn announcement_message_amplification() {
 
         // Make sure the node gossip intervals are not accidentally synchronized.
         amy.elapse(LocalDuration::from_millis(
-            rng.u128(0..=service::GOSSIP_INTERVAL.as_millis()),
+            sim.rng().u128(0..=service::GOSSIP_INTERVAL.as_millis()),
         ));
         bob.elapse(LocalDuration::from_millis(
-            rng.u128(0..=service::GOSSIP_INTERVAL.as_millis()),
+            sim.rng().u128(0..=service::GOSSIP_INTERVAL.as_millis()),
         ));
         cid.elapse(LocalDuration::from_millis(
-            rng.u128(0..=service::GOSSIP_INTERVAL.as_millis()),
+            sim.rng().u128(0..=service::GOSSIP_INTERVAL.as_millis()),
         ));
         dan.elapse(LocalDuration::from_millis(
-            rng.u128(0..=service::GOSSIP_INTERVAL.as_millis()),
+            sim.rng().u128(0..=service::GOSSIP_INTERVAL.as_millis()),
         ));
         eve.elapse(LocalDuration::from_millis(
-            rng.u128(0..=service::GOSSIP_INTERVAL.as_millis()),
+            sim.rng().u128(0..=service::GOSSIP_INTERVAL.as_millis()),
         ));
 
         // Fully-connected network.

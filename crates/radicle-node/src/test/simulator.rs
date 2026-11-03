@@ -1,6 +1,6 @@
 //! A simple P2P network simulator. Acts as the _reactor_, but without doing any I/O.
 
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::marker::PhantomData;
 use std::ops::Range;
@@ -266,6 +266,11 @@ where
     /// Get all messages received by nodes during the simulation.
     pub fn messages(&mut self) -> &[(NodeId, NodeId, Message)] {
         &self.messages
+    }
+
+    /// Get the simulation's random number generator, seeded with its seed.
+    pub fn rng(&self) -> RefMut<'_, fastrand::Rng> {
+        self.rng.borrow_mut()
     }
 
     /// Get the latency between two nodes. The minimum latency between nodes is 1 millisecond.

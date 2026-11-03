@@ -100,12 +100,25 @@ impl Peer<MockStorage> {
         Peer::new_empty_storage("cid", CID)
     }
 
+    pub fn cid_with(f: impl FnOnce(&mut Config)) -> Self {
+        Peer::new_empty_with("cid", CID, f)
+    }
+
     pub fn dan() -> Self {
         Peer::new_empty_storage("dan", DAN)
     }
 
+    pub fn dan_with(f: impl FnOnce(&mut Config)) -> Self {
+        Peer::new_empty_with("dan", DAN, f)
+    }
+
+    #[allow(dead_code)]
     pub fn eve() -> Self {
         Peer::new_empty_storage("eve", EVE)
+    }
+
+    pub fn eve_with(f: impl FnOnce(&mut Config)) -> Self {
+        Peer::new_empty_with("eve", EVE, f)
     }
 
     pub fn new_empty_storage(name: &'static str, id: u8) -> Self {
