@@ -15,7 +15,7 @@ default = []
 unstable-sha256 = ["radicle-oid/sha256"]
 # Only used for testing. Ensures that commit ids are stable.
 stable-commit-ids = []
-test = []
+test = ["radicle-crypto/serde"]
 
 [dependencies]
 fastrand = { workspace = true }
@@ -25,8 +25,10 @@ log = { workspace = true }
 nonempty = { workspace = true, features = ["serialize"] }
 radicle-crypto = { workspace = true, features = ["ssh"] }
 radicle-dag = { workspace = true }
+radicle-did = { workspace = true }
 radicle-git-metadata = { workspace = true }
 radicle-oid = { workspace = true, features = ["git2", "serde", "sha1", "std"] }
+radicle-payload = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true, default-features = true }
@@ -35,7 +37,11 @@ thiserror = { workspace = true, default-features = true }
 fastrand = { workspace = true }
 qcheck = { workspace = true }
 qcheck-macros = { workspace = true }
-radicle-crypto = { workspace = true, features = ["test", "radicle-git-ref-format"] }
+radicle-crypto = { workspace = true, features = [
+  "serde",
+  "test",
+  "radicle-git-ref-format",
+] }
 radicle-git-ref-format = { workspace = true, features = ["macro"] }
 radicle-oid = { workspace = true, features = ["qcheck"] }
 tempfile = { workspace = true }

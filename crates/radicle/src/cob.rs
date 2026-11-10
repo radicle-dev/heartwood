@@ -20,9 +20,9 @@ pub use cache::{MigrateCallback, migrate};
 pub use common::*;
 pub use op::{ActorId, Op};
 pub use radicle_cob::{
-    CollaborativeObject, Contents, Create, Embed, Entry, Evaluate, History, Loaded, Manifest,
-    ObjectId, Store, TypeName, Update, Updated, Version, change, history::EntryId, object,
-    object::collaboration::error, type_name::TypeNameParse,
+    CollaborativeObject, Contents, Create, Embed, Entry, Evaluate, FeatureLevel, History, Loaded,
+    Manifest, ObjectId, Store, TypeName, Update, Updated, VerifiedSignature, Version, change,
+    history::EntryId, object, object::collaboration::error, type_name::TypeNameParse,
 };
 pub use radicle_cob::{
     create, get, get_with_reachability, list, list_with_reachability, remove, update,

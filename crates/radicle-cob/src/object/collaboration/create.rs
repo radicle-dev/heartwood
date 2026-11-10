@@ -23,14 +23,14 @@ pub struct Create {
 
 impl Create {
     fn template(self) -> change::Template<oid::Oid> {
-        change::Template {
-            version: self.version,
-            type_name: self.type_name,
-            tips: Vec::new(),
-            message: self.message,
-            embeds: self.embeds,
-            contents: self.contents,
-        }
+        change::Template::new(
+            self.type_name,
+            self.version,
+            Vec::new(),
+            self.message,
+            self.embeds,
+            self.contents,
+        )
     }
 }
 
@@ -71,7 +71,6 @@ where
         >,
 {
     let type_name = args.type_name.clone();
-    let version = args.version;
     let init_change = storage
         .store(resource, related, signer, args.template())
         .map_err(Into::<error::Create>::into)?;
@@ -82,10 +81,11 @@ where
         .update(identifier, &type_name, &object_id, &object_id)
         .map_err(|err| error::Create::Refs { err: Box::new(err) })?;
 
+    let manifest = init_change.manifest.clone();
     let history = History::new_from_root(init_change);
 
     Ok(CollaborativeObject {
-        manifest: Manifest::new(type_name, version),
+        manifest,
         history,
         object,
         id: object_id,

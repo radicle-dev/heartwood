@@ -10,7 +10,7 @@ use std::cell::{Cell, Ref as CellRef, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::{fs, io};
 
 use crate::cob::identity::TYPENAME as IDENTITY_TYPENAME;
@@ -324,7 +324,7 @@ struct CachedIdentity {
     root: ObjectId,
     tips: BTreeMap<RefString, Oid>,
     /// The actual evaluated identity being cached.
-    identity: Identity,
+    identity: Arc<Identity>,
 }
 
 impl AsRef<Repository> for Repository {
@@ -592,6 +592,49 @@ impl Repository {
             cached_identity: RefCell::default(),
             cached_identity_root: Cell::default(),
         })
+    }
+
+    /// Share the evaluated identity for the current root and COB tips.
+    pub fn cached_identity(&self) -> Result<Arc<Identity>, RepositoryError> {
+        let root = self.identity_root()?.into();
+        Ok(self.cached_identity_from(&root)?.clone())
+    }
+
+    fn cached_identity_from(
+        &self,
+        root: &ObjectId,
+    ) -> Result<CellRef<'_, Arc<Identity>>, store::Error> {
+        // Another handle or process may have changed the refs. Evaluate exactly
+        // this snapshot of the refs, so the cache key matches the evaluation.
+        let refs = object::Storage::objects(self, &IDENTITY_TYPENAME, root)
+            .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
+        let tips = refs.iter().map(|r| (r.name.clone(), r.target.id)).collect();
+        let mut cached = self.cached_identity.borrow();
+
+        if !cached
+            .as_ref()
+            .is_some_and(|cached| cached.root == *root && cached.tips == tips)
+        {
+            drop(cached);
+
+            let identity = get_from_objects(self, &IDENTITY_TYPENAME, root, &refs)?
+                .ok_or_else(|| store::Error::NotFound(IDENTITY_TYPENAME.clone(), *root))?
+                .object;
+
+            *self.cached_identity.borrow_mut() = Some(CachedIdentity {
+                root: *root,
+                tips,
+                identity: Arc::new(identity),
+            });
+            cached = self.cached_identity.borrow();
+        }
+
+        Ok(CellRef::map(cached, |cached| {
+            &cached
+                .as_ref()
+                .expect("identity cache is populated")
+                .identity
+        }))
     }
 
     fn identity_root_at(&self, head: Oid) -> Result<Oid, RepositoryError> {
@@ -1108,37 +1151,7 @@ impl ReadRepository for Repository {
     }
 
     fn identity_from(&self, root: &ObjectId) -> Result<CellRef<'_, Identity>, store::Error> {
-        // Another handle or process may have changed the refs. Evaluate exactly
-        // this snapshot of the refs, so the cache key matches the evaluation.
-        let refs = object::Storage::objects(self, &IDENTITY_TYPENAME, root)
-            .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
-        let tips = refs.iter().map(|r| (r.name.clone(), r.target.id)).collect();
-        let mut cached = self.cached_identity.borrow();
-
-        if !cached
-            .as_ref()
-            .is_some_and(|cached| cached.root == *root && cached.tips == tips)
-        {
-            drop(cached);
-
-            let identity = get_from_objects(self, &IDENTITY_TYPENAME, root, &refs)?
-                .ok_or_else(|| store::Error::NotFound(IDENTITY_TYPENAME.clone(), *root))?
-                .object;
-
-            *self.cached_identity.borrow_mut() = Some(CachedIdentity {
-                root: *root,
-                tips,
-                identity,
-            });
-            cached = self.cached_identity.borrow();
-        }
-
-        Ok(CellRef::map(cached, |cached| {
-            &cached
-                .as_ref()
-                .expect("identity cache is populated")
-                .identity
-        }))
+        Ok(CellRef::map(self.cached_identity_from(root)?, Arc::as_ref))
     }
 
     fn canonical_identity_head(&self) -> Result<Oid, RepositoryError> {

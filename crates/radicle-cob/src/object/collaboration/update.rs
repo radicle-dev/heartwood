@@ -96,14 +96,14 @@ where
             resource,
             related,
             signer,
-            change::Template {
-                version: object.manifest.version,
-                tips: object.history.tips().into_iter().collect(),
-                embeds,
-                contents: changes,
-                type_name: typename.clone(),
+            change::Template::new(
+                typename.clone(),
+                object.manifest.version,
+                object.history.tips().into_iter().collect(),
                 message,
-            },
+                embeds,
+                changes,
+            ),
         )
         .map_err(Into::<error::Update>::into)?;
     let head = entry.id;

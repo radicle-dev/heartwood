@@ -1408,7 +1408,10 @@ mod test {
         }
     }
 
-    fn closed_issue(repo: &storage::git::Repository, signer: &SigningKey) -> (ObjectId, Oid) {
+    fn legacy_closed_issue(
+        repo: &storage::git::Repository,
+        signer: &SigningKey,
+    ) -> (ObjectId, Oid) {
         let issue = ObjectId::from(store_entry(repo, signer, vec![], comment("Old")));
         let close = store_entry(repo, signer, vec![*issue], close());
         write_cob_ref(repo, signer, &issue, close);
@@ -1416,10 +1419,10 @@ mod test {
     }
 
     #[test]
-    fn remove_preserves_ancestors_of_another_tip() {
+    fn remove_preserves_a_tree_only_ancestor_of_another_tip() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
-        let (id, tip) = closed_issue(&repo, &node.signer);
+        let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let bob = SigningKey::mock(42);
 
         let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
@@ -1439,12 +1442,12 @@ mod test {
     }
 
     #[test]
-    fn remove_preserves_operations_in_our_draft() {
+    fn remove_preserves_tree_only_operations_in_our_draft() {
         use crate::storage::git::cob::DraftStore;
 
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
-        let (id, tip) = closed_issue(&repo, &node.signer);
+        let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let local = node.signer.public_key();
         let drafts = DraftStore::new(&*repo, *local);
         let draft = store_entry(&repo, &node.signer, vec![tip], comment("Draft"));
@@ -1653,7 +1656,7 @@ mod test {
     #[test]
     fn retrieval_reports_unreachable_authors() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
-        let (id, tip) = closed_issue(&repo, &node.signer);
+        let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let bob = SigningKey::mock(42);
         let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
         write_cob_ref(&repo, &node.signer, &id, reply);
@@ -2240,14 +2243,14 @@ mod test {
                 Some(identity),
                 vec![],
                 &eve,
-                cob::change::Template {
-                    version: Default::default(),
-                    tips: vec![*issue.id],
-                    embeds: vec![],
-                    contents: contents.clone(),
-                    type_name: type_name.clone(),
-                    message: String::from("Add invalid operation"),
-                },
+                cob::change::Template::new(
+                    type_name.clone(),
+                    Default::default(),
+                    vec![*issue.id],
+                    String::from("Add invalid operation"),
+                    vec![],
+                    contents.clone(),
+                ),
             )
             .unwrap();
 

@@ -65,16 +65,18 @@ fn public_tips(
 
 /// A tree signature leaves the parents of a change unsigned.
 #[derive(Default)]
-struct ChangesByAuthor {
+struct TreeChanges {
     by_author: BTreeMap<crypto::PublicKey, BTreeSet<Oid>>,
 }
 
-impl ChangesByAuthor {
+impl TreeChanges {
     fn record(&mut self, entry: &Entry) {
-        self.by_author
-            .entry(*entry.author())
-            .or_default()
-            .insert(entry.id);
+        if !entry.has_commit_signature() {
+            self.by_author
+                .entry(*entry.author())
+                .or_default()
+                .insert(entry.id);
+        }
     }
 }
 
@@ -94,7 +96,7 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
-        let mut changes = ChangesByAuthor::default();
+        let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
         let graph = Self::load_raw(storage, typename, oid, tips, |entry| changes.record(entry));
         let mut pending = changes.by_author;
@@ -138,7 +140,7 @@ impl ChangeGraph {
         // A draft or incoming tip may have no corresponding public ref.
         let roots = refs.iter().map(|r| r.target.id).chain(tips.iter().copied());
         let graph = Self::load_raw(storage, typename, oid, roots, |_| {});
-        let mut protected = ChangesByAuthor::default();
+        let mut protected = TreeChanges::default();
         for entry in ancestors(&graph, tips.to_vec()) {
             protected.record(entry);
         }
@@ -216,17 +218,16 @@ impl ChangeGraph {
         graph
     }
 
-    /// Given a graph evaluate it to produce a collaborative object. This will
-    /// filter out branches of the graph which do not have valid signatures.
+    /// Evaluate the entries whose signatures were verified during loading.
     pub(crate) fn evaluate<S, T: Evaluate<S>>(
         mut self,
         store: &S,
     ) -> Result<CollaborativeObject<T>, EvaluateError> {
-        let root = *self.object_id;
+        let root_id = *self.object_id;
         let root = self
             .graph
-            .get(&root)
-            .ok_or(EvaluateError::MissingRoot(root))?;
+            .get(&root_id)
+            .ok_or(EvaluateError::MissingRoot(root_id))?;
 
         if !root.valid_signatures() {
             return Err(EvaluateError::Signature(root.id));
@@ -234,21 +235,21 @@ impl ChangeGraph {
         if !root.parents.is_empty() {
             return Err(EvaluateError::RootHasParents(root.id));
         }
+
         // Evaluate the root separately, since we can't have a COB without a valid root.
         // Then, traverse the graph starting from the root's dependents, building the
-        // `applied` DAG directly so only applied descendants of `root` form the history.
+        // history DAG directly so only applied descendants of `root` form the history.
         let mut object =
             T::init(&root.value, store).map_err(|e| EvaluateError::Init(Box::new(e)))?;
         let children = Vec::from_iter(root.dependents.iter().cloned());
         let manifest = root.manifest.clone();
-        let mut applied = Dag::root(root.id, root.value.clone());
-        let root = root.id;
+        let mut history = Dag::root(root.id, root.value.clone());
 
         self.graph.prune_by(
             children,
             |id, entry, siblings| {
                 // Every COB parent must have been applied before the entry.
-                if !entry.parents.iter().all(|p| applied.contains(p)) {
+                if !entry.parents.iter().all(|p| history.contains(p)) {
                     log::debug!("Entry {} has a parent that was not applied.", entry.id);
                     return ControlFlow::Break(());
                 }
@@ -262,9 +263,9 @@ impl ChangeGraph {
                     log::debug!("Application of entry {} returned error: {err}", entry.id);
                     return ControlFlow::Break(());
                 }
-                applied.node(*id, entry.value.clone());
+                history.node(*id, entry.value.clone());
                 for parent in &entry.dependencies {
-                    applied.dependency(*id, *parent);
+                    history.dependency(*id, *parent);
                 }
                 ControlFlow::Continue(())
             },
@@ -274,7 +275,7 @@ impl ChangeGraph {
         Ok(CollaborativeObject {
             manifest,
             object,
-            history: History::new(root, applied),
+            history: History::new(root_id, history),
             id: self.object_id,
         })
     }

@@ -11,6 +11,105 @@ use serde::{Deserialize, Serialize};
 use crate::object::collaboration::error::{Create, Update};
 use crate::{TypeName, signatures};
 
+pub use super::manifest::Manifest;
+
+/// Type convenience for a signed change
+pub type SignedEntry<P, O, K, S> = Entry<P, O, VerifiedSignature<K, S>>;
+
+/// Verified cryptographic signature(s) on a COB change commit, encoding its
+/// [`FeatureLevel`] by construction so an [`Entry`] cannot represent an
+/// unverified or invalid signature state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VerifiedSignature<K = crypto::PublicKey, S = crypto::Signature> {
+    /// Legacy single `gpgsig` header signing only the 20-byte Git tree OID.
+    Tree { key: K, tree: S },
+    /// Two `gpgsig` headers signing the unsigned commit bytes and the 20-byte
+    /// Git tree OID, respectively.
+    Dual { key: K, commit: S, tree: S },
+    /// Single `gpgsig` header signing only the full unsigned commit bytes.
+    Commit { key: K, commit: S },
+}
+
+impl<K, S> VerifiedSignature<K, S> {
+    /// Construct a [`FeatureLevel::Tree`] verified signature.
+    pub fn tree(sig: ExtendedSignature<K, S>) -> Self {
+        let (key, tree) = sig.into_pair();
+        Self::Tree { key, tree }
+    }
+
+    /// Construct a verified commit signature with a legacy tree signature
+    /// from the same signer.
+    pub fn dual(commit: ExtendedSignature<K, S>, tree: ExtendedSignature<K, S>) -> Self {
+        let (key, commit) = commit.into_pair();
+        let (_, tree) = tree.into_pair();
+        Self::Dual { key, commit, tree }
+    }
+
+    /// Construct a [`FeatureLevel::Commit`] verified signature.
+    pub fn commit(sig: ExtendedSignature<K, S>) -> Self {
+        let (key, commit) = sig.into_pair();
+        Self::Commit { key, commit }
+    }
+
+    /// The verified [`FeatureLevel`] of this entry.
+    pub fn level(&self) -> FeatureLevel {
+        match self {
+            Self::Tree { .. } => FeatureLevel::Tree,
+            Self::Dual { .. } | Self::Commit { .. } => FeatureLevel::Commit,
+        }
+    }
+
+    /// Public key of the entry's signer.
+    pub fn key(&self) -> &K {
+        match self {
+            Self::Tree { key, .. } | Self::Dual { key, .. } | Self::Commit { key, .. } => key,
+        }
+    }
+
+    /// Verified commit-level signature, if present (`Dual` or `Commit`).
+    pub fn commit_signature(&self) -> Option<&S> {
+        match self {
+            Self::Dual { commit, .. } | Self::Commit { commit, .. } => Some(commit),
+            Self::Tree { .. } => None,
+        }
+    }
+
+    /// Verified tree-level signature, if present (`Tree` or `Dual`).
+    pub fn tree_signature(&self) -> Option<&S> {
+        match self {
+            Self::Tree { tree, .. } | Self::Dual { tree, .. } => Some(tree),
+            Self::Commit { .. } => None,
+        }
+    }
+}
+
+/// The strongest signature verified for a COB change.
+#[derive(
+    Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Default, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum FeatureLevel {
+    /// Only the Git tree ID is signed. The parents and other commit
+    /// metadata are unsigned, so the tree can be replayed in another history.
+    #[default]
+    Tree,
+
+    /// A signature covers the full unsigned commit, including its parents.
+    /// The commit may also carry a tree signature for legacy clients.
+    Commit,
+}
+
+impl fmt::Display for FeatureLevel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match &self {
+            Self::Tree => "tree",
+            Self::Commit => "commit",
+        };
+        f.write_str(s)
+    }
+}
+
 /// Change entry storage.
 pub trait Storage {
     type StoreError: Error + Send + Sync + 'static + Into<Create> + Into<Update>;
@@ -31,17 +130,18 @@ pub trait Storage {
         signer: &impl crypto::Signer,
         template: Template<Self::ObjectId>,
     ) -> Result<
-        Entry<Self::Parent, Self::ObjectId, ExtendedSignature<Self::PublicKey, Self::Signature>>,
+        SignedEntry<Self::Parent, Self::ObjectId, Self::PublicKey, Self::Signature>,
         Self::StoreError,
     >;
 
-    /// Load a change entry.
+    /// Load a change entry and verify its local signatures. Tree-only
+    /// signatures additionally require a reachability check in the graph.
     #[allow(clippy::type_complexity)]
     fn load(
         &self,
         id: Self::ObjectId,
     ) -> Result<
-        Entry<Self::Parent, Self::ObjectId, ExtendedSignature<Self::PublicKey, Self::Signature>>,
+        SignedEntry<Self::Parent, Self::ObjectId, Self::PublicKey, Self::Signature>,
         Self::LoadError,
     >;
 
@@ -60,6 +160,27 @@ pub struct Template<Id> {
     pub message: String,
     pub embeds: Vec<Embed<Oid>>,
     pub contents: NonEmpty<Vec<u8>>,
+}
+
+impl<Id> Template<Id> {
+    #[must_use]
+    pub fn new(
+        type_name: TypeName,
+        version: Version,
+        tips: Vec<Id>,
+        message: String,
+        embeds: Vec<Embed<Oid>>,
+        contents: NonEmpty<Vec<u8>>,
+    ) -> Self {
+        Self {
+            type_name,
+            version,
+            tips,
+            message,
+            embeds,
+            contents,
+        }
+    }
 }
 
 /// Entry contents.
@@ -129,8 +250,6 @@ where
     Id: AsRef<[u8]>,
 {
     pub fn valid_signatures(&self) -> bool {
-        use crypto::signature::Verifier as _;
-
         self.signature.iter().all(|(key, sig)| {
             VerifyingKey::try_from(key)
                 .and_then(|verifier| verifier.verify(self.revision.as_ref(), sig))
@@ -139,37 +258,35 @@ where
     }
 }
 
-impl<R, Id> Entry<R, Id, signatures::ExtendedSignature<crypto::PublicKey>>
-where
-    Id: AsRef<[u8]>,
-{
+impl<R, Id, K, S> Entry<R, Id, VerifiedSignature<K, S>> {
+    /// Returns the verified signature [`FeatureLevel`] of this entry.
+    pub fn feature_level(&self) -> FeatureLevel {
+        self.signature.level()
+    }
+
+    /// Returns `true` if this entry has a verified signature over the full
+    /// unsigned commit bytes.
+    pub fn has_commit_signature(&self) -> bool {
+        self.signature.commit_signature().is_some()
+    }
+
+    /// Returns `true` if this entry has a verified signature over the 20-byte
+    /// Git tree OID.
+    pub fn has_tree_signature(&self) -> bool {
+        self.signature.tree_signature().is_some()
+    }
+
     pub fn valid_signatures(&self) -> bool {
-        VerifyingKey::try_from(self.signature.key())
-            .and_then(|verifier| verifier.verify(self.revision.as_ref(), self.signature.sig()))
-            .is_ok()
+        self.valid_signatures_for(FeatureLevel::default())
     }
 
-    pub fn author(&self) -> &crypto::PublicKey {
+    /// Check whether this entry's verified [`FeatureLevel`] is at least `required`.
+    pub fn valid_signatures_for(&self, required: FeatureLevel) -> bool {
+        self.feature_level() >= required
+    }
+
+    pub fn author(&self) -> &K {
         self.signature.key()
-    }
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Manifest {
-    /// The name given to the type of collaborative object.
-    #[serde(alias = "typename")] // Deprecated name for compatibility reasons.
-    pub type_name: TypeName,
-    /// Version number.
-    #[serde(default)]
-    pub version: Version,
-}
-
-impl Manifest {
-    /// Create a new manifest.
-    #[must_use]
-    pub fn new(type_name: TypeName, version: Version) -> Self {
-        Self { type_name, version }
     }
 }
 

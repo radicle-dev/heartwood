@@ -57,7 +57,7 @@ where
     }))
 }
 
-/// Authors whose changes lack a supporting namespace ref.
+/// Authors whose changes lack both a commit signature and a supporting ref.
 /// Fetching their signed refs may establish reachability.
 pub fn unreachable_authors(
     storage: &impl crate::Store,
@@ -72,7 +72,8 @@ pub fn unreachable_authors(
 }
 
 /// Authors whose refs in `refs` establish reachability for changes in the
-/// ancestry of `tips`, including the tips themselves.
+/// ancestry of `tips`, including the tips themselves. Only changes without
+/// a commit signature need an author ref.
 ///
 /// Supply the refs before deletion and the tips to protect afterwards.
 /// These may include unpublished drafts or newly fetched tips.

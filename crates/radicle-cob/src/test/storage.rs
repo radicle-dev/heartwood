@@ -79,11 +79,7 @@ impl change::Storage for Storage {
         signer: &impl crypto::Signer,
         spec: change::Template<Self::ObjectId>,
     ) -> Result<
-        change::store::Entry<
-            Self::Parent,
-            Self::ObjectId,
-            crypto::ExtendedSignature<Self::PublicKey, Self::Signature>,
-        >,
+        change::store::SignedEntry<Self::Parent, Self::ObjectId, Self::PublicKey, Self::Signature>,
         Self::StoreError,
     > {
         self.as_raw().store(authority, parents, signer, spec)
@@ -93,11 +89,7 @@ impl change::Storage for Storage {
         &self,
         id: Self::ObjectId,
     ) -> Result<
-        change::store::Entry<
-            Self::Parent,
-            Self::ObjectId,
-            crypto::ExtendedSignature<Self::PublicKey, Self::Signature>,
-        >,
+        change::store::SignedEntry<Self::Parent, Self::ObjectId, Self::PublicKey, Self::Signature>,
         Self::LoadError,
     > {
         self.as_raw().load(id)

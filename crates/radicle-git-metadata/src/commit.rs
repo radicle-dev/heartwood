@@ -213,10 +213,10 @@ where
     Tree::Err: std::error::Error + Send + Sync + 'static,
     Parent::Err: std::error::Error + Send + Sync + 'static,
 {
-    /// Parse a [`ParsedCommit`] from its raw git object bytes.
+    /// Parse a [`ParsedCommit`] from its raw Git object bytes.
     ///
     /// This is the inverse of the [`fmt::Display`] implementation. The bytes
-    /// are expected to be valid UTF-8 and in the standard git commit object
+    /// are expected to be valid UTF-8 and in the standard Git commit object
     /// format produced by `git cat-file -p <commit>`.
     ///
     /// Trailers are detected by scanning the last paragraph of the message
@@ -231,6 +231,11 @@ where
 }
 
 impl<Tree, Parent> ParsedCommit<'_, Tree, Parent> {
+    /// The original commit, including the exact encoding of signature headers.
+    pub fn as_str(&self) -> &str {
+        self.raw
+    }
+
     /// Return the owned fields for editing or storage.
     pub fn into_data(self) -> CommitData<Tree, Parent> {
         self.data

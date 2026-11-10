@@ -13,7 +13,7 @@ use super::Payload;
 /// document. Whitespace and other details of the original bytes are lost.
 ///
 /// [`Self::decode`] produces a separate [`Payload`] with defaults applied.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
 pub struct RawPayload {
     value: Value,

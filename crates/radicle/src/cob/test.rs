@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cob::op::Op;
 use crate::cob::store::encoding;
-use crate::cob::{Entry, History, Manifest, Timestamp, Version};
+use crate::cob::{Entry, History, Manifest, Timestamp, VerifiedSignature, Version};
 use crate::crypto::ExtendedSignature;
 use crate::git::{self, Oid};
 use crate::prelude::Did;
@@ -68,7 +68,7 @@ where
         let contents = NonEmpty::from_vec(contents).unwrap();
         let root = oids.first().unwrap();
         let manifest = Manifest::new(T::type_name().clone(), Version::default());
-        let signature = ExtendedSignature::try_sign(signer, &[0]).unwrap();
+        let signature = VerifiedSignature::tree(ExtendedSignature::try_sign(signer, &[0]).unwrap());
         let change = Entry {
             id: *root,
             signature,
@@ -105,7 +105,8 @@ where
         let revision = arbitrary::oid(self.format);
         let (data, oid) = encoded::<T>(action, timestamp, tips, signer, self.format);
         let manifest = Manifest::new(T::type_name().clone(), Version::default());
-        let signature = ExtendedSignature::try_sign(signer, data.as_slice()).unwrap();
+        let signature =
+            VerifiedSignature::tree(ExtendedSignature::try_sign(signer, data.as_slice()).unwrap());
         let change = Entry {
             id: oid,
             signature,

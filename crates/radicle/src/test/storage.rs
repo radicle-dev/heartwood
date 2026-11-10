@@ -6,7 +6,6 @@ use std::str::FromStr;
 
 use crypto::PublicKey;
 
-use crate::crypto::ExtendedSignature;
 pub use crate::git;
 use crate::git::fmt;
 
@@ -474,10 +473,11 @@ impl radicle_cob::change::Storage for MockRepository {
         _signer: &impl crypto::Signer,
         _template: radicle_cob::change::Template<Self::ObjectId>,
     ) -> Result<
-        radicle_cob::change::store::Entry<
+        radicle_cob::change::store::SignedEntry<
             Self::Parent,
             Self::ObjectId,
-            ExtendedSignature<Self::PublicKey, Self::Signature>,
+            Self::PublicKey,
+            Self::Signature,
         >,
         Self::StoreError,
     > {
@@ -488,10 +488,11 @@ impl radicle_cob::change::Storage for MockRepository {
         &self,
         _id: Self::ObjectId,
     ) -> Result<
-        radicle_cob::change::store::Entry<
+        radicle_cob::change::store::SignedEntry<
             Self::Parent,
             Self::ObjectId,
-            ExtendedSignature<Self::PublicKey, Self::Signature>,
+            Self::PublicKey,
+            Self::Signature,
         >,
         Self::LoadError,
     > {

@@ -266,7 +266,7 @@ mod git {
     }
 
     impl Fixture {
-        fn store_as(
+        fn store_tree_only_as(
             &self,
             signer: &SigningKey,
             tips: Vec<Oid>,
@@ -353,10 +353,10 @@ mod git {
         let f = Fixture::new();
         let bob = SigningKey::mock(2);
         let carol = SigningKey::mock(3);
-        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
         let object = ObjectId::from(root.id);
-        let first = f.store_as(&bob, vec![root.id], b"first", 200);
-        let second = f.store_as(&bob, vec![first.id], b"second", 300);
+        let first = f.store_tree_only_as(&bob, vec![root.id], b"first", 200);
+        let second = f.store_tree_only_as(&bob, vec![first.id], b"second", 300);
         f.publish_as(carol.public_key(), object, second.id);
 
         let load = || {
@@ -385,7 +385,7 @@ mod git {
         assert_eq!(loaded.unreachable_authors, authors);
         assert_eq!(loaded.object.object.len(), 3);
 
-        let other = f.store_as(&f.signer, vec![], b"other", 400);
+        let other = f.store_tree_only_as(&f.signer, vec![], b"other", 400);
         f.publish(other.id.into(), other.id);
         let listed = crate::list_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename)
             .unwrap()
@@ -417,9 +417,9 @@ mod git {
 
         let f = Fixture::new();
         let bob = SigningKey::mock(2);
-        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
         let object = ObjectId::from(root.id);
-        let reply = f.store_as(&f.signer, vec![root.id], b"reply", 200);
+        let reply = f.store_tree_only_as(&f.signer, vec![root.id], b"reply", 200);
         f.publish(object, root.id);
         f.publish_as(bob.public_key(), object, reply.id);
 
@@ -442,12 +442,12 @@ mod git {
         let f = Fixture::new();
         let bob = SigningKey::mock(2);
         let carol = SigningKey::mock(3);
-        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
         let object = ObjectId::from(root.id);
-        let left = f.store_as(&bob, vec![root.id], b"left", 200);
-        let right = f.store_as(&carol, vec![root.id], b"right", 300);
-        let merge = f.store_as(&f.signer, vec![left.id, right.id], b"merge", 400);
-        let other = f.store_as(&bob, vec![root.id], b"other", 500);
+        let left = f.store_tree_only_as(&bob, vec![root.id], b"left", 200);
+        let right = f.store_tree_only_as(&carol, vec![root.id], b"right", 300);
+        let merge = f.store_tree_only_as(&f.signer, vec![left.id, right.id], b"merge", 400);
+        let other = f.store_tree_only_as(&bob, vec![root.id], b"other", 500);
         f.publish_as(carol.public_key(), object, right.id);
         f.publish_as(bob.public_key(), object, other.id);
 
@@ -475,7 +475,7 @@ mod git {
 
         let f = Fixture::new();
         let author = f.signer.public_key();
-        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
         let object = ObjectId::from(root.id);
         f.publish(object, root.id);
 
