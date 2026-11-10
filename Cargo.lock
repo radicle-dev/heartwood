@@ -2981,6 +2981,7 @@ dependencies = [
  "radicle-cob",
  "radicle-core",
  "radicle-crypto",
+ "radicle-did",
  "radicle-git-metadata",
  "radicle-git-ref-format",
  "radicle-localtime",
@@ -3130,6 +3131,19 @@ name = "radicle-dag"
 version = "0.10.0"
 dependencies = [
  "fastrand",
+]
+
+[[package]]
+name = "radicle-did"
+version = "0.1.0"
+dependencies = [
+ "qcheck",
+ "qcheck-macros",
+ "radicle-crypto",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

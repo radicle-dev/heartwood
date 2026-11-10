@@ -16,6 +16,7 @@ i2p = ["cyphernet/i2p"]
 test = ["tempfile", "qcheck", "radicle-crypto/test", "radicle-cob/test"]
 qcheck = [
   "radicle-core/qcheck",
+  "radicle-did/qcheck",
   "radicle-oid/qcheck",
   "dep:qcheck"
 ]
@@ -23,6 +24,7 @@ schemars = [
   "radicle-oid/schemars",
   "radicle-core/schemars",
   "radicle-crypto/schemars",
+  "radicle-did/schemars",
   "radicle-localtime/schemars",
   "dep:schemars"
 ]
@@ -44,6 +46,7 @@ qcheck = { workspace = true, optional = true }
 radicle-cob = { workspace = true, features = ["git2"] }
 radicle-core = { workspace = true, features = ["git2", "serde", "sqlite"] }
 radicle-crypto = { workspace = true, features = ["radicle-git-ref-format", "serde", "ssh", "sqlite", "cyphernet"] }
+radicle-did = { workspace = true, features = ["serde"] }
 radicle-git-ref-format = { workspace = true, features = ["macro", "serde"] }
 radicle-git-metadata = { workspace = true }
 radicle-localtime = { workspace = true, features = ["serde"] }
@@ -74,6 +77,7 @@ qcheck-macros = { workspace = true }
 radicle-cob = { workspace = true, features = ["stable-commit-ids", "test"] }
 radicle-core = {workspace = true, features = ["qcheck"] }
 radicle-crypto = { workspace = true, features = ["test"] }
+radicle-did = { workspace = true, features = ["qcheck"] }
 tempfile = { workspace = true }
 
 [lints]

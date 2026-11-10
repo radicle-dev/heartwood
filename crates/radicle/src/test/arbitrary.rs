@@ -4,7 +4,6 @@ use std::ops::RangeBounds;
 use std::str::FromStr;
 use std::{iter, net};
 
-use crypto::PublicKey;
 #[cfg(feature = "i2p")]
 use cyphernet::addr::i2p::I2pAddr;
 #[cfg(feature = "tor")]
@@ -131,12 +130,6 @@ where
     f(&mut r#gen)
 }
 
-impl Arbitrary for Did {
-    fn arbitrary(g: &mut qcheck::Gen) -> Self {
-        Self::from(PublicKey::arbitrary(g))
-    }
-}
-
 impl Arbitrary for Project {
     fn arbitrary(g: &mut qcheck::Gen) -> Self {
         let mut rng = fastrand::Rng::with_seed(u64::arbitrary(g));
@@ -254,7 +247,7 @@ impl Arbitrary for Address {
             ),
             #[cfg(feature = "tor")]
             AddressType::Onion => {
-                let pk = PublicKey::arbitrary(g);
+                let pk = crypto::PublicKey::arbitrary(g);
                 let addr = OnionAddrV3::from(
                     cyphernet::ed25519::PublicKey::from_pk_compressed(pk.into_inner().into())
                         .unwrap(),

@@ -1,0 +1,35 @@
+[package]
+name = "radicle-did"
+version = "0.1.0"
+description = "Radicle Decentralized Identifier (DID) representation"
+
+categories = ["no-std"]
+keywords = ["radicle", "did", "identity"]
+
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# For documentation of features refer to the module documentation in `./src/lib.rs`
+[features]
+default = ["std"]
+qcheck = ["dep:qcheck", "radicle-crypto/test"]
+schemars = ["dep:schemars", "serde"]
+serde = ["dep:serde", "radicle-crypto/serde"]
+std = ["radicle-crypto/std", "schemars?/std", "serde?/std", "thiserror/std"]
+
+[dependencies]
+qcheck = { workspace = true, optional = true }
+radicle-crypto = { workspace = true }
+schemars = { workspace = true, optional = true, default-features = false, features = ["derive"] }
+serde = { workspace = true, optional = true, default-features = false, features = ["derive"] }
+thiserror = { workspace = true, default-features = false }
+
+[dev-dependencies]
+qcheck = { workspace = true }
+qcheck-macros = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
