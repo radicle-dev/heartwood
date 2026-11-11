@@ -4,7 +4,7 @@ In its simplest form, `rad config` prints the current configuration.
 ```
 $ rad config
 {
-  "publicExplorer": "https://radicle.network/nodes/$host/$rid$path",
+  "publicExplorer": "https://radicle.network/nodes/oak.radicle.garden/$rid$path",
   "preferredSeeds": [
     "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.network:8776"
   ],
@@ -67,7 +67,7 @@ $ rad config schema
     "publicExplorer": {
       "description": "Public explorer. This is used for generating links.",
       "$ref": "#/$defs/Explorer",
-      "default": "https://radicle.network/nodes/$host/$rid$path"
+      "default": "https://radicle.network/nodes/oak.radicle.garden/$rid$path"
     },
     "preferredSeeds": {
       "description": "Preferred seeds. These seeds will be used for explorer links\nand in other situations when a seed needs to be chosen.",

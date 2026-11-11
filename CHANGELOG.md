@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A `publicExplorer` template may name its host instead of containing
   `$host`. `rad init` and `git push` then print explorer links once the
-  repository is synced to any node, without `preferredSeeds`.
+  repository is synced to any node, without `preferredSeeds`. The default
+  template is now `https://radicle.network/nodes/oak.radicle.garden/$rid$path`,
+  so new installations, which have no preferred seeds, print links.
 
 ## Fixes
 

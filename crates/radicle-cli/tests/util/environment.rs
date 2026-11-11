@@ -121,7 +121,12 @@ impl Environment {
         profile::Config {
             node: node::Config::test(alias),
             cli: radicle::cli::Config { hints: false },
-            public_explorer: radicle::explorer::Explorer::default(),
+            // NOTE: Examples expect explorer links only when a preferred
+            // seed was synced, which requires a template with `$host`.
+            public_explorer: radicle::explorer::Explorer::from_str(
+                "https://radicle.network/nodes/$host/$rid$path",
+            )
+            .unwrap(),
             preferred_seeds: vec![],
             web: radicle::web::Config::default(),
         }
