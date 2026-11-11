@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `radicle::explorer::Explorer::url` takes the host as `Option<String>` and
+  returns `Option<ExplorerUrl>`, which is `None` if the template contains
+  `$host` and no host is given. A template without `$host` names its host,
+  and `ExplorerUrl::host` is `None` for it.
+- `radicle::explorer::Explorer::from_str` accepts templates without `$host`.
+
+### Deprecated
+
+- `radicle::explorer::ExplorerError::MissingHost` is no longer returned.
+
 ### Removed
 
 ### Security

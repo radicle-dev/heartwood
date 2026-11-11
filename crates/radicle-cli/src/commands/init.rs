@@ -388,14 +388,15 @@ fn sync(
         ));
         spinner.finish();
 
-        for seed in config.preferred_seeds.iter() {
-            if replicas.contains(&seed.id) {
-                return Ok(SyncResult::Synced {
-                    result: Some(config.public_explorer.url(seed.addr.host.to_string(), rid)),
-                });
-            }
-        }
-        Ok(SyncResult::Synced { result: None })
+        let host = config
+            .preferred_seeds
+            .iter()
+            .find(|seed| replicas.contains(&seed.id))
+            .map(|seed| seed.addr.host.to_string());
+
+        Ok(SyncResult::Synced {
+            result: config.public_explorer.url(host, rid),
+        })
     } else {
         spinner.message("Repository successfully announced to the network.");
         spinner.finish();

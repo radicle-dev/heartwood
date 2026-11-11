@@ -102,19 +102,17 @@ impl NodeSession for RealNodeSession {
 
         let mut urls = Vec::new();
 
-        if let Some(result) = result {
-            for seed in profile.config.preferred_seeds.iter() {
-                if result.is_synced(&seed.id) {
-                    for resource in updated {
-                        let url = profile
-                            .config
-                            .public_explorer
-                            .url(seed.addr.host.clone(), repo.id)
-                            .resource(resource);
+        if let Some(result) = result.filter(|result| !result.synced().is_empty()) {
+            let host = profile
+                .config
+                .preferred_seeds
+                .iter()
+                .find(|seed| result.is_synced(&seed.id))
+                .map(|seed| seed.addr.host.to_string());
 
-                        urls.push(url);
-                    }
-                    break;
+            for resource in updated {
+                if let Some(url) = profile.config.public_explorer.url(host.clone(), repo.id) {
+                    urls.push(url.resource(resource));
                 }
             }
         }

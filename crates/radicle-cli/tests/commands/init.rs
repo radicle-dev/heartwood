@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use crate::test;
 use crate::util::environment::Environment;
 use crate::util::formula::formula;
@@ -140,6 +142,39 @@ fn rad_init_sync_preferred() {
     // Bob initializes a repo after her node has started, and after bob has connected to it.
     test(
         "examples/rad-init-sync-preferred.md",
+        environment.work(&bob),
+        Some(&bob.home),
+        [],
+    )
+    .unwrap();
+}
+
+#[test]
+fn rad_init_sync_explorer_without_host() {
+    let mut environment = Environment::new();
+    let mut alice = environment
+        .node_with(radicle::node::Config {
+            seeding_policy: DefaultSeedingPolicy::permissive(),
+            ..radicle::node::Config::test(Alias::new("alice"))
+        })
+        .spawn();
+
+    let bob = environment.profile_with(profile::Config {
+        public_explorer: radicle::explorer::Explorer::from_str(
+            "https://explorer.example.com/nodes/seed.example.com/$rid$path",
+        )
+        .unwrap(),
+        ..environment.config("bob")
+    });
+    let mut bob = Node::new(bob).spawn();
+
+    bob.connect(&alice);
+    alice.handle.follow(bob.id, None).unwrap();
+
+    environment.repository(&bob);
+
+    test(
+        "examples/rad-init-sync-explorer-without-host.md",
         environment.work(&bob),
         Some(&bob.home),
         [],

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Improvements
+
+- A `publicExplorer` template may name its host instead of containing
+  `$host`. `rad init` and `git push` then print explorer links once the
+  repository is synced to any node, without `preferredSeeds`.
+
 ## Fixes
 
 - A patch now merges on the quorum of the canonical reference rule that

@@ -9,6 +9,7 @@ use crate::{cob, git};
 pub enum ExplorerError {
     #[error("invalid explorer URL {0:?}: unknown protocol")]
     UnknownProtocol(String),
+    #[deprecated(note = "a template without `$host` names its host and is valid")]
     #[error("invalid explorer URL {0:?}: missing `$host` component")]
     MissingHost(String),
     #[error("invalid explorer URL {0:?}: missing `$rid` component")]
@@ -44,8 +45,9 @@ impl std::fmt::Display for ExplorerResource {
 pub struct ExplorerUrl {
     /// URL template.
     pub template: Explorer,
-    /// Host serving the repository.
-    pub host: String,
+    /// Host serving the repository, filled into the `$host` component of
+    /// the template. `None` if the template does not contain `$host`.
+    pub host: Option<String>,
     /// Repository.
     pub rid: RepoId,
     /// Resource under the repository.
@@ -62,11 +64,12 @@ impl ExplorerUrl {
 
 impl std::fmt::Display for ExplorerUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let url = match &self.host {
+            Some(host) => self.template.0.replace("$host", host),
+            None => self.template.0.clone(),
+        };
         f.write_str(
-            self.template
-                .0
-                .replace("$host", &self.host)
-                .replace("$rid", self.rid.urn().as_str())
+            url.replace("$rid", self.rid.urn().as_str())
                 .replace(
                     "$path",
                     self.resource
@@ -97,13 +100,22 @@ impl Default for Explorer {
 
 impl Explorer {
     /// Get the explorer URL, filling in the host and RID.
-    pub fn url(&self, host: impl ToString, rid: RepoId) -> ExplorerUrl {
-        ExplorerUrl {
+    ///
+    /// A template without a `$host` component names its host, and `host` is
+    /// ignored. Returns `None` if the template contains `$host` and no `host`
+    /// is given.
+    pub fn url(&self, host: Option<String>, rid: RepoId) -> Option<ExplorerUrl> {
+        let host = if self.0.contains("$host") {
+            Some(host?)
+        } else {
+            None
+        };
+        Some(ExplorerUrl {
             template: self.clone(),
-            host: host.to_string(),
+            host,
             rid,
             resource: None,
-        }
+        })
     }
 }
 
@@ -115,9 +127,6 @@ impl FromStr for Explorer {
 
         if !url.starts_with("http://") && !url.starts_with("https://") {
             return Err(ExplorerError::UnknownProtocol(url));
-        }
-        if !url.contains("$host") {
-            return Err(ExplorerError::MissingHost(url));
         }
         if !url.contains("$rid") {
             return Err(ExplorerError::MissingRid(url));
