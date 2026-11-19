@@ -1261,11 +1261,26 @@ impl Patch {
                 // of the merge author. We simply skip it, which allows archiving in
                 // case of a rebase off the master branch, or a redaction of the
                 // merge.
-                let Ok(head) = repo.reference_oid(&author, &expected_branch) else {
-                    return Ok(());
+                let reachable = |branch: &git::fmt::Qualified| -> Result<bool, Error> {
+                    let Ok(head) = repo.reference_oid(&author, branch) else {
+                        return Ok(false);
+                    };
+                    Ok(commit == head || repo.is_ancestor_of(commit, head)?)
                 };
-                if commit != head && !repo.is_ancestor_of(commit, head)? {
-                    return Ok(());
+                // The default branch may have been renamed since the merge,
+                // e.g., from `master` to `main`, and the old branch removed.
+                // Look in the default branch of the current identity document
+                // as well.
+                if !reachable(&expected_branch)? {
+                    let Ok(current) = repo.identity_doc() else {
+                        return Ok(());
+                    };
+                    let Ok(current_branch) = self.merge_target_branch(&current) else {
+                        return Ok(());
+                    };
+                    if current_branch == expected_branch || !reachable(&current_branch)? {
+                        return Ok(());
+                    }
                 }
 
                 self.merges.insert(
@@ -3595,6 +3610,67 @@ mod test {
         assert!(
             !patch.is_merged(),
             "a branch that no rule matches can never reach a quorum"
+        );
+    }
+
+    #[test]
+    fn patch_merge_after_default_branch_rename() {
+        let base = git::Oid::from_str("cb18e95ada2bb38aadd8e6cef0963ce37a87add3").unwrap();
+        let commit = git::Oid::from_str("518d5069f94c03427f694bb494ac1cd7d1339380").unwrap();
+        let alice = SigningKey::mock(14);
+
+        let doc = |branch: &str| {
+            let project = Project::new(
+                ProjectName::from_str("renamed").unwrap(),
+                String::new(),
+                BranchName::from(git::fmt::RefString::try_from(branch).unwrap()),
+            )
+            .unwrap();
+            RawDoc::new(project, vec![alice.did()], 1, identity::Visibility::Public)
+                .verified()
+                .unwrap()
+        };
+        // The merge is evaluated with a document whose default branch is
+        // `master`. The current document has default branch `main`, and
+        // Alice publishes only `refs/heads/main`.
+        let before = doc("master");
+        let after = doc("main");
+
+        let mut repo = MockRepository::new(r#gen::<RepoId>(1), after);
+        let mut refs = crate::storage::refs::Refs::new();
+        refs.insert(
+            git::fmt::qualified!("refs/heads/main").to_ref_string(),
+            commit,
+        );
+        repo.remotes.insert(
+            *alice.public_key(),
+            crate::storage::refs::arbitrary::signed_refs(refs, commit, &alice),
+        );
+
+        let revision = RevisionId(arbitrary::entry_id());
+        let mut patch = Patch::new(
+            cob::Title::new("My Patch").unwrap(),
+            MergeTarget::Delegates,
+            (
+                revision,
+                Revision::new(
+                    revision,
+                    Author::new(alice.did()),
+                    String::new(),
+                    base,
+                    commit,
+                    env::local_time().into(),
+                    Default::default(),
+                ),
+            ),
+        );
+
+        apply_merge(&mut patch, &before, &repo, revision, commit, &alice);
+
+        assert_eq!(
+            *patch.state(),
+            State::Merged { revision, commit },
+            "the merge commit is found on `main`, the current default branch"
         );
     }
 
