@@ -201,7 +201,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
     /// filter function. To stop traversal of a branch and prune it,
     /// return [`ControlFlow::Break`].
-    pub fn prune<F>(&mut self, roots: &[K], filter: F)
+    pub fn prune<F>(&mut self, roots: Vec<K>, filter: F)
     where
         F: for<'r> FnMut(
             &'r K,
@@ -219,7 +219,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
     /// filter function. To stop traversal of a branch and prune it,
     /// return [`ControlFlow::Break`].
-    pub fn prune_by<F, P>(&mut self, roots: &[K], mut filter: F, ordering: P)
+    pub fn prune_by<F, P>(&mut self, mut roots: Vec<K>, mut filter: F, ordering: P)
     where
         F: for<'r> FnMut(
             &'r K,
@@ -231,7 +231,13 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         let mut visited = BTreeSet::new();
         let mut result = VecDeque::new();
 
-        for root in roots {
+        roots.sort_by(|x, y| {
+            option_cmp(self.get(x), self.get(y), |x, y| {
+                ordering((&x.key, &x.value), (&y.key, &y.value))
+            })
+        });
+
+        for root in roots.iter().rev() {
             self.visit_by(root, &mut visited, &mut result, &ordering);
         }
 
@@ -440,6 +446,15 @@ impl<K: Ord + Copy + fmt::Debug, V> Index<&K> for Dag<K, V> {
     fn index(&self, key: &K) -> &Self::Output {
         self.get(key)
             .unwrap_or_else(|| panic!("Dag::index: node {key:?} not found in graph"))
+    }
+}
+
+fn option_cmp<T, F: Fn(T, T) -> Ordering>(a: Option<T>, b: Option<T>, ordering: F) -> Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => ordering(x, y),
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
     }
 }
 
@@ -870,7 +885,7 @@ mod tests {
         let a1 = dag.get(&"A1").unwrap();
         assert_eq!(dag.descendants_of(a1), vec!["B1", "C1", "D1"]);
 
-        dag.prune(&["R"], |key, _, _| {
+        dag.prune(vec!["R"], |key, _, _| {
             if key == &"B1" {
                 ControlFlow::Break(())
             } else {
@@ -955,7 +970,7 @@ mod tests {
 
         let mut order = VecDeque::new();
 
-        dag.prune(&["R"], |key, _, _| {
+        dag.prune(vec!["R"], |key, _, _| {
             order.push_back(*key);
             ControlFlow::Continue(())
         });
@@ -990,7 +1005,7 @@ mod tests {
 
         let mut order = Vec::new();
         dag.prune_by(
-            &["R"],
+            vec!["R"],
             |key, _, _| {
                 order.push(*key);
                 ControlFlow::Continue(())
@@ -1001,7 +1016,7 @@ mod tests {
 
         let mut order = Vec::new();
         dag.prune_by(
-            &["R"],
+            vec!["R"],
             |key, _, _| {
                 order.push(*key);
                 ControlFlow::Continue(())
@@ -1012,7 +1027,7 @@ mod tests {
 
         let mut order = Vec::new();
         dag.prune_by(
-            &["R"],
+            vec!["R"],
             |key, _, _| {
                 order.push(*key);
                 ControlFlow::Continue(())
@@ -1020,6 +1035,49 @@ mod tests {
             |(_, a), (_, b)| a.cmp(b).reverse(),
         );
         assert_eq!(order, vec!["R", "A3", "A2", "B3", "A1", "B2", "B1", "C1"]);
+    }
+
+    #[test]
+    fn prune_by_multiple_roots() {
+        let mut dag = Dag::new();
+
+        dag.node("R", 0);
+        // "888eb19" has an earlier timestamp (100), while "f10f66a" has a later timestamp (999)
+        // and a larger key.
+        dag.node("888eb19", 100);
+        dag.node("f10f66a", 999);
+
+        dag.dependency("888eb19", "R");
+        dag.dependency("f10f66a", "R");
+
+        let mut order = Vec::new();
+        dag.prune(vec!["888eb19", "f10f66a"], |key, _, _| {
+            order.push(*key);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(order, vec!["888eb19", "f10f66a"]);
+
+        let mut order = Vec::new();
+        dag.prune_by(
+            vec!["888eb19", "f10f66a"],
+            |key, _, _| {
+                order.push(*key);
+                ControlFlow::Continue(())
+            },
+            |(k1, v1), (k2, v2)| v1.cmp(v2).then(k1.cmp(k2)),
+        );
+        assert_eq!(order, vec!["888eb19", "f10f66a"]);
+
+        let mut order = Vec::new();
+        dag.prune_by(
+            vec!["888eb19", "f10f66a"],
+            |key, _, _| {
+                order.push(*key);
+                ControlFlow::Continue(())
+            },
+            |(k1, v1), (k2, v2)| v2.cmp(v1).then(k2.cmp(k1)),
+        );
+        assert_eq!(order, vec!["f10f66a", "888eb19"]);
     }
 
     #[test]

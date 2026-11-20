@@ -133,7 +133,7 @@ impl ChangeGraph {
         let root = root.id;
 
         self.graph.prune_by(
-            &children,
+            children,
             |id, entry, siblings| {
                 // Every COB parent must have been applied before the entry.
                 if !entry.parents.iter().all(|p| applied.contains(p)) {
