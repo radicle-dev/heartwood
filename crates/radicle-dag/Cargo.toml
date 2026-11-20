@@ -10,3 +10,6 @@ rust-version.workspace = true
 
 [dependencies]
 fastrand = { workspace = true }
+
+[dev-dependencies]
+fastrand = { workspace = true, features = ["std"] }
