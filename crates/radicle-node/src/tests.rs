@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::default::*;
 use std::env;
 use std::io;
+use std::net;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time;
@@ -2147,6 +2148,21 @@ fn maintain_connections_failed_attempt() {
     // Or even after some short time..
     amy.elapse(MIN_RECONNECTION_DELTA);
     assert!(!amy.outbox().any(|o| matches!(o, Io::Connect(_, _))));
+}
+
+#[test]
+fn test_path_of_stale_connection_is_ignored() {
+    let bob = Peer::bob();
+    let mut amy = Peer::amy();
+    let direct: net::SocketAddr = ([203, 0, 113, 7], 8776).into();
+
+    amy.connect_to(&bob);
+    amy.path_selected(
+        *bob.nid(),
+        &connection_id(),
+        node::NetworkPath::Direct(direct),
+    );
+    assert_eq!(amy.sessions().get(bob.nid()).unwrap().path, None);
 }
 
 #[test]

@@ -24,6 +24,7 @@ backtrace = { workspace = true, optional = true }
 bytes = { workspace = true }
 dhat = { version = "0.3.3", optional = true }
 fastrand = { workspace = true }
+futures-util = { version = "0.3", default-features = false }
 getrandom = { workspace = true, features = ["std"] }
 gix-packetline = { workspace = true, features = ["blocking-io"] }
 indexmap = { workspace = true, features = ["std"] }

@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::{fmt, time};
 
 use radicle::node::{FetchResult, Severity};
-use radicle::node::{Link, Timestamp};
+use radicle::node::{Link, NetworkPath, Timestamp};
 pub use radicle::node::{PingState, State};
 use radicle::storage::refs::RefsAt;
 
@@ -171,6 +171,9 @@ pub struct Session {
     pub id: NodeId,
     /// Peer address.
     pub addr: Address,
+    /// Network path the connection transmits on, once known. The peer may be
+    /// reached by another route than [`Session::addr`].
+    pub path: Option<NetworkPath>,
     /// Connection direction.
     pub link: Link,
     /// Established connection, if the session has completed connecting.
@@ -220,6 +223,7 @@ impl From<&Session> for radicle::node::Session {
             nid: s.id,
             link: s.link,
             addr: s.addr.clone(),
+            path: s.path.clone(),
             state: s.state.clone(),
         }
     }
@@ -231,6 +235,7 @@ impl Session {
         Self {
             id,
             addr,
+            path: None,
             state: State::Initial,
             link: Link::Outbound,
             connection_id: None,
@@ -256,6 +261,7 @@ impl Session {
         Self {
             id,
             addr,
+            path: None,
             state: State::Connected {
                 since: time,
                 ping: PingState::default(),
@@ -333,12 +339,18 @@ impl Session {
         true
     }
 
+    /// Record the network path in use.
+    pub fn to_path(&mut self, path: NetworkPath) {
+        self.path = Some(path);
+    }
+
     pub fn to_connected(&mut self, connection_id: ConnectionId, since: LocalTime) {
         self.connection_id = Some(connection_id);
         self.last_active = since;
         self.earliest_dropped = None;
         self.replay = None;
         self.subscribe = None;
+        self.path = None;
 
         if let State::Connected { .. } = &self.state {
             log::debug!(target: "service", "Session {} is already in 'connected' state, resetting..", self.id);
@@ -356,6 +368,7 @@ impl Session {
     pub fn to_disconnected(&mut self, since: LocalTime, retry_at: LocalTime) {
         self.replay = None;
         self.connection_id = None;
+        self.path = None;
         self.state = State::Disconnected { since, retry_at };
     }
 

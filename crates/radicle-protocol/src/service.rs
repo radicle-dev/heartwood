@@ -33,7 +33,7 @@ use radicle::node::refs::Store as _;
 use radicle::node::routing::Store as _;
 use radicle::node::seed;
 use radicle::node::seed::Store as _;
-use radicle::node::{Penalty, Severity};
+use radicle::node::{NetworkPath, Penalty, Severity};
 use radicle::storage::refs::{FeatureLevel, SIGREFS_BRANCH};
 use radicle::storage::{RepositoryError, RepositoryInfo, SignedRefsInfo};
 use radicle_fetch::policy::SeedingPolicy;
@@ -1299,6 +1299,25 @@ where
             trace!(target: "service", "Ignoring connection attempt for disconnected peer {nid}");
         }
         false
+    }
+
+    /// Record the network path selected for an established connection.
+    pub fn path_selected(
+        &mut self,
+        remote: NodeId,
+        connection_id: &ConnectionId,
+        path: NetworkPath,
+    ) {
+        let Some(session) = self.sessions.get_mut(&remote) else {
+            return;
+        };
+        if session.connection_id.as_ref() != Some(connection_id) {
+            trace!(target: "service", "Ignoring network path of stale connection to {remote}");
+            return;
+        }
+        debug!(target: "service", "Connection to {remote} uses path {path}");
+
+        session.to_path(path);
     }
 
     pub fn listening(&mut self, local_addr: net::SocketAddr) {

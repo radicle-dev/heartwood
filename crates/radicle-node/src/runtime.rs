@@ -3,6 +3,7 @@ pub mod handle;
 mod liveness;
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::str::FromStr as _;
@@ -18,8 +19,9 @@ use uds_windows::UnixListener;
 use crate::control;
 use crate::worker::TaskResult;
 use crate::worker::{self, Worker};
+use futures_util::StreamExt as _;
 use handle::Handle;
-use iroh::endpoint::{Connection, RecvStream, SendStream, presets};
+use iroh::endpoint::{Connection, PathEvent, RecvStream, SendStream, presets};
 use iroh::protocol::{AcceptError, Router};
 use iroh::{Endpoint, RelayMode};
 use localtime::LocalTime;
@@ -34,7 +36,7 @@ use radicle::node::config::FetchPackSizeLimit;
 use radicle::node::events::Emitter;
 use radicle::node::notifications;
 use radicle::node::policy::config as policy;
-use radicle::node::{self, Address, Event, Link, UserAgent};
+use radicle::node::{self, Address, Event, Link, NetworkPath, UserAgent};
 use radicle::node::{NodeId, routing};
 use radicle::profile::Home;
 use radicle::{Storage, cob, git, storage};
@@ -71,6 +73,7 @@ pub enum ServiceInput {
     Worker(TaskResult),
     Attempted(NodeId, Address),
     Connected(NodeId, ConnectionId, Address, Link),
+    PathSelected(NodeId, ConnectionId, NetworkPath),
     ConnectFailed(NodeId, protocol::service::ConnectError),
     Disconnected(NodeId, ConnectionId, DisconnectError),
     Message(NodeId, ConnectionId, service::Message),
@@ -549,6 +552,9 @@ fn run_service<D, S>(
             Ok(ServiceInput::Connected(nid, connection_id, addr, link)) => {
                 service.connected(nid, connection_id, addr, link)
             }
+            Ok(ServiceInput::PathSelected(nid, connection_id, path)) => {
+                service.path_selected(nid, &connection_id, path)
+            }
             Ok(ServiceInput::ConnectFailed(nid, err)) => service.connect_failed(nid, &err),
             Ok(ServiceInput::Disconnected(nid, connection_id, reason)) => {
                 service.disconnected(nid, &connection_id, &reason)
@@ -616,6 +622,28 @@ struct SharedForGossip {
 }
 
 impl SharedForGossip {
+    /// Report the network path selected for a connection to the service.
+    fn path_selected(
+        &self,
+        remote: NodeId,
+        connection_id: &ConnectionId,
+        addr: &iroh::TransportAddr,
+    ) {
+        let path = match addr {
+            iroh::TransportAddr::Ip(addr) => NetworkPath::Direct(*addr),
+            iroh::TransportAddr::Relay(url) => NetworkPath::Relay(url.to_string()),
+            addr => {
+                log::debug!(target: "gossip", "Ignoring unsupported network path {addr:?} to {remote}");
+                return;
+            }
+        };
+        let _ = self.service.send(ServiceInput::PathSelected(
+            remote,
+            connection_id.clone(),
+            path,
+        ));
+    }
+
     async fn disconnect(
         &self,
         remote: NodeId,
@@ -642,6 +670,15 @@ impl SharedForGossip {
                 .close(0u32.into(), reason.to_string().as_bytes());
         }
     }
+}
+
+/// Return the remote address of the network path a connection transmits on.
+fn selected_path(connection: &Connection) -> Option<iroh::TransportAddr> {
+    connection
+        .paths()
+        .iter()
+        .find(|path| path.is_selected())
+        .map(|path| path.remote_addr().clone())
 }
 
 async fn dispatch(
@@ -986,10 +1023,42 @@ impl GossipProtocolHandler {
             Ok::<_, crate::wire::Error>(())
         };
 
+        // The path changes during the life of a connection, eg. from a relay
+        // to a direct path, once one is established.
+        let paths = async {
+            // Subscribe before reading the selected path, so that no change
+            // of it is missed.
+            let mut events = connection.path_events();
+            let mut selected = None;
+            let mut report = |addr: Option<iroh::TransportAddr>| {
+                if let Some(addr) = addr
+                    && selected.as_ref() != Some(&addr)
+                {
+                    self.shared.path_selected(remote, &connection_id, &addr);
+                    selected = Some(addr);
+                }
+            };
+            report(selected_path(&connection));
+
+            while let Some(event) = events.next().await {
+                match event {
+                    PathEvent::Selected { remote_addr, .. } => report(Some(remote_addr)),
+                    // Events were missed, so read the selected path again.
+                    PathEvent::Lagged { .. } => report(selected_path(&connection)),
+                    _ => {}
+                }
+            }
+            // The events end when the connection closes, which the other
+            // branches below handle. This one never completes.
+            std::future::pending::<Infallible>().await
+        };
+
         tokio::pin!(receive);
         tokio::pin!(transmit);
+        tokio::pin!(paths);
 
         tokio::select! {
+            never = &mut paths => match never {},
             _ = shutdown.changed() => {
                 // TODO: Use standard error code and reason.
                 connection.close(0u32.into(), b"node shutting down");
@@ -1162,13 +1231,17 @@ mod tests {
             .unwrap()
             .unwrap();
 
+        // The network path may be reported at any time while connected.
+        let mut inputs = receiver
+            .try_iter()
+            .filter(|input| !matches!(input, ServiceInput::PathSelected(..)));
         assert!(
-            matches!(receiver.try_recv(), Ok(ServiceInput::Connected(nid, current, _, Link::Inbound)) if nid == remote_id && current == id)
+            matches!(inputs.next(), Some(ServiceInput::Connected(nid, current, _, Link::Inbound)) if nid == remote_id && current == id)
         );
         assert!(
-            matches!(receiver.try_recv(), Ok(ServiceInput::Disconnected(nid, current, DisconnectError::Session(session::Error::Misbehavior))) if nid == remote_id && current == id)
+            matches!(inputs.next(), Some(ServiceInput::Disconnected(nid, current, DisconnectError::Session(session::Error::Misbehavior))) if nid == remote_id && current == id)
         );
-        assert!(receiver.try_recv().is_err());
+        assert!(inputs.next().is_none());
         local.close().await;
         remote.close().await;
     }

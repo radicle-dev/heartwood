@@ -5094,6 +5094,7 @@ dependencies = [
  "bytes",
  "dhat",
  "fastrand",
+ "futures-util",
  "getrandom 0.4.3",
  "gix-packetline",
  "indexmap",

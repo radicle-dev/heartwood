@@ -971,13 +971,38 @@ impl std::fmt::Display for Link {
     }
 }
 
+/// The network path a session transmits on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub enum NetworkPath {
+    /// Directly to the peer, at the given socket address.
+    Direct(net::SocketAddr),
+    /// Through the relay server with the given URL.
+    Relay(String),
+}
+
+impl fmt::Display for NetworkPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Direct(addr) => write!(f, "{addr}"),
+            Self::Relay(url) => write!(f, "relay {url}"),
+        }
+    }
+}
+
 /// An established network connection with a peer.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Session {
     pub nid: NodeId,
     pub link: Link,
+    /// The address that was dialed, or `iroh` for inbound sessions.
     pub addr: Address,
+    /// The network path in use, once known. The peer may be reached by
+    /// another route than [`Session::addr`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<NetworkPath>,
     pub state: State,
 }
 

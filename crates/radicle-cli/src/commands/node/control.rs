@@ -403,7 +403,10 @@ pub fn sessions(node: &Node) -> Result<Option<term::Table<5, term::Label>>, node
                 term::Label::blank(),
             ),
             node::State::Connected { since, .. } => (
-                sess.addr.display_compact().to_string().into(),
+                match &sess.path {
+                    Some(path) => path.to_string().into(),
+                    None => sess.addr.display_compact().to_string().into(),
+                },
                 term::Label::from(state_connected()),
                 term::format::dim(now - since).into(),
             ),
