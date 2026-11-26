@@ -101,8 +101,14 @@ impl clap::builder::TypedValueParser for OnlyParser {
 pub(super) enum Command {
     /// Instruct the node to connect to another node
     Connect {
-        /// The Node ID, and optionally the address and port, of the node to connect to
-        #[arg(value_name = "NID[@ADDR]")]
+        /// The node to connect to: `<NID>@<HOST>:<PORT>`, `<NID>@iroh` or `<NID>`
+        ///
+        /// With `@<HOST>:<PORT>`, the address is tried alongside a lookup by Node ID.
+        /// With `@iroh`, no address is given, and the node is found by that lookup.
+        /// With only `<NID>`, the addresses on record for the node are tried, or `iroh`
+        /// if there are none.
+        /// In every case, addresses that are already known for the node are tried as well.
+        #[arg(value_name = "NID[@ADDR]", verbatim_doc_comment)]
         addr: Addr,
 
         /// How long to wait for the connection to be established

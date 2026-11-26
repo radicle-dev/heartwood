@@ -107,14 +107,34 @@ the logs will go to the system journal. These can be viewed with **journalctl**(
 
     $ journalctl -u radicle-node -S today
 
-To connect to a specific peer, the *connect* sub-command can be used:
+To connect to a specific peer, the *connect* sub-command can be used.
 For example, to connect to a community node, you can run:
 
     $ rad node connect z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.network:8776
 
 The argument given to *connect* is called a node _address_. It is composed of
-a Node ID (NID), followed by an *@* symbol, and the _host_ name and _port_.
-You can display your NID with *rad node status*.
+a Node ID (NID), followed by an *@* symbol, and either the _host_ name and UDP
+_port_ of the node, or the word *iroh*. You can display your NID with
+*rad node status*.
+
+If you only know the NID of a peer, use *iroh* in place of the host and port:
+
+    $ rad node connect z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iroh
+
+Your node then looks up how to reach the peer by its NID, using the network's
+lookup servers for Public Key Addressable Resource Records (pkarr), the local
+network via multicast DNS (mDNS), or the Mainline Distributed Hash Table (DHT)
+of BitTorrent. Addresses that your node already has on record for the peer are
+tried as well. It connects to the peer directly where possible, and through a
+relay server otherwise.
+
+A host and port are a hint, not a requirement. The same lookups run alongside
+them, so the connection can succeed even if the peer does not answer at that
+address.
+
+If you pass only a NID, without the *@* symbol, your node tries the addresses
+it has on record for that peer, and behaves as if *iroh* was given when it has
+none.
 
 To make these connections permanent, such that they are always tried on
 startup, add the addresses to your configuration file at

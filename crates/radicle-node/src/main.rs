@@ -20,8 +20,12 @@ Usage
 
    radicle-node [<option>…]
 
-   If you're running a public seed node, make sure to use `--listen` to bind a listening socket to
-   eg. `0.0.0.0:8776`, and add your external addresses in your configuration.
+   Other nodes can reach this node by its Node ID with no further setup: through a relay,
+   and directly where the network allows it.
+
+   If you're running a public seed node, use `--listen` to bind a fixed UDP port, eg.
+   `0.0.0.0:8776`, and add your external addresses in your configuration. The node can then
+   also be reached directly at those addresses.
 
 Options
 
@@ -31,7 +35,7 @@ Options
                   (default ~/.radicle/keys/radicle)
     --force                                         Force start even if an existing control socket
                                                       is found
-    --listen      <address>                         Address to listen on
+    --listen      <address>                         UDP address to listen on
     --log-level   <level>                           Set log level
                   (default: info)
     --log-logger  (radicle | structured | systemd)  Set logger implementation

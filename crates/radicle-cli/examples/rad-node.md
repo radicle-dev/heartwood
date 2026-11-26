@@ -131,6 +131,16 @@ $ rad node connect [=bob]@bob.radicle.example:58776
 ✗ Hint: to start your node, run `rad node start`.
 ```
 
+A node can also be addressed by its Node ID alone, with `iroh` in place of the
+host and port:
+
+``` (fail)
+$ rad node connect z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk@iroh
+✗ Connecting to z6Mkt67…v4N1tRk@iroh… <canceled>
+✗ Error: failed to open node control socket "[..]/.radicle/node/control.sock" ([..])
+✗ Hint: to start your node, run `rad node start`.
+```
+
 The Node ID alone is enough when no address is on record for the node. It is
 then dialed as if `iroh` was given:
 
