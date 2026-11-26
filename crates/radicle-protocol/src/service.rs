@@ -1301,12 +1301,14 @@ where
         false
     }
 
-    /// Record the network path selected for an established connection.
+    /// Record the network path selected for an established connection, and
+    /// the address the peer is reached at over that path.
     pub fn path_selected(
         &mut self,
         remote: NodeId,
         connection_id: &ConnectionId,
         path: NetworkPath,
+        via: Address,
     ) {
         let Some(session) = self.sessions.get_mut(&remote) else {
             return;
@@ -1315,9 +1317,9 @@ where
             trace!(target: "service", "Ignoring network path of stale connection to {remote}");
             return;
         }
-        debug!(target: "service", "Connection to {remote} uses path {path}");
+        debug!(target: "service", "Connection to {remote} uses path {path} ({via})");
 
-        session.to_path(path);
+        session.to_path(path, via);
     }
 
     pub fn listening(&mut self, local_addr: net::SocketAddr) {
@@ -1541,7 +1543,7 @@ where
         });
 
         let link = session.link;
-        let addr = session.addr.clone();
+        let addr = session.address().clone();
 
         // Attempt to re-connect to persistent peers.
         if self.config.is_persistent(&remote) && !self.user_disconnected.contains(&remote) {
@@ -2778,7 +2780,7 @@ where
                 if let Err(e) =
                     self.db
                         .addresses_mut()
-                        .connected(&sess.id, &sess.addr, self.clock.into())
+                        .connected(&sess.id, sess.address(), self.clock.into())
                 {
                     warn!(target: "service", "Failed to update address book with connection: {e}");
                 }

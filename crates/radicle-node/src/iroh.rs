@@ -85,7 +85,7 @@ pub(crate) mod presets {
 pub(crate) mod address_discovery {
     use std::collections::HashMap;
     use std::net;
-    use std::sync::mpsc;
+    use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
     use iroh::EndpointAddr;
     use iroh::address_lookup::memory::MemoryLookup;
@@ -95,12 +95,12 @@ pub(crate) mod address_discovery {
 
     /// Makes addresses learned by the Radicle node available to iroh.
     pub(crate) struct AddressDiscovery {
-        lookup: MemoryLookup,
+        candidates: Candidates,
         events: mpsc::Receiver<Event>,
     }
 
     impl AddressDiscovery {
-        /// Initialize the lookup from the address book, falling back to the
+        /// Initialize the candidates from the address book, falling back to the
         /// network's bootstrap nodes when the book contains no addresses.
         pub(crate) async fn new(
             db: &radicle::node::Database,
@@ -110,7 +110,7 @@ pub(crate) mod address_discovery {
             // Subscribe before reading the database so that announcements
             // emitted while initialization is in progress aren't missed.
             let events = emitter.subscribe();
-            let lookup = MemoryLookup::with_provenance("radicle");
+            let candidates = Candidates::new();
             let mut addresses = HashMap::<NodeId, Vec<Address>>::new();
 
             let mut empty = true;
@@ -133,10 +133,44 @@ pub(crate) mod address_discovery {
                 }
             }
             for (nid, addresses) in addresses {
-                add(&lookup, nid, &addresses).await;
+                candidates.add(nid, &addresses).await;
             }
 
-            Ok(Self { lookup, events })
+            Ok(Self { candidates, events })
+        }
+
+        /// Return the candidates, to add addresses to and to register with
+        /// the iroh endpoint.
+        pub(crate) fn candidates(&self) -> Candidates {
+            self.candidates.clone()
+        }
+
+        /// Add all node addresses waiting on the event subscription.
+        pub(crate) async fn update(&self) {
+            while let Ok(event) = self.events.try_recv() {
+                if let Event::NodeAnnounced { nid, addresses, .. } = event {
+                    self.candidates.add(nid, &addresses).await;
+                }
+            }
+        }
+    }
+
+    /// Direct candidates for dialing endpoints by ID.
+    #[derive(Clone, Default)]
+    pub(crate) struct Candidates {
+        lookup: MemoryLookup,
+        /// Iroh selects paths by socket address. This maps a socket address
+        /// back to the address it was derived from, where the two differ, as
+        /// for a DNS name.
+        origins: Arc<Mutex<HashMap<(NodeId, net::SocketAddr), Address>>>,
+    }
+
+    impl Candidates {
+        fn new() -> Self {
+            Self {
+                lookup: MemoryLookup::with_provenance("radicle"),
+                origins: Arc::default(),
+            }
         }
 
         /// Return the lookup to register with the iroh endpoint.
@@ -144,63 +178,124 @@ pub(crate) mod address_discovery {
             self.lookup.clone()
         }
 
-        /// Add all node addresses waiting on the event subscription.
-        pub(crate) async fn update(&self) {
-            while let Ok(event) = self.events.try_recv() {
-                if let Event::NodeAnnounced { nid, addresses, .. } = event {
-                    add(&self.lookup, nid, &addresses).await;
+        /// Return the address under which a node is known to be reachable at
+        /// a socket address: the address that a candidate was derived from,
+        /// or `iroh`, if the socket address is not a candidate, since it
+        /// was then found by looking up the node ID.
+        pub(crate) fn address(&self, nid: &NodeId, addr: &net::SocketAddr) -> Address {
+            let origin = self
+                .origins
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(*nid, *addr))
+                .cloned();
+
+            origin.unwrap_or_else(|| {
+                if self.contains(nid, addr) {
+                    Address::from(*addr)
+                } else {
+                    Address::Iroh
+                }
+            })
+        }
+
+        /// Whether a socket address is a candidate for a node.
+        fn contains(&self, nid: &NodeId, addr: &net::SocketAddr) -> bool {
+            iroh::PublicKey::from_bytes(std::borrow::Borrow::borrow(nid))
+                .ok()
+                .and_then(|id| self.lookup.get_endpoint_info(id))
+                .is_some_and(|info| info.ip_addrs().any(|candidate| candidate == addr))
+        }
+
+        /// Make direct candidates available before dialing an endpoint by ID.
+        pub(crate) async fn add(&self, nid: NodeId, addresses: &[Address]) {
+            let id = match iroh::PublicKey::from_bytes(std::borrow::Borrow::borrow(&nid)) {
+                Ok(id) => id,
+                Err(err) => {
+                    log::warn!(target: "node", "Ignoring addresses for invalid node ID {nid}: {err}");
+                    return;
+                }
+            };
+            let mut resolved = Vec::<(net::SocketAddr, &Address)>::new();
+
+            for address in addresses {
+                if let Some(addr) = address.ip_to_socket_addr() {
+                    resolved.push((addr, address));
+                    continue;
+                }
+                match address {
+                    Address::Dns { host, port } => {
+                        match tokio::net::lookup_host((host.as_str(), *port)).await {
+                            Ok(addrs) => resolved.extend(addrs.map(|addr| (addr, address))),
+                            Err(err) => {
+                                log::debug!(target: "node", "Unable to resolve direct address {host}:{port}: {err}");
+                            }
+                        }
+                    }
+                    #[cfg(feature = "tor")]
+                    address @ Address::Tor { .. } => {
+                        log::warn!(target: "node", "Tor transport is not yet supported. Ignoring address '{address}'.");
+                    }
+                    #[cfg(feature = "i2p")]
+                    address @ Address::I2p { .. } => {
+                        log::warn!(target: "node", "I2P transport is not yet supported. Ignoring address '{address}'.");
+                    }
+                    Address::Iroh => {}
+                    address => {
+                        log::warn!(target: "node", "Ignoring unsupported address '{address}'.");
+                    }
                 }
             }
+            let endpoint = EndpointAddr::new(id).with_addrs(
+                resolved
+                    .iter()
+                    .map(|(addr, _)| iroh::TransportAddr::Ip(*addr)),
+            );
+            let origins = resolved
+                .into_iter()
+                .filter(|(addr, address)| Address::from(*addr) != **address)
+                .map(|(addr, address)| ((nid, addr), address.clone()))
+                .collect::<Vec<_>>();
+
+            if !origins.is_empty() {
+                self.origins
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend(origins);
+            }
+            self.lookup.add_endpoint_info(endpoint);
         }
     }
 
-    /// Make direct candidates available before dialing an endpoint by ID.
-    pub(crate) async fn add(lookup: &MemoryLookup, nid: NodeId, addresses: &[Address]) {
-        let id = match iroh::PublicKey::from_bytes(std::borrow::Borrow::borrow(&nid)) {
-            Ok(id) => id,
-            Err(err) => {
-                log::warn!(target: "node", "Ignoring addresses for invalid node ID {nid}: {err}");
-                return;
-            }
-        };
-        let mut endpoint = EndpointAddr::new(id);
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod test {
+        use super::*;
 
-        for address in addresses {
-            match address {
-                Address::Ipv4 { host, port } => {
-                    endpoint = endpoint
-                        .with_ip_addr(net::SocketAddr::V4(net::SocketAddrV4::new(*host, *port)));
-                }
-                Address::Ipv6 { host, port, .. } => {
-                    endpoint = endpoint.with_ip_addr(net::SocketAddr::V6(net::SocketAddrV6::new(
-                        *host, *port, 0, 0,
-                    )));
-                }
-                Address::Dns { host, port } => {
-                    match tokio::net::lookup_host((host.as_str(), *port)).await {
-                        Ok(addresses) => {
-                            endpoint = endpoint.with_addrs(addresses.map(iroh::TransportAddr::Ip));
-                        }
-                        Err(err) => {
-                            log::debug!(target: "node", "Unable to resolve direct address {host}:{port}: {err}");
-                        }
-                    }
-                }
-                #[cfg(feature = "tor")]
-                address @ Address::Tor { .. } => {
-                    log::warn!(target: "node", "Tor transport is not yet supported. Ignoring address '{address}'.");
-                }
-                #[cfg(feature = "i2p")]
-                address @ Address::I2p { .. } => {
-                    log::warn!(target: "node", "I2P transport is not yet supported. Ignoring address '{address}'.");
-                }
-                Address::Iroh => {}
-                address => {
-                    log::warn!(target: "node", "Ignoring unsupported address '{address}'.");
-                }
-            }
+        #[tokio::test]
+        async fn test_address_of_candidates() {
+            let nid: NodeId = "z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+                .parse()
+                .unwrap();
+            let name = Address::Dns {
+                host: "localhost".to_owned(),
+                port: 8776,
+            };
+            let ip: net::SocketAddr = ([203, 0, 113, 7], 8776).into();
+            let candidates = Candidates::new();
+
+            candidates
+                .add(nid, &[name.clone(), Address::from(ip)])
+                .await;
+
+            // A name is remembered for the socket addresses it resolves to.
+            let resolved: net::SocketAddr = ([127, 0, 0, 1], 8776).into();
+            assert_eq!(candidates.address(&nid, &resolved), name);
+            // An IP address is its own origin.
+            assert_eq!(candidates.address(&nid, &ip), Address::from(ip));
+            // Any other socket address was found by looking up the node ID.
+            let found: net::SocketAddr = ([198, 51, 100, 5], 40123).into();
+            assert_eq!(candidates.address(&nid, &found), Address::Iroh);
         }
-
-        lookup.add_endpoint_info(endpoint);
     }
 }

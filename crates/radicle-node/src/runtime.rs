@@ -73,7 +73,7 @@ pub enum ServiceInput {
     Worker(TaskResult),
     Attempted(NodeId, Address),
     Connected(NodeId, ConnectionId, Address, Link),
-    PathSelected(NodeId, ConnectionId, NetworkPath),
+    PathSelected(NodeId, ConnectionId, NetworkPath, Address),
     ConnectFailed(NodeId, protocol::service::ConnectError),
     Disconnected(NodeId, ConnectionId, DisconnectError),
     Message(NodeId, ConnectionId, service::Message),
@@ -324,7 +324,7 @@ impl Runtime {
             Endpoint::builder(crate::iroh::presets::Radicle)
         };
 
-        builder = builder.address_lookup(address_discovery.lookup());
+        builder = builder.address_lookup(address_discovery.candidates().lookup());
         builder = builder.secret_key(iroh::SecretKey::from(self.secret_key.as_bytes()));
         if !self.listen.is_empty() {
             builder = builder.clear_ip_transports();
@@ -389,7 +389,7 @@ impl Runtime {
         let gossip = Arc::new(SharedForGossip {
             local: *self.secret_key.public_key(),
             endpoint: endpoint.clone(),
-            address_lookup: address_discovery.lookup(),
+            candidates: address_discovery.candidates(),
             service: self.service.clone(),
             peers: tokio::sync::Mutex::new(HashMap::new()),
             outbound_tasks: tokio::sync::Mutex::new(HashMap::new()),
@@ -552,8 +552,8 @@ fn run_service<D, S>(
             Ok(ServiceInput::Connected(nid, connection_id, addr, link)) => {
                 service.connected(nid, connection_id, addr, link)
             }
-            Ok(ServiceInput::PathSelected(nid, connection_id, path)) => {
-                service.path_selected(nid, &connection_id, path)
+            Ok(ServiceInput::PathSelected(nid, connection_id, path, via)) => {
+                service.path_selected(nid, &connection_id, path, via)
             }
             Ok(ServiceInput::ConnectFailed(nid, err)) => service.connect_failed(nid, &err),
             Ok(ServiceInput::Disconnected(nid, connection_id, reason)) => {
@@ -613,7 +613,7 @@ struct SharedForWorker {
 struct SharedForGossip {
     local: NodeId,
     endpoint: Endpoint,
-    address_lookup: iroh::address_lookup::memory::MemoryLookup,
+    candidates: crate::iroh::address_discovery::Candidates,
     service: mpsc::std::Sender<ServiceInput>,
     peers: tokio::sync::Mutex<HashMap<NodeId, GossipPeer>>,
     /// Outbound dials and their gossip handlers, so disconnect can cancel a dial.
@@ -622,16 +622,21 @@ struct SharedForGossip {
 }
 
 impl SharedForGossip {
-    /// Report the network path selected for a connection to the service.
+    /// Report the network path selected for a connection to the service,
+    /// with the address the peer is reached at over it.
     fn path_selected(
         &self,
         remote: NodeId,
         connection_id: &ConnectionId,
         addr: &iroh::TransportAddr,
     ) {
-        let path = match addr {
-            iroh::TransportAddr::Ip(addr) => NetworkPath::Direct(*addr),
-            iroh::TransportAddr::Relay(url) => NetworkPath::Relay(url.to_string()),
+        let (path, via) = match addr {
+            iroh::TransportAddr::Ip(addr) => (
+                NetworkPath::Direct(*addr),
+                self.candidates.address(&remote, addr),
+            ),
+            // The relay was found by looking up the node ID.
+            iroh::TransportAddr::Relay(url) => (NetworkPath::Relay(url.to_string()), Address::Iroh),
             addr => {
                 log::debug!(target: "gossip", "Ignoring unsupported network path {addr:?} to {remote}");
                 return;
@@ -641,6 +646,7 @@ impl SharedForGossip {
             remote,
             connection_id.clone(),
             path,
+            via,
         ));
     }
 
@@ -712,8 +718,7 @@ async fn dispatch(
                 let connection = async {
                     let id = iroh::PublicKey::from_bytes(std::borrow::Borrow::borrow(&remote))
                         .map_err(|err| service::ConnectError::Dial(Arc::new(err)))?;
-                    crate::iroh::address_discovery::add(&shared.address_lookup, remote, &[addr])
-                        .await;
+                    shared.candidates.add(remote, &[addr]).await;
                     shared
                         .endpoint
                         .connect(id, ALPN_GOSSIP)
@@ -772,8 +777,7 @@ async fn dispatch(
             config,
         } => {
             tasks.spawn(async move {
-                crate::iroh::address_discovery::add(&gossip.address_lookup, remote, &addresses)
-                    .await;
+                gossip.candidates.add(remote, &addresses).await;
                 if let Err(error) = run_outgoing_git(
                     worker.clone(),
                     rid,
@@ -1200,7 +1204,7 @@ mod tests {
         let shared = Arc::new(SharedForGossip {
             local: NodeId::from_bytes(*endpoint.id()),
             endpoint,
-            address_lookup: Default::default(),
+            candidates: Default::default(),
             service: sender,
             peers: Default::default(),
             outbound_tasks: Default::default(),

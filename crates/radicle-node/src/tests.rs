@@ -2150,6 +2150,70 @@ fn maintain_connections_failed_attempt() {
     assert!(!amy.outbox().any(|o| matches!(o, Io::Connect(_, _))));
 }
 
+/// Insert addresses for Bob into Amy's address book, replacing the ones she has.
+fn known_addresses(amy: &mut Peer<MockStorage>, bob: &Peer<MockStorage>, addrs: &[node::Address]) {
+    let timestamp = Timestamp::from(*amy.clock());
+
+    amy.database_mut()
+        .addresses_mut()
+        .remove(bob.nid())
+        .unwrap();
+    amy.database_mut()
+        .addresses_mut()
+        .insert(
+            bob.nid(),
+            node::PROTOCOL_VERSION,
+            node::Features::default(),
+            &bob.config().alias,
+            0,
+            &node::UserAgent::default(),
+            timestamp,
+            addrs
+                .iter()
+                .cloned()
+                .map(|a| node::KnownAddress::new(a, node::address::Source::Peer)),
+        )
+        .unwrap();
+}
+
+#[test]
+fn test_address_in_use_is_marked_connected() {
+    let bob = Peer::bob();
+    let mut amy = Peer::amy();
+    let direct: net::SocketAddr = ([203, 0, 113, 7], 8776).into();
+    let (dialed, used) = (bob.address(), node::Address::from(direct));
+
+    amy.connect_to(&bob);
+    known_addresses(&mut amy, &bob, &[dialed.clone(), used.clone()]);
+
+    // Bob is reached, though not at the address that was dialed.
+    let id = amy.connection_id(*bob.nid());
+    amy.path_selected(
+        *bob.nid(),
+        &id,
+        node::NetworkPath::Direct(direct),
+        used.clone(),
+    );
+    let session = amy.sessions().get(bob.nid()).unwrap();
+    assert_eq!(session.addr, dialed);
+    assert_eq!(
+        session.path,
+        Some((node::NetworkPath::Direct(direct), used.clone()))
+    );
+
+    amy.elapse(session::CONNECTION_STABLE_THRESHOLD);
+
+    let addrs = amy.database().addresses().addresses_of(bob.nid()).unwrap();
+    let success = |a: &node::Address| {
+        addrs
+            .iter()
+            .find(|ka| &ka.addr == a)
+            .and_then(|ka| ka.last_success)
+    };
+    assert!(success(&used).is_some(), "the address in use is credited");
+    assert!(success(&dialed).is_none(), "the dialed address is not");
+}
+
 #[test]
 fn test_path_of_stale_connection_is_ignored() {
     let bob = Peer::bob();
@@ -2161,6 +2225,7 @@ fn test_path_of_stale_connection_is_ignored() {
         *bob.nid(),
         &connection_id(),
         node::NetworkPath::Direct(direct),
+        node::Address::from(direct),
     );
     assert_eq!(amy.sessions().get(bob.nid()).unwrap().path, None);
 }

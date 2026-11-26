@@ -171,9 +171,10 @@ pub struct Session {
     pub id: NodeId,
     /// Peer address.
     pub addr: Address,
-    /// Network path the connection transmits on, once known. The peer may be
-    /// reached by another route than [`Session::addr`].
-    pub path: Option<NetworkPath>,
+    /// Network path the connection transmits on, once known, and the address
+    /// the peer is reached at over it. The peer may be reached by another
+    /// route than [`Session::addr`].
+    pub path: Option<(NetworkPath, Address)>,
     /// Connection direction.
     pub link: Link,
     /// Established connection, if the session has completed connecting.
@@ -223,7 +224,7 @@ impl From<&Session> for radicle::node::Session {
             nid: s.id,
             link: s.link,
             addr: s.addr.clone(),
-            path: s.path.clone(),
+            path: s.path.as_ref().map(|(path, _)| path.clone()),
             state: s.state.clone(),
         }
     }
@@ -339,9 +340,15 @@ impl Session {
         true
     }
 
-    /// Record the network path in use.
-    pub fn to_path(&mut self, path: NetworkPath) {
-        self.path = Some(path);
+    /// The address the peer is reached at, falling back to the address that
+    /// was dialed while the network path is not known.
+    pub fn address(&self) -> &Address {
+        self.path.as_ref().map_or(&self.addr, |(_, via)| via)
+    }
+
+    /// Record the network path in use, and the address it reaches the peer at.
+    pub fn to_path(&mut self, path: NetworkPath, via: Address) {
+        self.path = Some((path, via));
     }
 
     pub fn to_connected(&mut self, connection_id: ConnectionId, since: LocalTime) {
