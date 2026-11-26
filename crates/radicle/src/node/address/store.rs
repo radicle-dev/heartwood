@@ -177,7 +177,11 @@ impl Store for Database {
     fn addresses_of(&self, node: &NodeId) -> Result<Vec<KnownAddress>, Error> {
         let mut addrs = Vec::new();
         let mut stmt = self.db.prepare(
-            "SELECT type, value, source, last_attempt, last_success, banned FROM addresses WHERE node = ?",
+            "SELECT a.type, a.value, a.source, a.last_attempt, a.last_success,
+                    (a.banned OR n.banned) AS banned
+             FROM addresses AS a
+             JOIN nodes AS n ON a.node = n.id
+             WHERE a.node = ?",
         )?;
         stmt.bind((1, node))?;
 
@@ -321,7 +325,8 @@ impl Store for Database {
         let mut stmt = self
             .db
             .prepare(
-                "SELECT a.node, a.type, a.value, a.source, a.last_success, a.last_attempt, a.banned, n.version, n.penalty
+                "SELECT a.node, a.type, a.value, a.source, a.last_success, a.last_attempt,
+                        (a.banned OR n.banned) AS banned, n.version, n.penalty
                  FROM addresses AS a
                  JOIN nodes AS n ON a.node = n.id
                  ORDER BY n.penalty ASC, n.id ASC",
@@ -428,9 +433,14 @@ impl Store for Database {
                 stmt.bind((1, nid))?;
                 stmt.next()?;
 
-                let mut stmt = db.prepare("UPDATE `addresses` SET banned = 1 WHERE value = ?1")?;
-                stmt.bind((1, addr))?;
-                stmt.next()?;
+                // The address `iroh` is the same for every node. Banning it
+                // would ban every node that is only known by its ID.
+                if *addr != Address::Iroh {
+                    let mut stmt =
+                        db.prepare("UPDATE `addresses` SET banned = 1 WHERE value = ?1")?;
+                    stmt.bind((1, addr))?;
+                    stmt.next()?;
+                }
 
                 let mut stmt = db.prepare("UPDATE `ips` SET banned = 1 WHERE node = ?1")?;
                 stmt.bind((1, nid))?;
@@ -885,6 +895,76 @@ mod test {
     }
 
     #[test]
+    fn entries_of_banned_node_are_banned() {
+        let alice = arbitrary::r#gen::<NodeId>(1);
+        let (dialed, other) = (
+            Address::from(net::SocketAddr::from(([203, 0, 113, 7], 8776))),
+            Address::from(net::SocketAddr::from(([203, 0, 113, 8], 8776))),
+        );
+        let mut cache = Database::memory().unwrap();
+
+        cache
+            .insert(
+                &alice,
+                1,
+                node::Features::SEED,
+                &Alias::new("alice"),
+                16,
+                &UserAgent::default(),
+                Timestamp::from(LocalTime::now()),
+                [dialed.clone(), other].map(|addr| KnownAddress::new(addr, Source::Peer)),
+            )
+            .unwrap();
+        assert!(cache.entries().unwrap().all(|e| !e.address.banned));
+
+        while !cache.get(&alice).unwrap().unwrap().banned {
+            cache.disconnected(&alice, &dialed, Severity::High).unwrap();
+        }
+        // No address of a banned node is usable, whichever one it was
+        // connected at.
+        let entries = cache.entries().unwrap().collect::<Vec<_>>();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|e| e.address.banned));
+
+        let addrs = cache.addresses_of(&alice).unwrap();
+        assert_eq!(addrs.len(), 2);
+        assert!(addrs.iter().all(|ka| ka.banned));
+    }
+
+    #[test]
+    fn disconnected_does_not_ban_iroh_address() {
+        let alice = arbitrary::r#gen::<NodeId>(1);
+        let bob = arbitrary::r#gen::<NodeId>(2);
+        let mut cache = Database::memory().unwrap();
+        let timestamp = Timestamp::from(LocalTime::now());
+
+        for (nid, alias) in [(&alice, "alice"), (&bob, "bob")] {
+            cache
+                .insert(
+                    nid,
+                    1,
+                    node::Features::SEED,
+                    &Alias::new(alias),
+                    16,
+                    &UserAgent::default(),
+                    timestamp,
+                    [KnownAddress::new(Address::Iroh, Source::Peer)],
+                )
+                .unwrap();
+        }
+        while !cache.get(&alice).unwrap().unwrap().banned {
+            cache
+                .disconnected(&alice, &Address::Iroh, Severity::High)
+                .unwrap();
+        }
+
+        let addrs = cache.addresses_of(&bob).unwrap();
+        assert_eq!(addrs.len(), 1);
+        assert!(!addrs[0].banned, "bob is still known by his ID");
+        assert!(!cache.get(&bob).unwrap().unwrap().banned);
+    }
+
+    #[test]
     fn disconnected() {
         let alice = arbitrary::r#gen::<NodeId>(1);
         let addr = arbitrary::r#gen::<Address>(1);
@@ -980,12 +1060,9 @@ mod test {
         assert!(node.penalty.is_ban_threshold_reached());
         assert!(node.banned);
 
+        // Every address of a banned node is banned.
         for addr in node.addrs {
-            if addr.addr == ka1.addr {
-                assert!(addr.banned);
-            } else {
-                assert!(!addr.banned);
-            }
+            assert!(addr.banned);
         }
         assert!(db.is_addr_banned(&ka1.addr).unwrap());
         assert!(db.is_addr_banned(&ka2.addr).unwrap()); // Banned because node is banned.
