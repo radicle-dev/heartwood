@@ -7,6 +7,7 @@ pub mod routing;
 
 use std::{process, time};
 
+use radicle::node::Address;
 use radicle::node::Handle as _;
 use radicle::node::Node;
 use radicle::node::address::Store as AddressStore;
@@ -34,11 +35,15 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                 }
                 Addr::Node(nid) => {
                     let db = profile.database()?;
-                    let addresses = db
+                    let mut addresses = db
                         .addresses_of(&nid)?
                         .into_iter()
                         .map(|ka| ka.addr)
-                        .collect();
+                        .collect::<Vec<_>>();
+                    // When no known address, ask for lookup by Node ID explicitly.
+                    if addresses.is_empty() {
+                        addresses.push(Address::Iroh);
+                    }
                     control::connect_many(&mut node, nid, addresses, timeout)?;
                 }
             }
