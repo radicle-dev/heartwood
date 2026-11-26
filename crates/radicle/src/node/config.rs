@@ -606,6 +606,33 @@ impl FeatureLevelConfig {
     }
 }
 
+/// Configuration of the ways in which the node makes itself known to other
+/// nodes, and finds the addresses of other nodes, by Node ID.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct AddressLookup {
+    /// Lookup on the local network, via multicast DNS (mDNS). By default, it
+    /// is in full use, unless a global proxy is configured, in which case it
+    /// is off. Even when only resolving, the node queries the local network,
+    /// which reveals there that a Radicle node runs on its host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mdns: Option<Lookup>,
+}
+
+/// How an address lookup mechanism is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "mode")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub enum Lookup {
+    /// Announce this node, and find other nodes.
+    Full,
+    /// Find other nodes, without announcing this node.
+    Resolve,
+    /// Neither announce this node, nor find other nodes.
+    Off,
+}
+
 /// Configuration for fetching repositories from
 /// other nodes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -705,6 +732,9 @@ pub struct Config {
     /// Configuration for fetching from other nodes.
     #[serde(default, skip_serializing_if = "crate::serde_ext::is_default")]
     pub fetch: Fetch,
+    /// Configuration of address lookup.
+    #[serde(default, skip_serializing_if = "crate::serde_ext::is_default")]
+    pub address_lookup: AddressLookup,
     /// Extra fields that aren't supported.
     #[serde(flatten, skip_serializing)]
     pub extra: json::Map<String, json::Value>,
@@ -750,6 +780,7 @@ impl Config {
             database: node::db::config::Config::default(),
             extra: json::Map::default(),
             fetch: Fetch::default(),
+            address_lookup: AddressLookup::default(),
             secret: None,
         }
     }
@@ -769,6 +800,16 @@ impl Config {
     #[must_use]
     pub fn is_persistent(&self, id: &NodeId) -> bool {
         self.peer(id).is_some()
+    }
+
+    /// How lookup on the local network is used. A node that proxies its
+    /// connections does not reveal itself on the local network, unless
+    /// it is configured to.
+    pub fn mdns(&self) -> Lookup {
+        self.address_lookup.mdns.unwrap_or(match self.proxy {
+            Some(_) => Lookup::Off,
+            None => Lookup::Full,
+        })
     }
 
     /// Are we a relay node? This determines what we do with gossip messages from other peers.
@@ -1109,6 +1150,40 @@ mod test {
         let got: super::Config = serde_json::from_value(config).unwrap();
         assert_eq!(got.alias.to_string(), "radicle");
         assert!(matches!(got.connect[0].addr(), crate::node::Address::Iroh));
+    }
+
+    #[test]
+    fn address_lookup_mdns() {
+        use super::Lookup;
+
+        let config = |extra: serde_json::Value| -> super::Config {
+            let mut config = json!({ "alias": "radicle" });
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(config).unwrap()
+        };
+        let mdns = |mode: &str| json!({ "addressLookup": { "mdns": { "mode": mode } } });
+        let proxy = json!({ "proxy": "127.0.0.1:9050" });
+
+        assert_eq!(config(json!({})).mdns(), Lookup::Full);
+        assert_eq!(config(mdns("full")).mdns(), Lookup::Full);
+        assert_eq!(config(mdns("resolve")).mdns(), Lookup::Resolve);
+        assert_eq!(config(mdns("off")).mdns(), Lookup::Off);
+
+        // With a global proxy, the node does not reveal itself unless told to.
+        assert_eq!(config(proxy.clone()).mdns(), Lookup::Off);
+        let mut explicit = mdns("full");
+        explicit
+            .as_object_mut()
+            .unwrap()
+            .extend(proxy.as_object().unwrap().clone());
+        assert_eq!(config(explicit).mdns(), Lookup::Full);
+
+        // Unset, the section is left out of the configuration file.
+        let written = serde_json::to_value(config(json!({}))).unwrap();
+        assert!(written.get("addressLookup").is_none());
     }
 
     #[cfg(feature = "schemars")]

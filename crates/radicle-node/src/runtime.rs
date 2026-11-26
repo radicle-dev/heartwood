@@ -331,7 +331,10 @@ impl Runtime {
         let mut builder = if self.config.network == node::config::Network::Test {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
         } else {
-            Endpoint::builder(crate::iroh::presets::Radicle::new(external.iter().copied()))
+            Endpoint::builder(crate::iroh::presets::Radicle::new(
+                external.iter().copied(),
+                self.config.mdns(),
+            ))
         };
 
         builder = builder.address_lookup(address_discovery.candidates().lookup());

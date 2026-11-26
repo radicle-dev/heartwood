@@ -6,19 +6,27 @@ pub(crate) mod presets {
     use iroh::address_lookup::{AddrFilter, PkarrPublisher, PkarrResolver};
     use iroh::endpoint::presets::Minimal;
     use iroh::{RelayMode, RelayUrl, TransportAddr};
+    use radicle::node::config::Lookup;
     use url::Url;
 
     pub(crate) struct Radicle {
         /// The addresses the node is configured to be reachable at.
         external: BTreeSet<net::SocketAddr>,
+        /// How lookup on the local network is used.
+        #[cfg_attr(not(feature = "iroh-mdns-address-lookup"), allow(dead_code))]
+        mdns: Lookup,
     }
 
     impl Radicle {
         const DOMAIN: &str = "iroh.radicle.network";
 
-        pub(crate) fn new(external: impl IntoIterator<Item = net::SocketAddr>) -> Self {
+        pub(crate) fn new(
+            external: impl IntoIterator<Item = net::SocketAddr>,
+            mdns: Lookup,
+        ) -> Self {
             Self {
                 external: external.into_iter().collect(),
+                mdns,
             }
         }
 
@@ -97,9 +105,10 @@ pub(crate) mod presets {
 
             // Set up mDNS.
             #[cfg(feature = "iroh-mdns-address-lookup")]
-            {
+            if self.mdns != Lookup::Off {
                 let mdns = iroh_mdns_address_lookup::MdnsAddressLookup::builder()
-                    .service_name("radicle-node");
+                    .service_name("radicle-node")
+                    .advertise(self.mdns == Lookup::Full);
 
                 builder = builder.address_lookup(mdns);
 
@@ -130,13 +139,13 @@ pub(crate) mod presets {
             let local = TransportAddr::Ip(([192, 168, 1, 7], 8776).into());
             let addrs = vec![relay.clone(), external.clone(), local.clone()];
 
-            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()]);
+            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()], Lookup::Full);
             assert_eq!(
                 seed.published().apply(&addrs).into_owned(),
                 vec![relay.clone(), external]
             );
 
-            let home = Radicle::new([]);
+            let home = Radicle::new([], Lookup::Full);
             assert_eq!(home.published().apply(&addrs).into_owned(), vec![relay]);
         }
     }

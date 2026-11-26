@@ -314,6 +314,10 @@ $ rad config schema
           "description": "Configuration for fetching from other nodes.",
           "$ref": "#/$defs/Fetch"
         },
+        "addressLookup": {
+          "description": "Configuration of address lookup.",
+          "$ref": "#/$defs/AddressLookup"
+        },
         "secret": {
           "description": "Path to a file containing an Ed25519 secret key, in OpenSSH format, i.e.\nwith the `-----BEGIN OPENSSH PRIVATE KEY-----` header. The corresponding\npublic key will be used as the Node ID.\n\nA decryption password cannot be configured, but passed at runtime via\nthe environment variable `RAD_PASSPHRASE`.",
           "type": [
@@ -801,6 +805,67 @@ $ rad config schema
           "description": "The highest feature level known, which protects against graft attacks and replay attacks. Introduced in Radicle 1.7.0, in commit `d3bc868e84c334f113806df1737f52cc57c5453d`.",
           "type": "string",
           "const": "parent"
+        }
+      ]
+    },
+    "AddressLookup": {
+      "description": "Configuration of the ways in which the node makes itself known to other\nnodes, and finds the addresses of other nodes, by Node ID.",
+      "type": "object",
+      "properties": {
+        "mdns": {
+          "description": "Lookup on the local network, via multicast DNS (mDNS). By default, it\nis in full use, unless a global proxy is configured, in which case it\nis off. Even when only resolving, the node queries the local network,\nwhich reveals there that a Radicle node runs on its host.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lookup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Lookup": {
+      "description": "How an address lookup mechanism is used.",
+      "oneOf": [
+        {
+          "description": "Announce this node, and find other nodes.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "full"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "description": "Find other nodes, without announcing this node.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "resolve"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "description": "Neither announce this node, nor find other nodes.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "mode"
+          ]
         }
       ]
     }
