@@ -318,10 +318,20 @@ impl Runtime {
         )
         .await?;
 
+        // External addresses are only meaningful if the node listens.
+        let external = if self.listen.is_empty() {
+            if !self.config.external_addresses.is_empty() {
+                log::debug!(target: "node", "External addresses are configured, but the node does not listen. Ignoring them.");
+            }
+            Vec::new()
+        } else {
+            external_addrs(&self.config.external_addresses).await
+        };
+
         let mut builder = if self.config.network == node::config::Network::Test {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
         } else {
-            Endpoint::builder(crate::iroh::presets::Radicle)
+            Endpoint::builder(crate::iroh::presets::Radicle::new(external.iter().copied()))
         };
 
         builder = builder.address_lookup(address_discovery.candidates().lookup());
@@ -333,48 +343,9 @@ impl Runtime {
                     .bind_addr(*addr)
                     .map_err(|e| Error::Iroh(e.to_string()))?;
             }
-            for address in &self.config.external_addresses {
-                match address {
-                    Address::Ipv4 { host, port } => {
-                        builder = builder.external_addr(net::SocketAddr::V4(
-                            net::SocketAddrV4::new(*host, *port),
-                        ));
-                    }
-                    Address::Ipv6 { host, port, .. } => {
-                        builder = builder.external_addr(net::SocketAddr::V6(
-                            net::SocketAddrV6::new(*host, *port, 0, 0),
-                        ));
-                    }
-                    Address::Dns { host, port } => {
-                        match tokio::net::lookup_host((host.as_str(), *port)).await {
-                            Ok(addrs) => {
-                                for addr in addrs {
-                                    builder = builder.external_addr(addr);
-                                }
-                            }
-                            Err(err) => {
-                                log::debug!(target: "node", "Unable to resolve external address {host}:{port}: {err}");
-                            }
-                        }
-                    }
-                    #[cfg(feature = "tor")]
-                    address @ Address::Tor { .. } => {
-                        log::debug!(target: "node", "External address '{address}' ignored.");
-                    }
-                    #[cfg(feature = "i2p")]
-                    address @ Address::I2p { .. } => {
-                        log::debug!(target: "node", "External address '{address}' ignored.");
-                    }
-                    Address::Iroh => {
-                        // This is implicit, no need to set an external address.
-                    }
-                    address => {
-                        log::warn!(target: "node", "Unsupported external address '{address}' ignored.");
-                    }
-                }
+            for addr in external {
+                builder = builder.external_addr(addr);
             }
-        } else if !self.config.external_addresses.is_empty() {
-            log::debug!(target: "node", "Configured to listen, but no external addresses were provided.");
         }
 
         let endpoint = builder
@@ -685,6 +656,47 @@ fn selected_path(connection: &Connection) -> Option<iroh::TransportAddr> {
         .iter()
         .find(|path| path.is_selected())
         .map(|path| path.remote_addr().clone())
+}
+
+/// Resolve the configured external addresses to socket addresses.
+async fn external_addrs(addresses: &[Address]) -> Vec<net::SocketAddr> {
+    let mut addrs = Vec::new();
+
+    for address in addresses {
+        match address {
+            Address::Ipv4 { host, port } => {
+                addrs.push(net::SocketAddr::V4(net::SocketAddrV4::new(*host, *port)));
+            }
+            Address::Ipv6 { host, port, .. } => {
+                addrs.push(net::SocketAddr::V6(net::SocketAddrV6::new(
+                    *host, *port, 0, 0,
+                )));
+            }
+            Address::Dns { host, port } => {
+                match tokio::net::lookup_host((host.as_str(), *port)).await {
+                    Ok(resolved) => addrs.extend(resolved),
+                    Err(err) => {
+                        log::debug!(target: "node", "Unable to resolve external address {host}:{port}: {err}");
+                    }
+                }
+            }
+            #[cfg(feature = "tor")]
+            address @ Address::Tor { .. } => {
+                log::debug!(target: "node", "External address '{address}' ignored.");
+            }
+            #[cfg(feature = "i2p")]
+            address @ Address::I2p { .. } => {
+                log::debug!(target: "node", "External address '{address}' ignored.");
+            }
+            Address::Iroh => {
+                // This is implicit, no need to set an external address.
+            }
+            address => {
+                log::warn!(target: "node", "Unsupported external address '{address}' ignored.");
+            }
+        }
+    }
+    addrs
 }
 
 async fn dispatch(

@@ -1,13 +1,47 @@
 pub(crate) mod presets {
-    use iroh::address_lookup::{PkarrPublisher, PkarrResolver};
+    use std::borrow::Cow;
+    use std::collections::BTreeSet;
+    use std::net;
+
+    use iroh::address_lookup::{AddrFilter, PkarrPublisher, PkarrResolver};
     use iroh::endpoint::presets::Minimal;
-    use iroh::{RelayMode, RelayUrl};
+    use iroh::{RelayMode, RelayUrl, TransportAddr};
     use url::Url;
 
-    pub(crate) struct Radicle;
+    pub(crate) struct Radicle {
+        /// The addresses the node is configured to be reachable at.
+        external: BTreeSet<net::SocketAddr>,
+    }
 
     impl Radicle {
         const DOMAIN: &str = "iroh.radicle.network";
+
+        pub(crate) fn new(external: impl IntoIterator<Item = net::SocketAddr>) -> Self {
+            Self {
+                external: external.into_iter().collect(),
+            }
+        }
+
+        /// The addresses to publish for lookup by Node ID: relays, and the
+        /// addresses the node is configured to be reachable at. Other
+        /// addresses, such as those of local interfaces, are not published.
+        fn published(&self) -> AddrFilter {
+            let external = self.external.clone();
+
+            AddrFilter::new(move |addrs| {
+                Cow::Owned(
+                    addrs
+                        .iter()
+                        .filter(|addr| match addr {
+                            TransportAddr::Relay(_) => true,
+                            TransportAddr::Ip(addr) => external.contains(addr),
+                            _ => false,
+                        })
+                        .cloned()
+                        .collect(),
+                )
+            })
+        }
 
         fn https(instance: usize, region: &str, service: &str, path: &str) -> Url {
             format!(
@@ -47,8 +81,10 @@ pub(crate) mod presets {
 
                 builder = iroh::endpoint::presets::Minimal.apply(builder);
 
-                let publish_eu = PkarrPublisher::builder(pkarr[0].clone());
-                let publish_us = PkarrPublisher::builder(pkarr[1].clone());
+                let publish_eu =
+                    PkarrPublisher::builder(pkarr[0].clone()).addr_filter(self.published());
+                let publish_us =
+                    PkarrPublisher::builder(pkarr[1].clone()).addr_filter(self.published());
 
                 let resolve_eu = PkarrResolver::builder(pkarr[0].clone());
                 let resolve_us = PkarrResolver::builder(pkarr[1].clone());
@@ -72,12 +108,36 @@ pub(crate) mod presets {
 
             #[cfg(feature = "iroh-mainline-address-lookup")]
             {
-                let mainline = iroh_mainline_address_lookup::DhtAddressLookup::builder();
+                let mainline = iroh_mainline_address_lookup::DhtAddressLookup::builder()
+                    .addr_filter(self.published());
 
                 builder = builder.address_lookup(mainline);
             }
 
             builder
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod test {
+        use super::*;
+
+        #[test]
+        fn test_published_addresses() {
+            let relay = TransportAddr::Relay("https://relay.example/".parse().unwrap());
+            let external = TransportAddr::Ip(([203, 0, 113, 7], 8776).into());
+            let local = TransportAddr::Ip(([192, 168, 1, 7], 8776).into());
+            let addrs = vec![relay.clone(), external.clone(), local.clone()];
+
+            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()]);
+            assert_eq!(
+                seed.published().apply(&addrs).into_owned(),
+                vec![relay.clone(), external]
+            );
+
+            let home = Radicle::new([]);
+            assert_eq!(home.published().apply(&addrs).into_owned(), vec![relay]);
         }
     }
 }
