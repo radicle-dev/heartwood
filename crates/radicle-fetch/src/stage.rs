@@ -636,10 +636,6 @@ fn ensure_refs<T>(required: BTreeSet<T>, wants: BTreeSet<T>) -> Result<(), error
 where
     T: Ord + ToString,
 {
-    if wants.is_empty() {
-        return Ok(());
-    }
-
     let diff = required.difference(&wants).collect::<Vec<_>>();
 
     if diff.is_empty() {
@@ -680,4 +676,23 @@ where
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_id_requires_rad_id() {
+        let stage = CanonicalId {
+            remote: PublicKey::from([0u8; 32]),
+            limit: 0,
+        };
+        // A server that answers ls-refs with no refs must fail the stage.
+        // Otherwise `prepare_updates` panics on the missing `rad/id`.
+        assert!(matches!(
+            stage.pre_validate(&[]),
+            Err(error::Layout::MissingRequiredRefs(_))
+        ));
+    }
 }
