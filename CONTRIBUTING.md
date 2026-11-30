@@ -361,7 +361,25 @@ When it comes to formatting, here's a model git commit message[1]:
 
      - Use a hanging indent.
 
----
+#### Attribution
+
+##### Coauthors via `Co-authored-by`
+
+If you wrote code together with others, please use the `Co-authored-by` trailer.
+You may find instances of this by executing `git log --all --grep="Co-authored-by:"`.
+
+##### Artificial Intelligence via `Assisted-by`
+
+If you used AI, you may indicate via the `Assisted-by` which kind of AI was used,
+alongside which specialized tools were used (if any):
+
+    Assisted-by: [KIND] [TOOL 1] [TOOL 2] […] [TOOL n]
+
+For example, if you used an LLM together with miri, you would write:
+
+    Assisted-by: LLM miri
+
+Also see [`Documentation/process/coding-assistants.rst` in the Linux kernel][kernel-coding-assistants].
 
 ### Using `direnv`
 
@@ -372,3 +390,4 @@ For example, if `nix` is installed, the `flake.nix` and `rust-toolchain.toml` fi
 _NOTE: It is suggested you do not use `source_env .envrc.sample` in your `.envrc` as [`direnv`'s security checks](https://direnv.net/man/direnv-stdlib.1.html#codesourceenv-ltfileordirpathgtcode) are not triggered when changes are made to `.envrc.sample`._
 
 [1]: http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html
+[kernel-coding-assistants]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Documentation/process/coding-assistants.rst?id=816d9992d9ed434ec52cfbd63080d518e535a41b#n59
