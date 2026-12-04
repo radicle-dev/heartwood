@@ -10,10 +10,10 @@ use radicle::storage::ReadRepository;
 use radicle::storage::git::Repository;
 
 use crate::policy::{Allowed, BlockList};
-use crate::transport::Transport;
+use crate::transport::{Finish, Transport};
 
 /// The handle used for pulling or cloning changes from a remote peer.
-pub struct Handle<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> {
+pub struct Handle<Repo: AsRef<Repository>, Read: io::Read, Write: Finish> {
     pub(crate) local: PublicKey,
     repo: Repo,
     pub(crate) allowed: Allowed,
@@ -30,7 +30,7 @@ pub struct Handle<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> {
     pub(crate) interrupt: Arc<AtomicBool>,
 }
 
-impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> Handle<Repo, Read, Write> {
+impl<Repo: AsRef<Repository>, Read: io::Read, Write: Finish> Handle<Repo, Read, Write> {
     pub fn is_blocked(&self, key: &PublicKey) -> bool {
         self.blocked.is_blocked(key)
     }

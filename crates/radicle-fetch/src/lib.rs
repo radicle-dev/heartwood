@@ -19,7 +19,7 @@ pub use handle::Handle;
 pub use policy::{Allowed, BlockList, Scope};
 use radicle::storage::git::Repository;
 pub use state::{Config, FetchLimit, FetchResult};
-pub use transport::Transport;
+pub use transport::{Finish, Transport};
 
 use radicle::crypto::PublicKey;
 use radicle::storage::ReadRepository as _;
@@ -66,7 +66,7 @@ pub enum HandshakeError {
 /// and is pulling new changes. If the repository does not exist, then
 /// [`clone`] should be used.
 pub fn pull(
-    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
     config: Config,
     remote: PublicKey,
     refs_at: Option<Vec<RefsAt>>,
@@ -98,7 +98,7 @@ pub fn pull(
 /// It is expected that the local peer has an empty repository which
 /// they want to populate with the `remote`'s view of the project.
 pub fn clone(
-    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
     config: Config,
     remote: PublicKey,
 ) -> Result<FetchResult, Error> {
@@ -132,7 +132,7 @@ pub fn clone(
 }
 
 fn perform_handshake(
-    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+    handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
 ) -> Result<Handshake, Error> {
     handle
         .transport

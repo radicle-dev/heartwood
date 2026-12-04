@@ -3,7 +3,7 @@ use std::io;
 use std::str::FromStr;
 
 use fetch::git::refs::Applied;
-use fetch::{Allowed, BlockList};
+use fetch::{Allowed, BlockList, Finish};
 use localtime::LocalTime;
 pub(crate) use protocol::worker::fetch::error;
 use protocol::worker::fetch::{FetchResult, UpdatedCanonicalRefs};
@@ -20,7 +20,7 @@ use radicle::storage::{
 };
 use radicle::{Storage, cob, git, node};
 
-pub enum Handle<Read: io::Read, Write: io::Write> {
+pub enum Handle<Read: io::Read, Write: Finish> {
     Clone {
         handle: fetch::Handle<TempRepository, Read, Write>,
     },
@@ -30,7 +30,7 @@ pub enum Handle<Read: io::Read, Write: io::Write> {
     },
 }
 
-impl<Read: io::Read, Write: io::Write> Handle<Read, Write> {
+impl<Read: io::Read, Write: Finish> Handle<Read, Write> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         rid: RepoId,

@@ -118,7 +118,7 @@ impl Worker {
         fetch: FetchRequest,
         job: JobId,
         mut read: impl io::Read + Send,
-        write: impl io::Write + Send,
+        write: impl radicle_fetch::Finish + Send,
     ) -> FetchResult {
         match fetch {
             FetchRequest::Initiator {
@@ -273,7 +273,7 @@ impl Worker {
         fetch_config: ::fetch::Config,
         policies: Policies,
         read: impl io::Read,
-        write: impl io::Write,
+        write: impl radicle_fetch::Finish,
     ) -> Result<protocol::worker::fetch::FetchResult, FetchError> {
         let FetchConfig { local, expiry } = &self.fetch_config;
         // N.b. if the `rid` is blocked this will return an error, so

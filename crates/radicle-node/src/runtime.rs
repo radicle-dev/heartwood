@@ -799,6 +799,26 @@ async fn run_outgoing_git(
     run_git_worker(shared, send, recv, fetch, config.timeout(), reader_limit).await
 }
 
+/// The sending half of a Git stream, which the fetch finishes as soon as it
+/// has sent its last request.
+struct GitSendStream(SyncIoBridge<SendStream>);
+
+impl io::Write for GitSendStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        io::Write::write(&mut self.0, buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        io::Write::flush(&mut self.0)
+    }
+}
+
+impl fetch::Finish for GitSendStream {
+    fn finish(&mut self) -> io::Result<()> {
+        self.0.shutdown()
+    }
+}
+
 async fn run_git_worker(
     shared: Arc<Shared>,
     send: SendStream,
@@ -811,7 +831,7 @@ async fn run_git_worker(
 
     let limit = reader_limit.as_u64();
 
-    let writer = SyncIoBridge::new(send);
+    let writer = GitSendStream(SyncIoBridge::new(send));
     let reader = SyncIoBridge::new(recv.take(limit));
 
     let remote = fetch.remote();

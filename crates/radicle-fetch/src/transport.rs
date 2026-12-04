@@ -34,9 +34,14 @@ pub trait ConnectionStream {
     fn open(&mut self) -> (&mut Self::Read, &mut Self::Write);
 }
 
+/// A writer that can tell the remote side that nothing more will be written.
+pub trait Finish: io::Write {
+    fn finish(&mut self) -> io::Result<()>;
+}
+
 /// Configuration for running a Git `handshake`, `ls-refs`, or
 /// `fetch`.
-pub struct Transport<R: io::Read, W: io::Write> {
+pub struct Transport<R: io::Read, W: Finish> {
     git_dir: PathBuf,
     repo: BString,
     object_hash: gix_hash::Kind,
@@ -67,7 +72,7 @@ pub enum HandshakeError {
     ObjectFormat(gix_hash::Kind),
 }
 
-impl<R: io::Read, W: io::Write> Transport<R, W> {
+impl<R: io::Read, W: Finish> Transport<R, W> {
     pub fn new(
         git_dir: PathBuf,
         mut repo: BString,
@@ -184,9 +189,8 @@ impl<R: io::Read, W: io::Write> Transport<R, W> {
     /// Signal to the server side that we are done sending ls-refs and
     /// fetch commands.
     pub(crate) fn done(&mut self) -> io::Result<()> {
-        self.write.write(&[]).map(|n| {
-            debug_assert_eq!(n, 0);
-        })
+        self.write.flush()?;
+        self.write.finish()
     }
 }
 
@@ -336,4 +340,47 @@ impl WantsHaves {
 
 fn agent_name() -> String {
     format!("{}/{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[derive(Default)]
+    struct Recorder {
+        flushed: bool,
+        finished: bool,
+    }
+
+    impl io::Write for Recorder {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    impl Finish for Recorder {
+        fn finish(&mut self) -> io::Result<()> {
+            assert!(self.flushed, "must flush before finishing");
+            self.finished = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn done_flushes_and_finishes_the_write_side() {
+        let mut transport = Transport::new(
+            PathBuf::new(),
+            BString::from("z42hL2jL4XNk6K8oHQaSWfMgCL7ji"),
+            ObjectFormat::Sha1,
+            io::empty(),
+            Recorder::default(),
+        );
+        transport.done().unwrap();
+        assert!(transport.write.finished);
+    }
 }

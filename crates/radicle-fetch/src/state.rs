@@ -22,6 +22,7 @@ use crate::git::repository;
 use crate::sigrefs::SignedRefs;
 use crate::stage;
 use crate::stage::ProtocolStage;
+use crate::transport::Finish;
 use crate::{Allowed, git};
 use crate::{Handle, refs, sigrefs};
 
@@ -360,7 +361,7 @@ impl FetchState {
         ap
     }
 
-    pub(crate) fn as_cached<'a, Repo: AsRef<Repository>, Read: io::Read, Write: io::Write>(
+    pub(crate) fn as_cached<'a, Repo: AsRef<Repository>, Read: io::Read, Write: Finish>(
         &'a mut self,
         handle: &'a mut Handle<Repo, Read, Write>,
     ) -> Cached<'a, Repo, Read, Write> {
@@ -376,7 +377,7 @@ impl FetchState {
     /// of these processes is kept track of in the internal state.
     pub(super) fn run_stage(
         &mut self,
-        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
         handshake: &Handshake,
         step: &impl ProtocolStage,
     ) -> Result<BTreeSet<PublicKey>, error::Step> {
@@ -445,7 +446,7 @@ impl FetchState {
     #[allow(clippy::too_many_arguments)]
     fn run_special_refs(
         &mut self,
-        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
         handshake: &Handshake,
         delegates: BTreeSet<PublicKey>,
         threshold: usize,
@@ -551,7 +552,7 @@ impl FetchState {
     ///   8. Signal to the other side that the process has completed.
     pub(super) fn run(
         &mut self,
-        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl io::Write>,
+        handle: &mut Handle<impl AsRef<Repository>, impl io::Read, impl Finish>,
         handshake: &Handshake,
         config: Config,
         remote: PublicKey,
@@ -893,12 +894,12 @@ impl FetchState {
 
 /// A cached version of [`Handle`] by using the underlying
 /// [`FetchState`]'s data for performing lookups.
-pub(crate) struct Cached<'a, Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> {
+pub(crate) struct Cached<'a, Repo: AsRef<Repository>, Read: io::Read, Write: Finish> {
     handle: &'a mut Handle<Repo, Read, Write>,
     state: &'a mut FetchState,
 }
 
-impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> Cached<'_, Repo, Read, Write> {
+impl<Repo: AsRef<Repository>, Read: io::Read, Write: Finish> Cached<'_, Repo, Read, Write> {
     /// Resolves `refname` to its [`ObjectId`] by first looking at the
     /// [`FetchState`] and falling back to the [`Handle::refdb`].
     pub fn refname_to_id<'b, N>(
@@ -987,7 +988,7 @@ impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> Cached<'_, Repo,
     }
 }
 
-impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> RemoteRepository
+impl<Repo: AsRef<Repository>, Read: io::Read, Write: Finish> RemoteRepository
     for Cached<'_, Repo, Read, Write>
 {
     fn remote(&self, remote: &RemoteId) -> Result<Remote, storage::refs::Error> {
@@ -1009,7 +1010,7 @@ impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> RemoteRepository
     }
 }
 
-impl<Repo: AsRef<Repository>, Read: io::Read, Write: io::Write> ValidateRepository
+impl<Repo: AsRef<Repository>, Read: io::Read, Write: Finish> ValidateRepository
     for Cached<'_, Repo, Read, Write>
 {
     // N.b. we don't verify the `rad/id` of each remote since they may
