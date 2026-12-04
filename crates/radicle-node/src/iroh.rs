@@ -160,6 +160,10 @@ pub(crate) mod address_discovery {
     use radicle::node::{Address, Event, NodeId};
 
     /// Makes addresses learned by the Radicle node available to iroh.
+    // TODO: discuss whether iroh should look up addresses in the address book
+    // itself, via an `AddressLookup` backed by the database, instead of this
+    // in-memory set, which is never trimmed and leaves out only the addresses
+    // that are banned when the node starts.
     pub(crate) struct AddressDiscovery {
         candidates: Candidates,
         events: mpsc::Receiver<Event>,
