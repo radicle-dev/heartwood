@@ -541,10 +541,11 @@ impl Node {
         let handle = ManuallyDrop::new(rt.handle.clone());
         let thread = ManuallyDrop::new(
             std::thread::Builder::new()
-                .name("runtime".to_owned())
+                .name(runtime::thread_name("runtime", &id))
                 .spawn(move || {
                     tokio::runtime::Builder::new_multi_thread()
                         .enable_all()
+                        .thread_name(runtime::thread_name("tokio", &id))
                         .build()
                         .unwrap()
                         .block_on(rt.run())

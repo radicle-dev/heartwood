@@ -12,6 +12,8 @@ use radicle::node::events::Emitter;
 use radicle::node::{Event, NodeId};
 use radicle::storage::git::paths;
 
+use crate::runtime::id_suffix;
+
 /// Perform the Git upload-pack process, given that the Git request
 /// `header` has already been read and parsed.
 ///
@@ -74,7 +76,7 @@ where
 
     thread::scope(|s| {
         thread::Builder::new()
-            .name(format!("w-{:.8}-{:.5}", remote, rid))
+            .name(upload_pack_thread_name("w", &remote, rid))
             .spawn_scoped(s, || {
                 if let Err(e) = io::copy(&mut stdout, &mut reporter) {
                     log::debug!(target: "worker", "Failure on upload-pack writer for {}: {e}", rid);
@@ -83,7 +85,7 @@ where
             })?;
 
         let reader = thread::Builder::new()
-            .name(format!("r-{:.8}-{:.5}", remote, rid))
+            .name(upload_pack_thread_name("r", &remote, rid))
             .spawn_scoped(s, || {
                 if let Err(e) = io::copy(&mut recv, &mut stdin) {
                     log::debug!(target: "worker", "Failure on upload-pack reader for {}: {e}", rid);
@@ -233,5 +235,27 @@ impl GitRequest {
             host,
             extra,
         })
+    }
+}
+
+/// Short enough for the 15 bytes Linux keeps of a thread name.
+fn upload_pack_thread_name(direction: &str, remote: &NodeId, rid: &RepoId) -> String {
+    format!("{direction}-{}-{}", id_suffix(remote, 6), id_suffix(rid, 5))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr as _;
+
+    use super::*;
+
+    #[test]
+    fn thread_name_fits_linux_and_identifies_the_transfer() {
+        let remote = NodeId::from_str("z6MkiswaKJ85vafhffCGBu2gdBsYoDAyHVBWRxL3j297fwS9").unwrap();
+        let rid = RepoId::from_str("rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
+        let name = upload_pack_thread_name("w", &remote, &rid);
+
+        assert_eq!(name, "w-97fwS9-CL7ji");
+        assert!(name.len() <= 15);
     }
 }

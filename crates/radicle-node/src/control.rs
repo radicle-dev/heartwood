@@ -48,6 +48,7 @@ where
     E: serde::Serialize,
 {
     log::debug!(target: "control", "Control thread listening on socket..");
+    let nid = handle.nid()?;
     let mut handlers = Vec::new();
     while !stopping.load(Ordering::Acquire) {
         reap_finished(&mut handlers);
@@ -57,7 +58,7 @@ where
                 let stopping = stopping.clone();
                 let shutdown = stream.try_clone().ok();
                 let join = std::thread::Builder::new()
-                    .name("control".to_owned())
+                    .name(runtime::thread_name("control", &nid))
                     .spawn(move || {
                         if let Err(e) = command(&stream, handle, stopping) {
                             log::debug!(target: "control", "Command returned error: {e}");

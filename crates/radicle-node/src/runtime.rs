@@ -270,7 +270,7 @@ impl Runtime {
         let (output_tx, output) = mpsc::tokio::unbounded_channel();
 
         let service_thread = std::thread::Builder::new()
-            .name("service".to_owned())
+            .name(thread_name("service", &id))
             .spawn(move || run_service(service, input_rx, output_tx))
             .map_err(Error::Spawn)?;
 
@@ -403,7 +403,10 @@ impl Runtime {
             .set_nonblocking(true)
             .map_err(|source| Error::Control(control::Error::Bind(source)))?;
         let control_thread = std::thread::Builder::new()
-            .name("control-listener".to_owned())
+            .name(thread_name(
+                "control-listener",
+                &NodeId::from(*self.secret_key.public_key()),
+            ))
             .spawn({
                 let stop = stopping.clone();
                 let handle = self.handle.clone();
@@ -500,6 +503,19 @@ impl Runtime {
             Err(source) => Err(Error::Control(control::Error::Bind(source))),
         }
     }
+}
+
+/// Name a thread after its purpose and the node it runs for, so that the logs
+/// of several nodes in one process can be told apart.
+pub(crate) fn thread_name(label: &str, nid: &NodeId) -> String {
+    format!("{label}-{}", id_suffix(nid, 6))
+}
+
+/// The last `len` characters of an identifier. Unlike its first characters,
+/// which are shared by all identifiers of a kind, they tell identifiers apart.
+pub(crate) fn id_suffix(id: &impl std::fmt::Display, len: usize) -> String {
+    let id = id.to_string();
+    id[id.len().saturating_sub(len)..].to_owned()
 }
 
 fn run_service<D, S>(
@@ -1382,6 +1398,12 @@ mod tests {
         drop(writer.await.unwrap());
         local.close().await;
         remote.close().await;
+    }
+
+    #[test]
+    fn thread_names_end_with_the_distinctive_part_of_the_nid() {
+        let nid = NodeId::from_str("z6MkiswaKJ85vafhffCGBu2gdBsYoDAyHVBWRxL3j297fwS9").unwrap();
+        assert_eq!(thread_name("service", &nid), "service-97fwS9");
     }
 
     #[test]
