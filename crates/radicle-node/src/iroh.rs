@@ -113,13 +113,18 @@ pub(crate) mod address_discovery {
             let lookup = MemoryLookup::with_provenance("radicle");
             let mut addresses = HashMap::<NodeId, Vec<Address>>::new();
 
+            let mut empty = true;
             for entry in db.entries()? {
+                empty = false;
+                if entry.address.banned {
+                    continue;
+                }
                 addresses
                     .entry(entry.node)
                     .or_default()
                     .push(entry.address.addr);
             }
-            if addresses.is_empty() {
+            if empty {
                 for (_, _, bootstrap) in network.bootstrap() {
                     for address in bootstrap {
                         let (nid, address) = address.into_pair();
