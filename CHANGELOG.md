@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   positional argument (or `--rid`).
 - The deprecated command `rad node sessions` was removed.
   Use `rad node status` instead.
-- The argument `--no-confirm` for `rad patch checkout` was removed.
+- The argument `--no-confirm` for `rad checkout` was removed.
 - The deprecated command `rad fork` was removed.
   Use `git push` instead.
 - The obsolete commands to read and modify particular values in Radicle
