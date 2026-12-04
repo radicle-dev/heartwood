@@ -832,11 +832,79 @@ $ rad config schema
               "type": "null"
             }
           ]
+        },
+        "pkarr": {
+          "description": "Lookup via pkarr servers, to which nodes publish signed records of\ntheir addresses. By default, it is in full use, with Radicle's servers,\nunless a global proxy is configured, in which case it is off. Even when\nonly resolving, the servers learn the node's IP address and the Node IDs\nit looks up.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PkarrLookup"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
     "Lookup": {
       "description": "How an address lookup mechanism is used.",
+      "oneOf": [
+        {
+          "description": "Announce this node, and find other nodes.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "full"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "description": "Find other nodes, without announcing this node.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "resolve"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "description": "Neither announce this node, nor find other nodes.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      ]
+    },
+    "PkarrLookup": {
+      "description": "How lookup via pkarr servers is used, and which servers.",
+      "type": "object",
+      "properties": {
+        "servers": {
+          "description": "URLs of the pkarr servers to use instead of Radicle's. `mode` must be\ngiven along with them. An empty list leaves no server to use, as with\nmode `off`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
       "oneOf": [
         {
           "description": "Announce this node, and find other nodes.",

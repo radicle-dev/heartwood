@@ -347,6 +347,8 @@ impl Runtime {
                     .into_iter()
                     .map(iroh::RelayUrl::from)
                     .collect(),
+                self.config.pkarr(),
+                parse_server_urls("pkarr server", &self.config.pkarr_servers())?,
             ))
         };
 

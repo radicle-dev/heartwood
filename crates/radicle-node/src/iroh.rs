@@ -17,20 +17,26 @@ pub(crate) mod presets {
         mdns: Lookup,
         /// The relay servers to use. If empty, relaying is off.
         relays: Vec<RelayUrl>,
+        /// How lookup via pkarr servers is used.
+        pkarr: Lookup,
+        /// The pkarr servers to use.
+        pkarr_servers: Vec<Url>,
     }
 
     impl Radicle {
-        const DOMAIN: &str = "iroh.radicle.network";
-
         pub(crate) fn new(
             external: impl IntoIterator<Item = net::SocketAddr>,
             mdns: Lookup,
             relays: Vec<RelayUrl>,
+            pkarr: Lookup,
+            pkarr_servers: Vec<Url>,
         ) -> Self {
             Self {
                 external: external.into_iter().collect(),
                 mdns,
                 relays,
+                pkarr,
+                pkarr_servers,
             }
         }
 
@@ -54,20 +60,6 @@ pub(crate) mod presets {
                 )
             })
         }
-
-        fn https(instance: usize, region: &str, service: &str, path: &str) -> Url {
-            format!(
-                "https://{instance}.{region}.{service}.{}{path}",
-                Self::DOMAIN
-            )
-            .parse()
-            .expect("valid URL")
-        }
-
-        /// Produces a [`Url`] for the given instance and region for the DNS service.
-        fn pkarr(instance: usize, region: &str) -> Url {
-            Radicle::https(instance, region, "dns", "/pkarr")
-        }
     }
 
     impl iroh::endpoint::presets::Preset for Radicle {
@@ -82,24 +74,15 @@ pub(crate) mod presets {
                 )))
             };
 
-            // Set up Pkarr.
-            {
-                let pkarr: [Url; 2] = [Radicle::pkarr(1, "eu"), Radicle::pkarr(1, "us")];
-
-                builder = iroh::endpoint::presets::Minimal.apply(builder);
-
-                let publish_eu =
-                    PkarrPublisher::builder(pkarr[0].clone()).addr_filter(self.published());
-                let publish_us =
-                    PkarrPublisher::builder(pkarr[1].clone()).addr_filter(self.published());
-
-                let resolve_eu = PkarrResolver::builder(pkarr[0].clone());
-                let resolve_us = PkarrResolver::builder(pkarr[1].clone());
-
-                builder = builder.address_lookup(publish_eu);
-                builder = builder.address_lookup(publish_us);
-                builder = builder.address_lookup(resolve_eu);
-                builder = builder.address_lookup(resolve_us);
+            if self.pkarr != Lookup::Off {
+                for server in &self.pkarr_servers {
+                    if self.pkarr == Lookup::Full {
+                        builder = builder.address_lookup(
+                            PkarrPublisher::builder(server.clone()).addr_filter(self.published()),
+                        );
+                    }
+                    builder = builder.address_lookup(PkarrResolver::builder(server.clone()));
+                }
             }
 
             // Set up mDNS.
@@ -138,13 +121,19 @@ pub(crate) mod presets {
             let local = TransportAddr::Ip(([192, 168, 1, 7], 8776).into());
             let addrs = vec![relay.clone(), external.clone(), local.clone()];
 
-            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()], Lookup::Full, vec![]);
+            let seed = Radicle::new(
+                [([203, 0, 113, 7], 8776).into()],
+                Lookup::Full,
+                vec![],
+                Lookup::Full,
+                vec![],
+            );
             assert_eq!(
                 seed.published().apply(&addrs).into_owned(),
                 vec![relay.clone(), external]
             );
 
-            let home = Radicle::new([], Lookup::Full, vec![]);
+            let home = Radicle::new([], Lookup::Full, vec![], Lookup::Full, vec![]);
             assert_eq!(home.published().apply(&addrs).into_owned(), vec![relay]);
         }
     }

@@ -24,6 +24,11 @@ pub mod servers {
         "https://1.eu.relay.iroh.radicle.network/",
         "https://1.us.relay.iroh.radicle.network/",
     ];
+    /// Pkarr servers.
+    pub const PKARR: [&str; 2] = [
+        "https://1.eu.dns.iroh.radicle.network/pkarr",
+        "https://1.us.dns.iroh.radicle.network/pkarr",
+    ];
 }
 
 /// Configured public seeds.
@@ -627,6 +632,27 @@ pub struct AddressLookup {
     /// which reveals there that a Radicle node runs on its host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mdns: Option<Lookup>,
+    /// Lookup via pkarr servers, to which nodes publish signed records of
+    /// their addresses. By default, it is in full use, with Radicle's servers,
+    /// unless a global proxy is configured, in which case it is off. Even when
+    /// only resolving, the servers learn the node's IP address and the Node IDs
+    /// it looks up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pkarr: Option<PkarrLookup>,
+}
+
+/// How lookup via pkarr servers is used, and which servers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PkarrLookup {
+    #[serde(flatten)]
+    pub mode: Lookup,
+    /// URLs of the pkarr servers to use instead of Radicle's. `mode` must be
+    /// given along with them. An empty list leaves no server to use, as with
+    /// mode `off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<Vec<String>>,
 }
 
 /// How an address lookup mechanism is used.
@@ -821,10 +847,35 @@ impl Config {
     /// connections does not reveal itself on the local network, unless
     /// it is configured to.
     pub fn mdns(&self) -> Lookup {
-        self.address_lookup.mdns.unwrap_or(match self.proxy {
+        self.address_lookup.mdns.unwrap_or(self.default_lookup())
+    }
+
+    /// How lookup via pkarr servers is used. A node that proxies its
+    /// connections does not publish its addresses to them, nor look up
+    /// other nodes at them, unless it is configured to.
+    pub fn pkarr(&self) -> Lookup {
+        self.address_lookup
+            .pkarr
+            .as_ref()
+            .map_or(self.default_lookup(), |pkarr| pkarr.mode)
+    }
+
+    /// The pkarr servers to use: the configured ones, or else Radicle's.
+    pub fn pkarr_servers(&self) -> Vec<String> {
+        self.address_lookup
+            .pkarr
+            .as_ref()
+            .and_then(|pkarr| pkarr.servers.clone())
+            .unwrap_or_else(|| servers::PKARR.map(str::to_owned).to_vec())
+    }
+
+    /// How an address lookup mechanism is used unless configured otherwise:
+    /// fully, except by a node that proxies its connections.
+    fn default_lookup(&self) -> Lookup {
+        match self.proxy {
             Some(_) => Lookup::Off,
             None => Lookup::Full,
-        })
+        }
     }
 
     /// The relay servers to use: the configured ones, or else Radicle's.
@@ -1209,6 +1260,62 @@ mod test {
     }
 
     #[test]
+    fn address_lookup_pkarr() {
+        use super::Lookup;
+
+        let config = |extra: serde_json::Value| -> super::Config {
+            let mut config = json!({ "alias": "radicle" });
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(config).unwrap()
+        };
+        let pkarr = |pkarr: serde_json::Value| json!({ "addressLookup": { "pkarr": pkarr } });
+        let proxy = json!({ "proxy": "127.0.0.1:9050" });
+        let radicle = super::servers::PKARR.map(str::to_owned).to_vec();
+
+        assert_eq!(config(json!({})).pkarr(), Lookup::Full);
+        assert_eq!(config(json!({})).pkarr_servers(), radicle);
+        assert_eq!(
+            config(pkarr(json!({ "mode": "resolve" }))).pkarr(),
+            Lookup::Resolve
+        );
+        assert_eq!(config(pkarr(json!({ "mode": "off" }))).pkarr(), Lookup::Off);
+        assert_eq!(
+            config(pkarr(json!({ "mode": "full" }))).pkarr_servers(),
+            radicle
+        );
+        assert_eq!(
+            config(pkarr(
+                json!({ "mode": "full", "servers": ["https://pkarr.example/"] })
+            ))
+            .pkarr_servers(),
+            vec!["https://pkarr.example/".to_owned()]
+        );
+
+        // With a global proxy, the node does not use pkarr unless told to.
+        assert_eq!(config(proxy.clone()).pkarr(), Lookup::Off);
+        let mut explicit = pkarr(json!({ "mode": "full" }));
+        explicit
+            .as_object_mut()
+            .unwrap()
+            .extend(proxy.as_object().unwrap().clone());
+        assert_eq!(config(explicit).pkarr(), Lookup::Full);
+
+        // Servers cannot be configured without a mode.
+        let servers_only = pkarr(json!({ "servers": ["https://pkarr.example/"] }));
+        assert!(
+            serde_json::from_value::<super::AddressLookup>(servers_only["addressLookup"].clone())
+                .is_err()
+        );
+
+        // Unset, the section is left out of the configuration file.
+        let written = serde_json::to_value(config(json!({}))).unwrap();
+        assert!(written.get("addressLookup").is_none());
+    }
+
+    #[test]
     fn relay_servers() {
         let config = |extra: serde_json::Value| -> super::Config {
             let mut config = json!({ "alias": "radicle" });
@@ -1251,6 +1358,9 @@ mod test {
             ],
             "externalAddresses": ["iroh"],
             "relayServers": ["https://relay.example/"],
+            "addressLookup": {
+                "pkarr": { "mode": "resolve", "servers": ["https://pkarr.example/pkarr"] }
+            },
         });
         let got: Config = serde_json::from_value(config).unwrap();
 
