@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default value for `node.fetch.signedReferences.featureLevel.minimum`
   (which was introduced in 1.8.0 with default value `"none"`) was changed to
   `"parent'`.
+- The configuration keys `node.policy` and `node.scope`, which were superseded
+  by `node.seedingPolicy` in 1.0.0, are no longer read. Previously, if both
+  were set, they overrode `node.seedingPolicy`. A node that still configures
+  its default seeding policy only via these keys now falls back to the default
+  `node.seedingPolicy`, which blocks seeding. In particular, a seed node with
+  `"policy": "allow", "scope": "all"` no longer seeds all repositories.
+  Replace these keys with
+  `"seedingPolicy": { "default": "allow", "scope": "all" }`.
 
 ## 1.11.0 - 2026-12-23
 
