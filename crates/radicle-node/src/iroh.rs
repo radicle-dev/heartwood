@@ -21,6 +21,9 @@ pub(crate) mod presets {
         pkarr: Lookup,
         /// The pkarr servers to use.
         pkarr_servers: Vec<Url>,
+        /// How lookup via the Mainline DHT is used.
+        #[cfg_attr(not(feature = "iroh-mainline-address-lookup"), allow(dead_code))]
+        dht: Lookup,
     }
 
     impl Radicle {
@@ -30,6 +33,7 @@ pub(crate) mod presets {
             relays: Vec<RelayUrl>,
             pkarr: Lookup,
             pkarr_servers: Vec<Url>,
+            dht: Lookup,
         ) -> Self {
             Self {
                 external: external.into_iter().collect(),
@@ -37,6 +41,7 @@ pub(crate) mod presets {
                 relays,
                 pkarr,
                 pkarr_servers,
+                dht,
             }
         }
 
@@ -98,9 +103,12 @@ pub(crate) mod presets {
             }
 
             #[cfg(feature = "iroh-mainline-address-lookup")]
-            {
-                let mainline = iroh_mainline_address_lookup::DhtAddressLookup::builder()
+            if self.dht != Lookup::Off {
+                let mut mainline = iroh_mainline_address_lookup::DhtAddressLookup::builder()
                     .addr_filter(self.published());
+                if self.dht == Lookup::Resolve {
+                    mainline = mainline.no_publish();
+                }
 
                 builder = builder.address_lookup(mainline);
             }
@@ -127,13 +135,14 @@ pub(crate) mod presets {
                 vec![],
                 Lookup::Full,
                 vec![],
+                Lookup::Full,
             );
             assert_eq!(
                 seed.published().apply(&addrs).into_owned(),
                 vec![relay.clone(), external]
             );
 
-            let home = Radicle::new([], Lookup::Full, vec![], Lookup::Full, vec![]);
+            let home = Radicle::new([], Lookup::Full, vec![], Lookup::Full, vec![], Lookup::Full);
             assert_eq!(home.published().apply(&addrs).into_owned(), vec![relay]);
         }
     }

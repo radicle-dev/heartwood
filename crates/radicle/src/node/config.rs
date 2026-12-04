@@ -639,6 +639,13 @@ pub struct AddressLookup {
     /// it looks up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pkarr: Option<PkarrLookup>,
+    /// Lookup via the Mainline DHT, the public distributed hash table of
+    /// BitTorrent. By default, it is in full use, unless a global proxy is
+    /// configured, in which case it is off. Even when only resolving, the DHT
+    /// nodes it queries learn the node's IP address and the Node IDs it looks
+    /// up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dht: Option<Lookup>,
 }
 
 /// How lookup via pkarr servers is used, and which servers.
@@ -858,6 +865,13 @@ impl Config {
             .pkarr
             .as_ref()
             .map_or(self.default_lookup(), |pkarr| pkarr.mode)
+    }
+
+    /// How lookup via the Mainline DHT is used. A node that proxies its
+    /// connections does not publish its addresses there, nor look up other
+    /// nodes there, unless it is configured to.
+    pub fn dht(&self) -> Lookup {
+        self.address_lookup.dht.unwrap_or(self.default_lookup())
     }
 
     /// The pkarr servers to use: the configured ones, or else Radicle's.
@@ -1260,6 +1274,40 @@ mod test {
     }
 
     #[test]
+    fn address_lookup_dht() {
+        use super::Lookup;
+
+        let config = |extra: serde_json::Value| -> super::Config {
+            let mut config = json!({ "alias": "radicle" });
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(config).unwrap()
+        };
+        let dht = |mode: &str| json!({ "addressLookup": { "dht": { "mode": mode } } });
+        let proxy = json!({ "proxy": "127.0.0.1:9050" });
+
+        assert_eq!(config(json!({})).dht(), Lookup::Full);
+        assert_eq!(config(dht("full")).dht(), Lookup::Full);
+        assert_eq!(config(dht("resolve")).dht(), Lookup::Resolve);
+        assert_eq!(config(dht("off")).dht(), Lookup::Off);
+
+        // With a global proxy, the node does not use the DHT unless told to.
+        assert_eq!(config(proxy.clone()).dht(), Lookup::Off);
+        let mut explicit = dht("full");
+        explicit
+            .as_object_mut()
+            .unwrap()
+            .extend(proxy.as_object().unwrap().clone());
+        assert_eq!(config(explicit).dht(), Lookup::Full);
+
+        // Unset, the section is left out of the configuration file.
+        let written = serde_json::to_value(config(json!({}))).unwrap();
+        assert!(written.get("addressLookup").is_none());
+    }
+
+    #[test]
     fn address_lookup_pkarr() {
         use super::Lookup;
 
@@ -1359,7 +1407,8 @@ mod test {
             "externalAddresses": ["iroh"],
             "relayServers": ["https://relay.example/"],
             "addressLookup": {
-                "pkarr": { "mode": "resolve", "servers": ["https://pkarr.example/pkarr"] }
+                "pkarr": { "mode": "resolve", "servers": ["https://pkarr.example/pkarr"] },
+                "dht": { "mode": "off" }
             },
         });
         let got: Config = serde_json::from_value(config).unwrap();

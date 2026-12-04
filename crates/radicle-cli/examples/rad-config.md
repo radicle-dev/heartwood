@@ -843,6 +843,17 @@ $ rad config schema
               "type": "null"
             }
           ]
+        },
+        "dht": {
+          "description": "Lookup via the Mainline DHT, the public distributed hash table of\nBitTorrent. By default, it is in full use, unless a global proxy is\nconfigured, in which case it is off. Even when only resolving, the DHT\nnodes it queries learn the node's IP address and the Node IDs it looks\nup.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lookup"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },

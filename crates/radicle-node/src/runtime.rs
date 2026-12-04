@@ -349,6 +349,7 @@ impl Runtime {
                     .collect(),
                 self.config.pkarr(),
                 parse_server_urls("pkarr server", &self.config.pkarr_servers())?,
+                self.config.dht(),
             ))
         };
 

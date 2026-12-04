@@ -127,7 +127,9 @@ network via multicast DNS (mDNS), or the Mainline Distributed Hash Table (DHT)
 of BitTorrent. Addresses that your node already has on record for the peer are
 tried as well. It connects to the peer directly where possible, and through a
 relay server otherwise. The relay servers are set with *relayServers* in the
-node configuration; an empty list turns relaying off.
+node configuration; an empty list turns relaying off. Each of the three lookups
+can be limited to finding other nodes, or turned off, in the section
+*addressLookup* of the node configuration.
 
 A host and port are a hint, not a requirement. The same lookups run alongside
 them, so the connection can succeed even if the peer does not answer at that
