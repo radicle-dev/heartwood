@@ -400,7 +400,7 @@ impl wire::Decode for Address {
                 Ok(Self::Ipv6 {
                     host,
                     port,
-                    without_square_brackets: true,
+                    without_square_brackets: false,
                 })
             }
             Ok(AddressType::Dns) => {

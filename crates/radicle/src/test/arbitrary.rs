@@ -236,7 +236,7 @@ impl Arbitrary for Address {
                     host: net::Ipv6Addr::from(octets),
                     port: u16::arbitrary(g),
                     #[allow(deprecated)]
-                    without_square_brackets: true,
+                    without_square_brackets: false,
                 }
             }
             AddressType::Dns => Address::Dns {
