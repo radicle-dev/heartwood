@@ -91,7 +91,67 @@ async fn read_varint(recv: &mut RecvStream) -> Result<(u64, usize), Error> {
 
 #[cfg(test)]
 mod tests {
+    use iroh::endpoint::presets;
+    use iroh::{Endpoint, RelayMode};
+    use radicle::test::arbitrary;
+
     use super::*;
+
+    const ALPN: &[u8] = b"radicle/gossip/1";
+
+    async fn endpoint() -> Endpoint {
+        Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Disabled)
+            .alpns(vec![ALPN.to_vec()])
+            .bind()
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn messages_roundtrip_in_order_over_one_stream() {
+        let messages = (0..64)
+            .map(|_| arbitrary::r#gen::<Message>(16))
+            .collect::<Vec<_>>();
+        let local = endpoint().await;
+        let remote = endpoint().await;
+        let (connection, accepted) = tokio::join!(local.connect(remote.addr(), ALPN), async {
+            remote.accept().await.unwrap().await.unwrap()
+        });
+        let connection = connection.unwrap();
+
+        let writer = tokio::spawn({
+            let messages = messages.clone();
+            async move {
+                let (mut send, _recv) = connection.open_bi().await.unwrap();
+                let mut written = Vec::new();
+                for message in &messages {
+                    written.push(write_message(&mut send, message).await.unwrap());
+                }
+                send.finish().unwrap();
+                (connection, written)
+            }
+        });
+        let (_send, mut recv) = accepted.accept_bi().await.unwrap();
+        let mut received = Vec::new();
+        let mut read = Vec::new();
+        for _ in &messages {
+            let (message, bytes) = read_message(&mut recv).await.unwrap();
+            received.push(message);
+            read.push(bytes);
+        }
+        let (_connection, written) = writer.await.unwrap();
+
+        assert_eq!(received, messages);
+        assert_eq!(read, written);
+        assert!(matches!(
+            read_message(&mut recv).await,
+            Err(Error::NoqReadExact(_))
+        ));
+
+        local.close().await;
+        remote.close().await;
+    }
 
     #[test]
     fn payload_len_rejects_oversized() {
