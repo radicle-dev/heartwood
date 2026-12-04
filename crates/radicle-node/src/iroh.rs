@@ -363,5 +363,59 @@ pub(crate) mod address_discovery {
             let found: net::SocketAddr = ([198, 51, 100, 5], 40123).into();
             assert_eq!(candidates.address(&nid, &found), Address::Iroh);
         }
+
+        #[tokio::test]
+        async fn banned_addresses_are_not_candidates() {
+            use radicle::node::address::{KnownAddress, Source, Store as _};
+            use radicle::node::{Alias, Database, Features, Severity, Timestamp, UserAgent};
+
+            let alice: NodeId = "z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+                .parse()
+                .unwrap();
+            let bob: NodeId = "z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+                .parse()
+                .unwrap();
+            let mut db = Database::memory().unwrap();
+            let addr = |host: u8| net::SocketAddr::from(([203, 0, 113, host], 8776));
+            // Alice is also known at the address that gets banned with Bob.
+            for (nid, hosts) in [(alice, vec![1, 2]), (bob, vec![2])] {
+                db.insert(
+                    &nid,
+                    1,
+                    Features::SEED,
+                    &Alias::new("node"),
+                    0,
+                    &UserAgent::default(),
+                    Timestamp::from(localtime::LocalTime::now()),
+                    hosts
+                        .into_iter()
+                        .map(|host| KnownAddress::new(Address::from(addr(host)), Source::Peer)),
+                )
+                .unwrap();
+            }
+            while !db.get(&bob).unwrap().unwrap().banned {
+                db.disconnected(&bob, &Address::from(addr(2)), Severity::High)
+                    .unwrap();
+            }
+
+            let discovery = AddressDiscovery::new(
+                &db,
+                radicle::node::config::Network::Main,
+                &Emitter::default(),
+            )
+            .await
+            .unwrap();
+            let lookup = &discovery.candidates().lookup;
+            let id = |nid: NodeId| {
+                iroh::PublicKey::from_bytes(std::borrow::Borrow::borrow(&nid)).unwrap()
+            };
+
+            let alice = lookup.get_endpoint_info(id(alice)).unwrap();
+            assert_eq!(
+                alice.to_endpoint_addr().ip_addrs().collect::<Vec<_>>(),
+                vec![&addr(1)]
+            );
+            assert!(lookup.get_endpoint_info(id(bob)).is_none());
+        }
     }
 }
