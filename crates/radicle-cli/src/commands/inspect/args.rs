@@ -3,8 +3,8 @@ use clap::Parser;
 use radicle::prelude::RepoId;
 
 const ABOUT: &str = "Inspect a Radicle repository";
-const LONG_ABOUT: &str = r#"Inspects the given path or RID. If neither is specified,
-the current repository is inspected.
+const LONG_ABOUT: &str = r#"Inspects the repository given by `--repo`. If it is not
+specified, the repository in the current working directory is inspected.
 "#;
 
 #[derive(Debug, Parser)]
@@ -90,7 +90,7 @@ impl From<TargetArgs> for Target {
 #[derive(Debug, Parser)]
 #[command(about = ABOUT, long_about = LONG_ABOUT, disable_version_flag = true)]
 pub struct Args {
-    /// Repository, by RID or by path
+    /// Operate on the given repository [default: cwd]
     #[arg(long, value_name = "RID")]
     pub(super) repo: Option<RepoId>,
 

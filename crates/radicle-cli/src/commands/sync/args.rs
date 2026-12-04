@@ -49,7 +49,7 @@ When `--fetch` or `--announce` are specified on their own, this command
 will only fetch or announce.
 
 If `--inventory` is specified, the node's inventory is announced to
-the network. This mode does not take an `<RID>`.
+the network. This mode does not take a `--repo`.
 "#;
 
 #[derive(Parser, Debug)]
@@ -138,7 +138,7 @@ pub(super) struct SyncArgs {
     /// `--inventory` is a standalone mode and is not compatible with the other
     /// options
     ///
-    /// <RID> is ignored with `--inventory`
+    /// `--repo` is ignored with `--inventory`
     #[arg(long, short)]
     inventory: bool,
 

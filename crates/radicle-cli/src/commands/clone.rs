@@ -325,7 +325,7 @@ impl CloneResult {
                     "failed to find repository in storage after fetching: {err}"
                 ));
                 term::hint(format!(
-                    "try `rad inspect {rid}` to see if the repository exists"
+                    "try `rad inspect --repo {rid}` to see if the repository exists"
                 ));
                 None
             }
@@ -361,7 +361,7 @@ impl CheckoutFailure {
                     "failed to get the identity document of {rid} after fetching: {err}"
                 ));
                 term::hint(format!(
-                    "try `rad inspect {rid} --identity`, if this works then try `rad checkout {rid}`"
+                    "try `rad inspect --repo {rid} --identity`, if this works then try `rad checkout {rid}`"
                 ));
             }
             CheckoutFailure::Payload { rid, err } => {
@@ -369,7 +369,7 @@ impl CheckoutFailure {
                     "failed to get the project payload of {rid} after fetching: {err}"
                 ));
                 term::hint(format!(
-                    "try `rad inspect {rid} --payload`, if this works then try `rad checkout {rid}`"
+                    "try `rad inspect --repo {rid} --payload`, if this works then try `rad checkout {rid}`"
                 ));
             }
             CheckoutFailure::Exists { rid, path } => {

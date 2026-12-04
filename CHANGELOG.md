@@ -9,9 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
-- The way repository IDs are passed to CLI commands is unified accross the CLI:
+- The way repository IDs are passed to CLI commands is unified across the CLI:
   Whenever the repository ID is optional (in most cases inferred from the
-  current working directory), it is now passed via `--repo`, and not a
+  current working directory), it is now passed via `--repo` (except by
+  `rad publish` and `rad sync status`, which still take it as a positional
+  argument), and not as a path to a working copy (previously accepted by
+  `rad inspect`), nor via `-r` (previously accepted by `rad issue` and
+  `rad cob`), nor as a
   positional argument (or `--rid`).
 
 ## 1.11.0 - 2026-12-23
