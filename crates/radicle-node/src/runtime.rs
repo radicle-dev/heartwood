@@ -63,6 +63,9 @@ const NETWORK_TASK_SHUTDOWN_TIMEOUT: time::Duration = time::Duration::from_secs(
 /// How long shutdown waits for iroh to drain and acknowledge connections.
 const IROH_SHUTDOWN_TIMEOUT: time::Duration = time::Duration::from_secs(3);
 
+/// How long the service waits for input when it has no pending wakeup.
+const SERVICE_IDLE_TIMEOUT: time::Duration = time::Duration::from_secs(60 * 60);
+
 const ALPN_GOSSIP: &[u8] = b"radicle/gossip/1";
 const ALPN_GIT: &[u8] = b"radicle/git/1";
 
@@ -507,8 +510,25 @@ fn run_service<D, S>(
     D: service::Store + Send + 'static,
     S: storage::WriteStorage + Send + 'static,
 {
+    let mut timers = Timers::default();
     loop {
-        match input.recv_timeout(time::Duration::from_millis(250)) {
+        while let Some(io) = service.next() {
+            if let Io::Wakeup(after) = io {
+                timers.set(time::Instant::now(), after.into());
+                continue;
+            }
+            if output.send(RuntimeOutput::Io(io)).is_err() {
+                return;
+            }
+        }
+        let received = input.recv_timeout(timers.timeout(time::Instant::now()));
+
+        service.tick(LocalTime::now(), &Metrics::default());
+        if timers.expire(time::Instant::now()) {
+            service.wake();
+        }
+
+        match received {
             Ok(ServiceInput::User(cmd)) => service.command(cmd),
             Ok(ServiceInput::Worker(task)) => match task.result {
                 FetchResult::Initiator { rid, result } => {
@@ -548,16 +568,32 @@ fn run_service<D, S>(
                 let _ = output.send(RuntimeOutput::Shutdown);
                 break;
             }
-            Err(mpsc::std::RecvTimeoutError::Timeout) => {
-                service.tick(LocalTime::now(), &Metrics::default());
-                service.wake();
-            }
+            Err(mpsc::std::RecvTimeoutError::Timeout) => {}
         }
-        while let Some(io) = service.next() {
-            if output.send(RuntimeOutput::Io(io)).is_err() {
-                return;
-            }
-        }
+    }
+}
+
+/// Deadlines requested by the service through [`Io::Wakeup`].
+#[derive(Debug, Default)]
+struct Timers(std::collections::BTreeSet<time::Instant>);
+
+impl Timers {
+    fn set(&mut self, now: time::Instant, after: time::Duration) {
+        self.0.insert(now + after);
+    }
+
+    /// How long to wait for input before the earliest deadline passes.
+    fn timeout(&self, now: time::Instant) -> time::Duration {
+        self.0.first().map_or(SERVICE_IDLE_TIMEOUT, |deadline| {
+            deadline.saturating_duration_since(now)
+        })
+    }
+
+    /// Remove all deadlines that passed, returning whether there were any.
+    fn expire(&mut self, now: time::Instant) -> bool {
+        let pending = self.0.len();
+        self.0.retain(|deadline| *deadline > now);
+        self.0.len() < pending
     }
 }
 
@@ -810,9 +846,7 @@ async fn dispatch(
                 }
             });
         }
-        Io::Wakeup(_) => {
-            // TODO: Handle wakeup.
-        }
+        Io::Wakeup(_) => unreachable!("wakeups are scheduled on the service thread"),
     }
 }
 
@@ -1323,5 +1357,38 @@ mod tests {
         assert!(task.await.unwrap_err().is_cancelled());
         local.close().await;
         remote.close().await;
+    }
+
+    #[test]
+    fn timers_wait_for_the_earliest_deadline() {
+        let now = time::Instant::now();
+        let mut timers = Timers::default();
+        assert_eq!(timers.timeout(now), SERVICE_IDLE_TIMEOUT);
+
+        timers.set(now, time::Duration::from_secs(10));
+        timers.set(now, time::Duration::from_secs(3));
+        assert_eq!(timers.timeout(now), time::Duration::from_secs(3));
+        assert_eq!(
+            timers.timeout(now + time::Duration::from_secs(5)),
+            time::Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn timers_expire_only_passed_deadlines() {
+        let now = time::Instant::now();
+        let mut timers = Timers::default();
+        timers.set(now, time::Duration::from_secs(3));
+        timers.set(now, time::Duration::from_secs(10));
+
+        assert!(!timers.expire(now + time::Duration::from_secs(2)));
+        assert!(timers.expire(now + time::Duration::from_secs(3)));
+        assert!(!timers.expire(now + time::Duration::from_secs(4)));
+        assert_eq!(
+            timers.timeout(now + time::Duration::from_secs(4)),
+            time::Duration::from_secs(6)
+        );
+        assert!(timers.expire(now + time::Duration::from_secs(10)));
+        assert_eq!(timers.timeout(now), SERVICE_IDLE_TIMEOUT);
     }
 }
