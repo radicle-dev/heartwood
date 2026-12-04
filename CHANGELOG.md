@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
+- Options of `rad id`, `rad issue` and `rad patch` that are defined on the
+  command itself (`--repo`, `--quiet`, `--no-announce`, `--announce`,
+  `--no-confirm`, `--header`) are no longer global. They must now be passed
+  before the subcommand, e.g., `rad patch --repo <RID> list` instead of
+  `rad patch list --repo <RID>`.
 - The way repository IDs are passed to CLI commands is unified across the CLI:
   Whenever the repository ID is optional (in most cases inferred from the
   current working directory), it is now passed via `--repo` (except by

@@ -49,4 +49,4 @@ done <<EOF
 $labels
 EOF
 
-rad issue open --title "$title" "$@" --description "$body" --no-announce
+rad issue --no-announce open --title "$title" "$@" --description "$body"
