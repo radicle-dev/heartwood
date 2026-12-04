@@ -1359,6 +1359,31 @@ mod tests {
         remote.close().await;
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn git_send_stream_finish_ends_remote_read() {
+        let local = endpoint().await;
+        let remote = endpoint().await;
+        let (local_connection, remote_connection) = connect(&local, &remote).await;
+        let (send, _recv) = local_connection.open_bi().await.unwrap();
+
+        let writer = tokio::task::spawn_blocking(move || {
+            let mut writer = GitSendStream(SyncIoBridge::new(send));
+            io::Write::write_all(&mut writer, b"0000").unwrap();
+            fetch::Finish::finish(&mut writer).unwrap();
+            writer
+        });
+        let (_send, mut recv) = remote_connection.accept_bi().await.unwrap();
+        let received = tokio::time::timeout(time::Duration::from_secs(5), recv.read_to_end(64))
+            .await
+            .expect("finish must end the remote read while the writer is alive")
+            .unwrap();
+        assert_eq!(received, b"0000");
+
+        drop(writer.await.unwrap());
+        local.close().await;
+        remote.close().await;
+    }
+
     #[test]
     fn timers_wait_for_the_earliest_deadline() {
         let now = time::Instant::now();
