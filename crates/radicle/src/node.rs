@@ -53,6 +53,7 @@ pub use seed::SyncedAt;
 pub use timestamp::Timestamp;
 
 /// Peer-to-peer protocol version.
+// TODO: discuss whether this should be bumped.
 pub const PROTOCOL_VERSION: u8 = 1;
 /// Default Radicle protocol port.
 pub const DEFAULT_PORT: u16 = 8776;
