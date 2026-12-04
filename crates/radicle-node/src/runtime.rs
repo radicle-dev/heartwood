@@ -118,6 +118,12 @@ pub enum Error {
     Control(#[from] control::Error),
     #[error("iroh error: {0}")]
     Iroh(String),
+    #[error("invalid {kind} URL '{url}' in the configuration: {reason}")]
+    InvalidServerUrl {
+        kind: &'static str,
+        url: String,
+        reason: String,
+    },
     #[error("unsupported legacy transport configuration: {0}")]
     UnsupportedTransport(&'static str),
     #[error(
@@ -337,6 +343,10 @@ impl Runtime {
             Endpoint::builder(crate::iroh::presets::Radicle::new(
                 external.iter().copied(),
                 self.config.mdns(),
+                parse_server_urls("relay server", &self.config.relay_servers())?
+                    .into_iter()
+                    .map(iroh::RelayUrl::from)
+                    .collect(),
             ))
         };
 
@@ -503,6 +513,20 @@ impl Runtime {
             Err(source) => Err(Error::Control(control::Error::Bind(source))),
         }
     }
+}
+
+/// Parse the URLs of servers from the configuration.
+fn parse_server_urls(kind: &'static str, urls: &[String]) -> Result<Vec<url::Url>, Error> {
+    urls.iter()
+        .map(|url| {
+            url.parse()
+                .map_err(|err: url::ParseError| Error::InvalidServerUrl {
+                    kind,
+                    url: url.clone(),
+                    reason: err.to_string(),
+                })
+        })
+        .collect()
 }
 
 /// Name a thread after its purpose and the node it runs for, so that the logs
@@ -1398,6 +1422,26 @@ mod tests {
         drop(writer.await.unwrap());
         local.close().await;
         remote.close().await;
+    }
+
+    #[test]
+    fn server_urls_are_parsed_or_rejected() {
+        let parse = |urls: &[&str]| {
+            let urls = urls.iter().map(|url| (*url).to_owned()).collect::<Vec<_>>();
+            parse_server_urls("relay server", &urls)
+        };
+
+        assert_eq!(
+            parse(&["https://relay.example/"]).unwrap(),
+            vec![url::Url::parse("https://relay.example/").unwrap()]
+        );
+        assert_eq!(
+            parse(&["https://relay.example/", "not a url"])
+                .unwrap_err()
+                .to_string(),
+            "invalid relay server URL 'not a url' in the configuration: \
+             relative URL without a base"
+        );
     }
 
     #[test]

@@ -17,6 +17,15 @@ use super::policy;
 /// Peer-to-peer protocol version.
 pub type ProtocolVersion = u8;
 
+/// Servers run for the Radicle network, used unless others are configured.
+pub mod servers {
+    /// Relay servers.
+    pub const RELAY: [&str; 2] = [
+        "https://1.eu.relay.iroh.radicle.network/",
+        "https://1.us.relay.iroh.radicle.network/",
+    ];
+}
+
 /// Configured public seeds.
 pub mod seeds {
     use std::{str::FromStr, sync::LazyLock};
@@ -735,6 +744,11 @@ pub struct Config {
     /// Configuration of address lookup.
     #[serde(default, skip_serializing_if = "crate::serde_ext::is_default")]
     pub address_lookup: AddressLookup,
+    /// URLs of the relay servers through which nodes that cannot connect to
+    /// each other directly, e.g. because of NAT, are connected. By default,
+    /// Radicle's relay servers are used. An empty list turns relaying off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_servers: Option<Vec<String>>,
     /// Extra fields that aren't supported.
     #[serde(flatten, skip_serializing)]
     pub extra: json::Map<String, json::Value>,
@@ -781,6 +795,7 @@ impl Config {
             extra: json::Map::default(),
             fetch: Fetch::default(),
             address_lookup: AddressLookup::default(),
+            relay_servers: None,
             secret: None,
         }
     }
@@ -810,6 +825,13 @@ impl Config {
             Some(_) => Lookup::Off,
             None => Lookup::Full,
         })
+    }
+
+    /// The relay servers to use: the configured ones, or else Radicle's.
+    pub fn relay_servers(&self) -> Vec<String> {
+        self.relay_servers
+            .clone()
+            .unwrap_or_else(|| servers::RELAY.map(str::to_owned).to_vec())
     }
 
     /// Are we a relay node? This determines what we do with gossip messages from other peers.
@@ -1186,6 +1208,36 @@ mod test {
         assert!(written.get("addressLookup").is_none());
     }
 
+    #[test]
+    fn relay_servers() {
+        let config = |extra: serde_json::Value| -> super::Config {
+            let mut config = json!({ "alias": "radicle" });
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(config).unwrap()
+        };
+
+        assert_eq!(
+            config(json!({})).relay_servers(),
+            super::servers::RELAY.map(str::to_owned).to_vec()
+        );
+        assert_eq!(
+            config(json!({ "relayServers": ["https://relay.example/"] })).relay_servers(),
+            vec!["https://relay.example/".to_owned()]
+        );
+        assert!(
+            config(json!({ "relayServers": [] }))
+                .relay_servers()
+                .is_empty()
+        );
+
+        // Unset, the key is left out of the configuration file.
+        let written = serde_json::to_value(config(json!({}))).unwrap();
+        assert!(written.get("relayServers").is_none());
+    }
+
     #[cfg(feature = "schemars")]
     #[test]
     fn iroh_schema() {
@@ -1198,6 +1250,7 @@ mod test {
                 "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iroh"
             ],
             "externalAddresses": ["iroh"],
+            "relayServers": ["https://relay.example/"],
         });
         let got: Config = serde_json::from_value(config).unwrap();
 

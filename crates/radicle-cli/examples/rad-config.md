@@ -318,6 +318,16 @@ $ rad config schema
           "description": "Configuration of address lookup.",
           "$ref": "#/$defs/AddressLookup"
         },
+        "relayServers": {
+          "description": "URLs of the relay servers through which nodes that cannot connect to\neach other directly, e.g. because of NAT, are connected. By default,\nRadicle's relay servers are used. An empty list turns relaying off.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "secret": {
           "description": "Path to a file containing an Ed25519 secret key, in OpenSSH format, i.e.\nwith the `-----BEGIN OPENSSH PRIVATE KEY-----` header. The corresponding\npublic key will be used as the Node ID.\n\nA decryption password cannot be configured, but passed at runtime via\nthe environment variable `RAD_PASSPHRASE`.",
           "type": [

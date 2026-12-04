@@ -15,6 +15,8 @@ pub(crate) mod presets {
         /// How lookup on the local network is used.
         #[cfg_attr(not(feature = "iroh-mdns-address-lookup"), allow(dead_code))]
         mdns: Lookup,
+        /// The relay servers to use. If empty, relaying is off.
+        relays: Vec<RelayUrl>,
     }
 
     impl Radicle {
@@ -23,10 +25,12 @@ pub(crate) mod presets {
         pub(crate) fn new(
             external: impl IntoIterator<Item = net::SocketAddr>,
             mdns: Lookup,
+            relays: Vec<RelayUrl>,
         ) -> Self {
             Self {
                 external: external.into_iter().collect(),
                 mdns,
+                relays,
             }
         }
 
@@ -60,12 +64,6 @@ pub(crate) mod presets {
             .expect("valid URL")
         }
 
-        /// Produces a [`RelayUrl`] for the given instance and region.
-        fn relay(instance: usize, region: &str) -> RelayUrl {
-            let url = Radicle::https(instance, region, "relay", "/");
-            RelayUrl::from(url)
-        }
-
         /// Produces a [`Url`] for the given instance and region for the DNS service.
         fn pkarr(instance: usize, region: &str) -> Url {
             Radicle::https(instance, region, "dns", "/pkarr")
@@ -76,12 +74,13 @@ pub(crate) mod presets {
         fn apply(self, mut builder: iroh::endpoint::Builder) -> iroh::endpoint::Builder {
             builder = Minimal.apply(builder);
 
-            // Set up relays.
-            {
-                let relays: [RelayUrl; 2] = [Radicle::relay(1, "eu"), Radicle::relay(1, "us")];
-
-                builder = builder.relay_mode(RelayMode::Custom(iroh::RelayMap::from_iter(relays)));
-            }
+            builder = if self.relays.is_empty() {
+                builder.relay_mode(RelayMode::Disabled)
+            } else {
+                builder.relay_mode(RelayMode::Custom(iroh::RelayMap::from_iter(
+                    self.relays.iter().cloned(),
+                )))
+            };
 
             // Set up Pkarr.
             {
@@ -139,13 +138,13 @@ pub(crate) mod presets {
             let local = TransportAddr::Ip(([192, 168, 1, 7], 8776).into());
             let addrs = vec![relay.clone(), external.clone(), local.clone()];
 
-            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()], Lookup::Full);
+            let seed = Radicle::new([([203, 0, 113, 7], 8776).into()], Lookup::Full, vec![]);
             assert_eq!(
                 seed.published().apply(&addrs).into_owned(),
                 vec![relay.clone(), external]
             );
 
-            let home = Radicle::new([], Lookup::Full);
+            let home = Radicle::new([], Lookup::Full, vec![]);
             assert_eq!(home.published().apply(&addrs).into_owned(), vec![relay]);
         }
     }
