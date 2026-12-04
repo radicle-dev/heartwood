@@ -1110,6 +1110,7 @@ mod test {
             "connect": [
                 "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iroh"
             ],
+            "externalAddresses": ["iroh"],
         });
         let got: Config = serde_json::from_value(config).unwrap();
 
