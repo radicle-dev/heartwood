@@ -555,7 +555,7 @@ impl Node {
         let mut refs = Vec::<(git::fmt::Qualified, git::fmt::Qualified)>::new();
         for branch in repo.branches(Some(git::raw::BranchType::Local)).unwrap() {
             let (branch, _) = branch.unwrap();
-            let name = git::fmt::RefString::try_from(branch.name().unwrap().unwrap()).unwrap();
+            let name = git::fmt::RefString::try_from(branch.name().unwrap()).unwrap();
 
             refs.push((
                 git::fmt::lit::refs_heads(&name).into(),

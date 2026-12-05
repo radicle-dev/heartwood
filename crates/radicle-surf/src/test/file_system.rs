@@ -145,7 +145,7 @@ pub mod directory {
         let path = tempfile::TempDir::new().unwrap();
         let repo = git2::Repository::init_opts(
             path.path().join("repo"),
-            RepositoryInitOptions::new().initial_head("master"),
+            RepositoryInitOptions::new().initial_head("master").unwrap(),
         )
         .unwrap();
 

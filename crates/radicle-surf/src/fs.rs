@@ -565,7 +565,7 @@ impl Submodule {
         let url = submodule
             .and_then(|module| {
                 module
-                    .opt_url_bytes()
+                    .url_bytes()
                     .map(|bs| std::str::from_utf8(bs).map(|url| url.to_string()))
             })
             .transpose()

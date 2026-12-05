@@ -340,7 +340,7 @@ pub fn rad_remotes(repo: &Repository) -> anyhow::Result<Vec<Remote<'_>>> {
         .remotes()?
         .iter()
         .filter_map(|name| {
-            let remote = repo.find_remote(name.ok()??).ok()?;
+            let remote = repo.find_remote(name.ok()?).ok()?;
             Remote::try_from(remote).ok()
         })
         .collect();

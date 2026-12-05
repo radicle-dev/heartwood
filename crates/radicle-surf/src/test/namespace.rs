@@ -6,20 +6,30 @@ use super::platinum;
 
 #[test]
 fn switch_to_banana() -> Result<(), Error> {
-    let repo = Repository::open(platinum::get())?;
-    let history_master = repo.history(Branch::local(refname!("master")))?;
+    let mut repo = Repository::open(platinum::get())?;
+    let master_head = repo.history(Branch::local(refname!("master")))?.head().id;
     repo.switch_namespace(&refname!("golden"))?;
     let history_banana = repo.history(Branch::local(refname!("banana")))?;
 
-    assert_ne!(history_master.head(), history_banana.head());
+    assert_ne!(master_head, history_banana.head().id);
 
     Ok(())
 }
 
 #[test]
+fn scoped_namespace() -> Result<(), Error> {
+    let mut repo = Repository::open(platinum::get())?;
+    repo.switch_namespace(&refname!("me"))?;
+    let namespace = repo.with_namespace(&refname!("golden"), |repo| repo.which_namespace())?;
+    assert_eq!(namespace, Some("golden".parse()?));
+    assert_eq!(repo.which_namespace()?, Some("me".parse()?));
+    Ok(())
+}
+
+#[test]
 fn me_namespace() -> Result<(), Error> {
-    let repo = Repository::open(platinum::get())?;
-    let history = repo.history(Branch::local(refname!("master")))?;
+    let mut repo = Repository::open(platinum::get())?;
+    let master_head = repo.history(Branch::local(refname!("master")))?.head().id;
 
     assert_eq!(repo.which_namespace().unwrap(), None);
 
@@ -27,7 +37,7 @@ fn me_namespace() -> Result<(), Error> {
     assert_eq!(repo.which_namespace().unwrap(), Some("me".parse()?));
 
     let history_feature = repo.history(Branch::local(refname!("feature/#1194")))?;
-    assert_eq!(history.head(), history_feature.head());
+    assert_eq!(master_head, history_feature.head().id);
 
     let expected_branches: Vec<Branch> = vec![Branch::local(refname!("feature/#1194"))];
     let mut branches = repo
@@ -53,8 +63,8 @@ fn me_namespace() -> Result<(), Error> {
 
 #[test]
 fn golden_namespace() -> Result<(), Error> {
-    let repo = Repository::open(platinum::get())?;
-    let history = repo.history(Branch::local(refname!("master")))?;
+    let mut repo = Repository::open(platinum::get())?;
+    let master_head = repo.history(Branch::local(refname!("master")))?.head().id;
 
     assert_eq!(repo.which_namespace().unwrap(), None);
 
@@ -63,7 +73,7 @@ fn golden_namespace() -> Result<(), Error> {
     assert_eq!(repo.which_namespace().unwrap(), Some("golden".parse()?));
 
     let golden_history = repo.history(Branch::local(refname!("master")))?;
-    assert_eq!(history.head(), golden_history.head());
+    assert_eq!(master_head, golden_history.head().id);
 
     let expected_branches: Vec<Branch> = vec![
         Branch::local(refname!("banana")),
@@ -96,8 +106,8 @@ fn golden_namespace() -> Result<(), Error> {
 
 #[test]
 fn silver_namespace() -> Result<(), Error> {
-    let repo = Repository::open(platinum::get())?;
-    let history = repo.history(Branch::local(refname!("master")))?;
+    let mut repo = Repository::open(platinum::get())?;
+    let master_head = repo.history(Branch::local(refname!("master")))?.head().id;
 
     assert_eq!(repo.which_namespace().unwrap(), None);
 
@@ -107,7 +117,7 @@ fn silver_namespace() -> Result<(), Error> {
         Some("golden/silver".parse()?)
     );
     let silver_history = repo.history(Branch::local(refname!("master")))?;
-    assert_ne!(history.head(), silver_history.head());
+    assert_ne!(master_head, silver_history.head().id);
 
     let expected_branches: Vec<Branch> = vec![Branch::local(refname!("master"))];
     let mut branches = repo

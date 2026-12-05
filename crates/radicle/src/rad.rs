@@ -255,7 +255,7 @@ pub fn checkout<P: AsRef<Path>, S: storage::ReadStorage>(
     opts.no_reinit(true).external_template(false).bare(bare);
 
     if let Some(Ok(project)) = doc.project() {
-        opts.description(project.description());
+        opts.description(project.description())?;
     }
 
     let repo = git::raw::Repository::init_opts(path.as_ref(), &opts)?;
@@ -481,7 +481,7 @@ pub fn setup_patch_upstream<'a>(
         return Ok(None);
     }
 
-    let name: Option<git::fmt::RefString> = branch.name()?.and_then(|b| b.try_into().ok());
+    let name: Option<git::fmt::RefString> = branch.name()?.try_into().ok();
     let remote_branch = git::refs::workdir::patch_upstream(patch);
     let remote_branch = working.reference(
         &remote_branch,

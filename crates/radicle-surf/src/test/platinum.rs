@@ -210,7 +210,7 @@ pub(super) fn init() -> TempDir {
     );
 
     let initial = {
-        tree.upsert("README.md", readme_initial, Regular);
+        tree.upsert("README.md", readme_initial, Regular).unwrap();
 
         let sign = rudolfs(1_575_282_266);
 
@@ -239,7 +239,8 @@ pub(super) fn init() -> TempDir {
             "this/is/a/really/deeply/nested/directory/tree/.gitkeep",
             empty,
             Regular,
-        );
+        )
+        .unwrap();
 
         let sign = rudolfs(1_575_282_370);
 
@@ -263,9 +264,11 @@ pub(super) fn init() -> TempDir {
     }
 
     let sources = {
-        tree.upsert("examples/Eval.hs", eval_initial, Regular);
-        tree.upsert("examples/Folder.svelte", folder, Regular);
-        tree.upsert("examples/memory.rs", memory, Regular);
+        tree.upsert("examples/Eval.hs", eval_initial, Regular)
+            .unwrap();
+        tree.upsert("examples/Folder.svelte", folder, Regular)
+            .unwrap();
+        tree.upsert("examples/memory.rs", memory, Regular).unwrap();
 
         let sign = rudolfs(1_575_282_874);
 
@@ -281,9 +284,9 @@ pub(super) fn init() -> TempDir {
         )
     };
     let binaries = {
-        tree.upsert("bin/cat", cat, Executable);
-        tree.upsert("bin/ls", ls, Executable);
-        tree.upsert("bin/test", test, Executable);
+        tree.upsert("bin/cat", cat, Executable).unwrap();
+        tree.upsert("bin/ls", ls, Executable).unwrap();
+        tree.upsert("bin/test", test, Executable).unwrap();
 
         let sign = rudolfs(1_575_282_964);
 
@@ -303,12 +306,12 @@ pub(super) fn init() -> TempDir {
         .unwrap();
 
     let moved = {
-        tree.remove("examples/Eval.hs");
-        tree.remove("examples/Folder.svelte");
-        tree.remove("examples/memory.rs");
-        tree.upsert("src/Eval.hs", eval_initial, Regular);
-        tree.upsert("src/Folder.svelte", folder, Regular);
-        tree.upsert("src/memory.rs", memory, Regular);
+        tree.remove("examples/Eval.hs").unwrap();
+        tree.remove("examples/Folder.svelte").unwrap();
+        tree.remove("examples/memory.rs").unwrap();
+        tree.upsert("src/Eval.hs", eval_initial, Regular).unwrap();
+        tree.upsert("src/Folder.svelte", folder, Regular).unwrap();
+        tree.upsert("src/memory.rs", memory, Regular).unwrap();
 
         let sign = rudolfs(1_575_283_266);
 
@@ -325,9 +328,9 @@ pub(super) fn init() -> TempDir {
     };
 
     let texts = {
-        tree.upsert("text/arrows.txt", arrows, Regular);
-        tree.upsert("text/emoji.txt", emoji, Regular);
-        tree.upsert("text/garden.txt", garden, Regular);
+        tree.upsert("text/arrows.txt", arrows, Regular).unwrap();
+        tree.upsert("text/emoji.txt", emoji, Regular).unwrap();
+        tree.upsert("text/garden.txt", garden, Regular).unwrap();
 
         let sign = rudolfs(1_575_283_425);
 
@@ -344,8 +347,8 @@ pub(super) fn init() -> TempDir {
     };
 
     let common = {
-        tree.upsert(".i-am-well-hidden", empty, Regular);
-        tree.upsert(".i-too-am-hidden", empty, Regular);
+        tree.upsert(".i-am-well-hidden", empty, Regular).unwrap();
+        tree.upsert(".i-too-am-hidden", empty, Regular).unwrap();
 
         let sign = rudolfs(1_575_283_503);
 
@@ -363,7 +366,8 @@ pub(super) fn init() -> TempDir {
 
     let common_tree = tree_oid;
     let dev = {
-        tree.upsert("here-we-are-on-a-dev-branch.lol", empty, Regular);
+        tree.upsert("here-we-are-on-a-dev-branch.lol", empty, Regular)
+            .unwrap();
         let sign = rudolfs(1_575_283_616);
 
         commit(
@@ -393,7 +397,8 @@ pub(super) fn init() -> TempDir {
     tree_oid = common_tree;
 
     let deletion_added = {
-        tree.upsert("test-file-deletion.txt", empty, Regular);
+        tree.upsert("test-file-deletion.txt", empty, Regular)
+            .unwrap();
 
         let sign = rudolfs(1_575_468_360);
 
@@ -413,7 +418,7 @@ pub(super) fn init() -> TempDir {
         .unwrap();
 
     let deletion_removed = {
-        tree.remove("test-file-deletion.txt");
+        tree.remove("test-file-deletion.txt").unwrap();
 
         let sign = rudolfs(1_575_468_397);
 
@@ -467,7 +472,7 @@ pub(super) fn init() -> TempDir {
 
     let long_message_tree = tree_oid;
     let readme = {
-        tree.upsert("README.md", readme_updated, Regular);
+        tree.upsert("README.md", readme_updated, Regular).unwrap();
 
         let sign = |seconds| FINTAN_1.signature(&Time::new(seconds, 0));
 
@@ -485,7 +490,7 @@ pub(super) fn init() -> TempDir {
     tree_oid = long_message_tree;
 
     let docs = {
-        tree.upsert("src/Eval.hs", eval_updated, Regular);
+        tree.upsert("src/Eval.hs", eval_updated, Regular).unwrap();
 
         let sign = |author: Author| author.signature(&Time::new(1_578_309_972, 0));
 
@@ -502,7 +507,7 @@ pub(super) fn init() -> TempDir {
     };
 
     let folder_removed = {
-        tree.remove("src/Folder.svelte");
+        tree.remove("src/Folder.svelte").unwrap();
 
         let sign = |author: Author| author.signature(&Time::new(1_582_198_877, 60));
 
@@ -519,7 +524,7 @@ pub(super) fn init() -> TempDir {
     };
 
     let merged = {
-        tree.upsert("README.md", readme_updated, Regular);
+        tree.upsert("README.md", readme_updated, Regular).unwrap();
 
         let sign = |author: Author| author.signature(&Time::new(1_584_367_899, 60));
 
@@ -553,7 +558,8 @@ pub(super) fn init() -> TempDir {
         ] {
             special.insert(name, empty, Regular.into()).unwrap();
         }
-        tree.upsert("special", special.write().unwrap(), git2::FileMode::Tree);
+        tree.upsert("special", special.write().unwrap(), git2::FileMode::Tree)
+            .unwrap();
 
         let sign = |author: Author| author.signature(&Time::new(1_602_778_504, 120));
 
@@ -619,12 +625,13 @@ pub(super) fn init() -> TempDir {
 
     let diff_test = {
         tree_oid = master_tree;
-        tree.upsert("LICENSE", license, Regular);
-        tree.upsert("README.md", readme_diff_test, Regular);
-        tree.remove("text/emoji.txt");
-        tree.upsert("emoji.txt", emoji, Regular);
-        tree.upsert("file_operations/copied.md", readme_updated, Regular);
-        tree.remove("text/arrows.txt");
+        tree.upsert("LICENSE", license, Regular).unwrap();
+        tree.upsert("README.md", readme_diff_test, Regular).unwrap();
+        tree.remove("text/emoji.txt").unwrap();
+        tree.upsert("emoji.txt", emoji, Regular).unwrap();
+        tree.upsert("file_operations/copied.md", readme_updated, Regular)
+            .unwrap();
+        tree.remove("text/arrows.txt").unwrap();
 
         commit(
             &repo,

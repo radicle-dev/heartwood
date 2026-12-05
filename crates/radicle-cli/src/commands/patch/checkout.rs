@@ -105,9 +105,7 @@ pub fn run(
         opts.remote.as_ref().unwrap_or(&radicle::rad::REMOTE_NAME),
         false,
     )? {
-        let tracking = branch
-            .name()?
-            .ok_or_else(|| anyhow!("failed to create tracking branch: invalid name"))?;
+        let tracking = branch.name()?;
         term::success!(
             "Branch {} setup to track {}",
             term::format::highlight(patch_branch),

@@ -21,7 +21,7 @@ pub fn fixture(refname: &RefString, commits: Vec<CommitData<TreeData, Infallible
     let dir = tempfile::tempdir().unwrap();
     let repo = git2::Repository::init_opts(
         dir.path(),
-        RepositoryInitOptions::new().initial_head(refname),
+        RepositoryInitOptions::new().initial_head(refname).unwrap(),
     )
     .unwrap();
     let commits = commit::write_commits(&repo, commits).unwrap();
@@ -48,6 +48,7 @@ pub fn bare_fixture(
         dir.path(),
         RepositoryInitOptions::new()
             .initial_head(refname)
+            .unwrap()
             .bare(true),
     )
     .unwrap();

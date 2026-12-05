@@ -70,17 +70,21 @@ impl Repository {
     }
 
     /// Switch to a `namespace`
-    pub fn switch_namespace(&self, namespace: &RefString) -> Result<(), Error> {
+    pub fn switch_namespace(&mut self, namespace: &RefString) -> Result<(), Error> {
         Ok(self.inner.set_namespace(namespace.as_str())?)
     }
 
-    pub fn with_namespace<T, F>(&self, namespace: &RefString, f: F) -> Result<T, Error>
+    pub fn with_namespace<T, F>(&mut self, namespace: &RefString, f: F) -> Result<T, Error>
     where
-        F: FnOnce() -> Result<T, Error>,
+        F: FnOnce(&Self) -> Result<T, Error>,
     {
+        let previous = self.inner.namespace_bytes().map(<[u8]>::to_vec);
         self.switch_namespace(namespace)?;
-        let res = f();
-        self.inner.remove_namespace()?;
+        let res = f(self);
+        match previous {
+            Some(ns) => self.inner.set_namespace_bytes(&ns)?,
+            None => self.inner.remove_namespace()?,
+        }
         res
     }
 
@@ -512,7 +516,7 @@ impl Repository {
 
         let mut opts = git2::DiffOptions::new();
         if let Some(path) = path {
-            opts.pathspec(path.to_string_lossy().to_string());
+            opts.pathspec(path.to_string_lossy().to_string())?;
             opts.disable_pathspec_match(true);
             opts.skip_binary_check(false);
         }

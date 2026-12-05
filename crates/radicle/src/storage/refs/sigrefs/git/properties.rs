@@ -68,7 +68,8 @@ impl Repository {
                 Path::new("embeds").join(*crate::identity::doc::PATH),
                 blob,
                 git::raw::FileMode::Blob,
-            );
+            )
+            .unwrap();
             let tree = tb.create_updated(repo, &empty).unwrap();
             repo.find_tree(tree).unwrap()
         };
