@@ -216,7 +216,7 @@ impl Checkout {
 }
 
 fn clone(
-    id: RepoId,
+    rid: RepoId,
     directory: Option<PathBuf>,
     scope: Option<Scope>,
     settings: SyncSettings,
@@ -228,39 +228,41 @@ fn clone(
         Some(scope) => scope,
         None => profile
             .policies()?
-            .seed_policy(&id)?
+            .seed_policy(&rid)?
             .scope()
             .unwrap_or(Scope::Followed),
     };
 
     // Seed repository.
-    if node.seed(id, scope)? {
+    if node.seed(rid, scope)? {
         term::success!(
             "Seeding policy updated for {} with scope '{scope}'",
-            term::format::tertiary(id)
+            term::format::tertiary(rid)
         );
     }
 
-    match profile.storage.repository(id) {
+    let repo = match profile.storage.repository(rid) {
         Err(_) => {
             // N.b. We only need to reach 1 replica in order for a clone to be
             // considered successful.
             let settings = settings.replicas(node::sync::ReplicationFactor::must_reach(1));
-            let result = sync::fetch(id, settings, node, profile)?;
+            let result = sync::fetch(rid, settings, node, profile)?;
             match &result {
                 node::sync::FetcherResult::TargetReached(_) => {
-                    profile.storage.repository(id).map_or_else(
-                        |err| Ok(CloneResult::RepositoryMissing { rid: id, err }),
-                        |repository| Ok(perform_checkout(repository, profile, directory, bare)?),
-                    )
+                    match profile.storage.repository(rid) {
+                        Ok(repository) => repository,
+                        Err(err) => return Ok(CloneResult::RepositoryMissing { rid, err }),
+                    }
                 }
                 node::sync::FetcherResult::TargetError(failure) => {
-                    Err(handle_fetch_error(id, failure))
+                    return Err(handle_fetch_error(rid, failure));
                 }
             }
         }
-        Ok(repository) => Ok(perform_checkout(repository, profile, directory, bare)?),
-    }
+        Ok(repo) => repo,
+    };
+
+    perform_checkout(repo, profile, directory, bare).map_err(CloneError::Checkout)
 }
 
 fn perform_checkout(
