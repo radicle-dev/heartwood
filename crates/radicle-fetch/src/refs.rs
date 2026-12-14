@@ -76,14 +76,7 @@ pub(crate) enum ReceivedRefname<'a> {
     RadId,
 }
 
-impl<'a> ReceivedRefname<'a> {
-    pub fn remote(remote: PublicKey, suffix: Qualified<'a>) -> Self {
-        Self::Namespaced {
-            remote,
-            suffix: Either::Right(suffix),
-        }
-    }
-
+impl ReceivedRefname<'_> {
     pub fn to_qualified<'b>(&self) -> Qualified<'b> {
         match &self {
             Self::Namespaced { remote, suffix } => match suffix {

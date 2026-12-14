@@ -37,7 +37,7 @@ use either::Either;
 use gix_protocol::handshake::Ref;
 use nonempty::NonEmpty;
 use radicle::crypto::PublicKey;
-use radicle::git::fmt::{Component, Namespaced, Qualified, refname};
+use radicle::git::fmt::{Component, Qualified, refname};
 use radicle::identity::Doc;
 use radicle::storage::ReadRepository;
 use radicle::storage::git::Repository;
@@ -521,9 +521,11 @@ impl ProtocolStage for DataRefs {
             };
             let mut signed = HashSet::with_capacity(refs.refs().len());
             for (name, tip) in refs.iter() {
-                let tracking: Namespaced<'_> = Qualified::from_refstr(name)
-                    .and_then(|q| refs::ReceivedRefname::remote(*remote, q).to_namespaced())
-                    .expect("we checked sigrefs well-formedness in wants_refs already");
+                let Some(name) = name.qualified() else {
+                    log::debug!("Skipping unqualified signed reference '{name}' for '{remote}'");
+                    continue;
+                };
+                let tracking = name.with_namespace(Component::from(remote)).into_owned();
                 signed.insert(tracking.clone());
                 updates.add(
                     *remote,
