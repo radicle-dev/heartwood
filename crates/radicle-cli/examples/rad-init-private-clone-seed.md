@@ -42,7 +42,7 @@ Fetching rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu from the network, found 1 potential s
 │ radicle heartwood protocol & stack │
 │ 0 issues · 0 patches               │
 ╰────────────────────────────────────╯
-Run `cd ./heartwood` to go to the repository directory.
+Run `cd heartwood` to go to the repository directory.
 ```
 
 We can also use `rad seed` to seed and fetch without creating a checkout.

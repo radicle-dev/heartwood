@@ -24,7 +24,7 @@ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential s
 │ Radicle Heartwood Protocol & Stack │
 │ 0 issues · 0 patches               │
 ╰────────────────────────────────────╯
-Run `cd ./heartwood` to go to the repository directory.
+Run `cd heartwood` to go to the repository directory.
 $ cd heartwood
 ```
 

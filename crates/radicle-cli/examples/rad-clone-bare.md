@@ -15,7 +15,7 @@ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found [..] potentia
 │ Radicle Heartwood Protocol & Stack │
 │ 0 issues · 0 patches               │
 ╰────────────────────────────────────╯
-Run `cd ./heartwood` to go to the repository directory.
+Run `cd heartwood` to go to the repository directory.
 ```
 
 We can now have a look at the new directory that was created from the cloned

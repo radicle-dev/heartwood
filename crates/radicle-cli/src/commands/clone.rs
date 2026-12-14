@@ -1,6 +1,6 @@
 pub mod args;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use radicle::issue::cache::Issues as _;
 use radicle::patch::cache::Patches as _;
@@ -29,6 +29,7 @@ use crate::terminal::Element as _;
 pub use args::Args;
 
 pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
+    let cwd = std::env::current_dir()?;
     let profile = ctx.profile()?;
     let mut node = radicle::Node::new(profile.socket_from_env());
 
@@ -45,7 +46,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         project,
     } = clone(
         args.repo,
-        args.directory.clone(),
+        args.directory,
         args.scope,
         SyncSettings::from(args.sync).with_profile(&profile),
         &mut node,
@@ -63,12 +64,6 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
 
     let default_branch = repo.identity_doc()?.default_branch_name().ok();
 
-    let path = if !args.bare {
-        working.workdir().unwrap()
-    } else {
-        working.path()
-    };
-
     // Configure repository and setup tracking for repository delegates.
     radicle::git::configure_repository(&working)?;
     checkout::setup_remotes(
@@ -82,9 +77,15 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         &profile,
     )?;
 
+    let path = cwd.join(if args.bare {
+        working.path()
+    } else {
+        working.workdir().unwrap()
+    });
+
     term::success!(
         "Repository successfully cloned under {}",
-        term::format::dim(Path::new(".").join(path).display())
+        term::format::dim(path.display())
     );
 
     let mut info: term::Table<1, term::Line> = term::Table::new(term::TableOptions::bordered());
@@ -106,17 +107,12 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     ])]);
     info.print();
 
-    let location = args.directory.map_or(
-        project
-            .as_ref()
-            .map(|project| project.name().to_string())
-            .unwrap_or_else(|| repo.rid().to_string()),
-        |loc| loc.display().to_string(),
-    );
-
     term::info!(
         "Run {} to go to the repository directory.",
-        term::format::command(format!("cd ./{location}")),
+        term::format::command(format!(
+            "cd {}",
+            path.strip_prefix(&cwd).unwrap_or(&path).display()
+        )),
     );
 
     Ok(())

@@ -34,7 +34,7 @@ Fetching rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK from the network, found 1 potential se
 │ radicle heartwood protocol & stack │
 │ 0 issues · 0 patches               │
 ╰────────────────────────────────────╯
-Run `cd ./heartwood` to go to the repository directory.
+Run `cd heartwood` to go to the repository directory.
 ```
 
 We fork the repository by pushing to `master`, and wait for Alice to sync
