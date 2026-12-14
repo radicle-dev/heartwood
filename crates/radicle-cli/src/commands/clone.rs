@@ -154,6 +154,18 @@ impl Checkout {
             PathBuf::from(
                 proj.as_ref()
                     .map(|project| project.name().to_owned())
+                    .and_then(|name| {
+                        if name.starts_with(".") {
+                            term::warn!(
+                                "The project name '{}' of the repository '{}' starts with '.' which might be interpreted as a hidden directory. Falling back to the repository ID as the target directory.",
+                                name,
+                                rid,
+                            );
+                            None
+                        } else {
+                            Some(name)
+                        }
+                    })
                     .unwrap_or_else(|| rid.to_string()),
             )
         });
