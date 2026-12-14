@@ -108,6 +108,18 @@ macro_rules! notice {
     })
 }
 
+#[macro_export]
+macro_rules! warn {
+    // Pattern when a writer is provided.
+    ($writer:expr_2021; $($arg:tt)*) => ({
+        $crate::io::warn_args($writer, format_args!($($arg)*));
+    });
+    // Pattern without writer.
+    ($($arg:tt)*) => ({
+        $crate::io::warn_args(&mut std::io::stdout(), format_args!($($arg)*));
+    });
+}
+
 pub use info;
 pub use notice;
 pub use success;
@@ -123,6 +135,15 @@ pub fn tip_args(args: fmt::Arguments) {
         format::yellow("*"),
         style(format!("{args}")).italic()
     ));
+}
+
+pub fn warn_args<W: io::Write>(w: &mut W, args: fmt::Arguments) {
+    writeln!(
+        w,
+        "{PREFIX_WARNING} {} {args}",
+        Paint::yellow("Warning:").bold()
+    )
+    .ok();
 }
 
 pub fn notice_args<W: io::Write>(w: &mut W, args: fmt::Arguments) {
@@ -262,11 +283,7 @@ pub fn subcommand(msg: impl fmt::Display) {
 }
 
 pub fn warning(warning: impl fmt::Display) {
-    println(format_args!(
-        "{} {} {warning}",
-        PREFIX_WARNING,
-        Paint::yellow("Warning:").bold(),
-    ));
+    warn_args(&mut std::io::stdout(), format_args!("{}", warning));
 }
 
 pub fn error(error: impl fmt::Display) {
