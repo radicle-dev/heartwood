@@ -39,22 +39,17 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         );
     }
 
+    let bare = args.bare;
+    let rid = args.repo;
+
     let Success {
         working_copy: working,
         repository: repo,
         doc,
         project,
-    } = clone(
-        args.repo,
-        args.directory,
-        args.scope,
-        SyncSettings::from(args.sync).with_profile(&profile),
-        &mut node,
-        &profile,
-        args.bare,
-    )?
-    .print_or_success()
-    .ok_or_else(|| anyhow::anyhow!("failed to clone {}", args.repo))?;
+    } = clone(args, &mut node, &profile)?
+        .print_or_success()
+        .ok_or_else(|| anyhow::anyhow!("failed to clone {}", rid))?;
     let delegates = doc
         .delegates()
         .iter()
@@ -68,7 +63,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     radicle::git::configure_repository(&working)?;
     checkout::setup_remotes(
         project::SetupRemote {
-            rid: args.repo,
+            rid,
             tracking: default_branch,
             repo: &working,
             fetch: true,
@@ -77,7 +72,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         &profile,
     )?;
 
-    let path = cwd.join(if args.bare {
+    let path = cwd.join(if bare {
         working.path()
     } else {
         working.workdir().unwrap()
@@ -216,14 +211,19 @@ impl Checkout {
 }
 
 fn clone(
-    rid: RepoId,
-    directory: Option<PathBuf>,
-    scope: Option<Scope>,
-    settings: SyncSettings,
+    Args {
+        repo: rid,
+        directory,
+        scope,
+        sync,
+        bare,
+        ..
+    }: Args,
     node: &mut Node,
     profile: &Profile,
-    bare: bool,
 ) -> Result<CloneResult, CloneError> {
+    let settings = SyncSettings::from(sync).with_profile(profile);
+
     let scope = match scope {
         Some(scope) => scope,
         None => profile
