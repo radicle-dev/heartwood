@@ -153,15 +153,18 @@ impl Refs {
             let line = line?;
             let (oid, name) = line
                 .split_once(' ')
-                .ok_or(canonical::Error::InvalidFormat)?;
+                .ok_or(canonical::FormatError::MissingSeparator)?;
 
             let name = git::fmt::RefString::try_from(name)?;
-            let oid = Oid::from_str(oid).map_err(|_| canonical::Error::InvalidFormat)?;
+            let oid = Oid::from_str(oid).map_err(canonical::FormatError::InvalidOid)?;
 
             if oid.is_zero() || name.as_refstr() == SIGREFS_BRANCH.as_ref() {
                 continue;
             }
 
+            if name.qualified().is_none() {
+                return Err(canonical::FormatError::UnqualifiedRef(name).into());
+            }
             refs.insert(name, oid);
         }
         Ok(Self(refs))
@@ -478,11 +481,21 @@ pub mod canonical {
     use super::*;
 
     #[derive(Debug, thiserror::Error)]
+    pub enum FormatError {
+        #[error("missing space between object ID and reference name")]
+        MissingSeparator,
+        #[error("invalid object ID: {0}")]
+        InvalidOid(#[source] git::ParseOidError),
+        #[error("unqualified signed reference: {0}")]
+        UnqualifiedRef(git::fmt::RefString),
+    }
+
+    #[derive(Debug, thiserror::Error)]
     pub enum Error {
         #[error(transparent)]
         InvalidRef(#[from] git::fmt::Error),
-        #[error("invalid canonical format")]
-        InvalidFormat,
+        #[error("invalid canonical format: {0}")]
+        InvalidFormat(#[from] FormatError),
         #[error(transparent)]
         Io(#[from] io::Error),
         #[error(transparent)]
@@ -502,6 +515,35 @@ mod tests {
     use crate::crypto::{Signer as _, SigningKey};
     use crate::storage::WriteRepository as _;
     use crate::{Storage, cob::Title, cob::identity::Identity, rad, test::fixtures};
+
+    #[test]
+    fn canonical_rejects_missing_separator() {
+        assert!(matches!(
+            Refs::from_canonical(b"refs/heads/main\n"),
+            Err(canonical::Error::InvalidFormat(
+                canonical::FormatError::MissingSeparator
+            ))
+        ));
+    }
+
+    #[test]
+    fn canonical_rejects_invalid_oid() {
+        assert!(matches!(
+            Refs::from_canonical(b"invalid refs/heads/main\n"),
+            Err(canonical::Error::InvalidFormat(
+                canonical::FormatError::InvalidOid(_)
+            ))
+        ));
+    }
+
+    #[test]
+    fn canonical_rejects_unqualified_ref() {
+        let bytes = b"1111111111111111111111111111111111111111 HEAD\n";
+        assert!(matches!(
+            Refs::from_canonical(bytes),
+            Err(canonical::Error::InvalidFormat(canonical::FormatError::UnqualifiedRef(name))) if name.as_str() == "HEAD"
+        ));
+    }
 
     #[quickcheck]
     fn prop_canonical_roundtrip(refs: Refs) {

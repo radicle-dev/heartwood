@@ -43,14 +43,14 @@ pub fn signed_refs(refs: Refs, at: Oid, signer: &impl crypto::Signer) -> SignedR
 impl Arbitrary for Refs {
     fn arbitrary(g: &mut qcheck::Gen) -> Self {
         let names = &[
-            "heads/master",
-            "heads/feature/1",
-            "heads/feature/2",
-            "heads/feature/3",
-            "rad/id",
-            "tags/v1.0",
-            "tags/v2.0",
-            "notes/1",
+            "refs/heads/master",
+            "refs/heads/feature/1",
+            "refs/heads/feature/2",
+            "refs/heads/feature/3",
+            "refs/rad/id",
+            "refs/tags/v1.0",
+            "refs/tags/v2.0",
+            "refs/notes/1",
         ];
 
         let mut refs = Self::new();
