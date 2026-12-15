@@ -32,6 +32,11 @@ fn rad_inspect() {
 }
 
 #[test]
+fn rad_inspect_relative_worktrees() {
+    Environment::alice(["rad-init", "rad-inspect-relative-worktrees"]);
+}
+
+#[test]
 fn rad_config() {
     let mut environment = Environment::new();
     let alias = Alias::new("alice");
