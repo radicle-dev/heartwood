@@ -16,17 +16,17 @@ pub fn run(
     repository: &Repository,
     workdir: &git::raw::Repository,
 ) -> anyhow::Result<()> {
-    // `HEAD`; This is what we are proposing as a patch.
-    let head_branch = try_branch(workdir.head()?)?;
+    // `HEAD`; This is what we are proposing as a patch. Note that `HEAD` may
+    // be detached, i.e. it does not necessarily point to a branch.
+    let head_oid: Oid = workdir.head()?.peel_to_commit()?.id().into();
 
-    let (_, target_oid) = get_merge_target(repository, &head_branch)?;
+    let (_, target_oid) = get_merge_target(repository, head_oid)?;
     let signer = term::signer(profile)?;
     let mut patches = term::cob::patches_mut(profile, repository, &signer)?;
     let Ok(mut patch) = patches.get_mut(&patch_id) else {
         anyhow::bail!("Patch `{patch_id}` not found");
     };
 
-    let head_oid = branch_oid(&head_branch)?;
     let base_oid = match base_id {
         Some(oid) => oid,
         None => repository

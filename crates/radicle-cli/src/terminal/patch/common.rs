@@ -1,21 +1,9 @@
-use anyhow::anyhow;
-
 use radicle::git;
 use radicle::git::Oid;
 use radicle::prelude::*;
 use radicle::storage::git::Repository;
 
 use crate::terminal as term;
-
-/// Give the oid of the branch or an appropriate error.
-#[inline]
-pub fn branch_oid(branch: &git::raw::Branch) -> anyhow::Result<Oid> {
-    let oid = branch
-        .get()
-        .target()
-        .ok_or(anyhow!("invalid HEAD ref; aborting"))?;
-    Ok(oid.into())
-}
 
 #[inline]
 fn get_branch(git_ref: git::fmt::Qualified) -> git::fmt::RefString {
@@ -27,10 +15,9 @@ fn get_branch(git_ref: git::fmt::Qualified) -> git::fmt::RefString {
 /// as well as your own (eg. `rad/master`).
 pub fn get_merge_target(
     storage: &Repository,
-    head_branch: &git::raw::Branch,
+    head_oid: Oid,
 ) -> anyhow::Result<(git::fmt::RefString, git::Oid)> {
     let (qualified_ref, target_oid) = storage.canonical_head()?;
-    let head_oid = branch_oid(head_branch)?;
     let merge_base = storage
         .raw()
         .merge_base(head_oid.into(), target_oid.into())?;
@@ -96,14 +83,4 @@ pub fn branches(target: &Oid, repo: &git::raw::Repository) -> anyhow::Result<Vec
         };
     }
     Ok(branches)
-}
-
-#[inline]
-pub fn try_branch(reference: git::raw::Reference<'_>) -> anyhow::Result<git::raw::Branch<'_>> {
-    let branch = if reference.is_branch() {
-        git::raw::Branch::wrap(reference)
-    } else {
-        anyhow::bail!("cannot create patch from detached head; aborting")
-    };
-    Ok(branch)
 }
