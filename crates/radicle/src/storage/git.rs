@@ -1561,16 +1561,10 @@ mod tests {
         assert_eq!(repo.identity_from(&id).unwrap().head(), root);
 
         object::Storage::remove(&*repo, node.signer.public_key(), &IDENTITY_TYPENAME, &id).unwrap();
-        assert_eq!(repo.identity_from(&id).unwrap().head(), root);
-        let cached = repo.cached_identity.borrow();
-        let tips = &cached.as_ref().unwrap().tips;
-        assert_eq!(tips.len(), 1);
-        assert!(
-            tips.contains_key(
-                &git::refs::storage::cob_with_namespace(bob.public_key(), &IDENTITY_TYPENAME, &id)
-                    .to_ref_string()
-            )
-        );
+        assert!(matches!(
+            repo.identity_from(&id),
+            Err(store::Error::NotFound(_, missing)) if missing == id
+        ));
     }
 
     #[test]

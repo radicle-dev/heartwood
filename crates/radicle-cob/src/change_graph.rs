@@ -81,7 +81,8 @@ impl TreeChanges {
 }
 
 impl ChangeGraph {
-    /// Load the graph and report all authors with unreachable changes.
+    /// Check all authors against the same graph before pruning unreachable
+    /// changes and their dependents. Report authors even if no graph remains.
     pub(crate) fn load<S>(
         storage: &S,
         refs: &object::Objects,
@@ -98,7 +99,7 @@ impl ChangeGraph {
     {
         let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
-        let graph = Self::load_raw(storage, typename, oid, tips, |entry| changes.record(entry));
+        let mut graph = Self::load_raw(storage, typename, oid, tips, |entry| changes.record(entry));
         let mut pending = changes.by_author;
 
         for (author, tip) in public_tips(refs, typename, oid) {
@@ -117,6 +118,10 @@ impl ChangeGraph {
             }
         }
 
+        for id in pending.values().flatten() {
+            log::warn!(target: "cob", "Change {id} is unreachable from its author's ref for {typename}/{oid}");
+            graph.remove(id);
+        }
         let has_root = graph.roots().next().is_some();
         let graph = has_root.then_some(Self {
             object_id: *oid,
@@ -285,6 +290,35 @@ impl ChangeGraph {
         self.graph.tips().map(|(_, change)| *change.id()).collect()
     }
 
+    pub(crate) fn pruned_entries<S>(
+        storage: &S,
+        refs: &object::Objects,
+        typename: &TypeName,
+        oid: &ObjectId,
+    ) -> BTreeSet<Oid>
+    where
+        S: change::Storage<
+                ObjectId = Oid,
+                Parent = Oid,
+                PublicKey = crypto::PublicKey,
+                Signature = crypto::Signature,
+            >,
+    {
+        let mut all = BTreeSet::new();
+        let tips = refs.iter().map(|r| r.target.id);
+        let raw = Self::load_raw(storage, typename, oid, tips, |entry| {
+            all.insert(entry.id);
+        });
+        drop(raw);
+        let (graph, _) = Self::load(storage, refs, typename, oid);
+        if let Some(graph) = graph {
+            for id in graph.graph.sorted() {
+                all.remove(&id);
+            }
+        }
+        all
+    }
+
     pub(crate) fn number_of_nodes(&self) -> usize {
         self.graph.len()
     }
@@ -399,9 +433,15 @@ mod test {
         (dir, repo)
     }
 
-    fn objects(tip: Oid) -> Objects {
+    fn objects(entry: &Entry, root: Oid, tip: Oid) -> Objects {
         Objects::new(Reference {
-            name: "refs/cobs/test".to_owned().try_into().unwrap(),
+            name: format!(
+                "refs/namespaces/{}/refs/cobs/{}/{root}",
+                entry.author(),
+                entry.type_name()
+            )
+            .try_into()
+            .unwrap(),
             target: Commit { id: tip },
         })
     }
@@ -418,7 +458,7 @@ mod test {
                 &repo,
                 root.type_name(),
                 &root.id.into(),
-                &objects(descendant.id),
+                &objects(&root, root.id, descendant.id),
             )
             .unwrap()
             .unwrap();
@@ -437,7 +477,7 @@ mod test {
                 &repo,
                 &other,
                 &root.id.into(),
-                &objects(root.id),
+                &objects(&root, root.id, root.id),
             )
             .unwrap()
             .is_none()
@@ -450,7 +490,7 @@ mod test {
                 &repo,
                 root.type_name(),
                 &root.id.into(),
-                &objects(tip),
+                &objects(&root, root.id, tip),
             )
             .unwrap()
         };
@@ -473,7 +513,7 @@ mod test {
                 &repo,
                 entry.type_name(),
                 &root.into(),
-                &objects(root),
+                &objects(&entry, root, root),
             );
             assert!(result.is_err(), "parent {parent}");
         }

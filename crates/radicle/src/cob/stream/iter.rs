@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use serde::Deserialize;
@@ -120,6 +121,8 @@ pub struct OpsIter<'a, A> {
     /// The walk can iterate over other COBs, e.g. an Identity COB, so this is
     /// used to filter for the correct type.
     typename: TypeName,
+    /// Entries pruned by reachability checks in the change graph.
+    pruned: BTreeSet<Oid>,
     /// Marker for the type of action that is associated with the Op
     action: PhantomData<A>,
 }
@@ -137,6 +140,9 @@ where
                 let entry = crate::git::Oid::from(commit.id());
                 // N.b. mark this commit as seen, so that it is not walked again
                 self.walk.inner.hide(commit.id()).ok();
+                if self.pruned.contains(&entry) {
+                    return self.next();
+                }
                 // Skip any Op that do not match the manifest
                 match self.load(entry) {
                     Ok(entry) => entry.map(Ok).or_else(|| self.next()),
@@ -152,10 +158,11 @@ where
 }
 
 impl<'a, A> OpsIter<'a, A> {
-    pub(super) fn new(walk: WalkIter<'a>, typename: TypeName) -> Self {
+    pub(super) fn new(walk: WalkIter<'a>, typename: TypeName, pruned: BTreeSet<Oid>) -> Self {
         Self {
             walk,
             typename,
+            pruned,
             action: PhantomData,
         }
     }

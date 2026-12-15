@@ -3172,3 +3172,185 @@ fn fetch_emits_canonical_ref_update_partial_glob() {
         )
         .unwrap();
 }
+
+#[test]
+fn identity_resurrect_propagates_via_scope_all_delegate() {
+    use radicle::cob::identity::{Identity, State};
+    use radicle::identity::Visibility;
+
+    let tmp = tempfile::tempdir().unwrap();
+
+    let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let bob = Node::init(tmp.path(), config::relay("bob"), 37);
+    let seed = Node::init(tmp.path(), config::relay("seed"), 42);
+    let mallory = SigningKey::mock(99);
+
+    let rid = alice.project("acme", "");
+
+    // Create Bob's remote namespace in Alice's storage so threshold = 2 validates,
+    // then add Bob as a co-delegate with threshold = 2.
+    // Alice then proposes `r2` (making the repo private) and immediately redacts it.
+    rad::fork_remote(rid, &alice.id, &bob.secret_key, &alice.storage).unwrap();
+    let (root, r2, r2_redact) = {
+        let repo = alice.storage.repository(rid).unwrap();
+        let root = repo.identity_root().unwrap();
+        let mut identity = Identity::load_mut(&repo, &alice.secret_key).unwrap();
+
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(bob.id.into());
+        doc.threshold = 2;
+        let r1 = identity
+            .update(Title::new("Add Bob").unwrap(), "", &doc.verified().unwrap())
+            .unwrap();
+        repo.set_identity_head_to(r1).unwrap();
+
+        let mut private_doc = identity.doc().clone().edit();
+        private_doc.visibility = Visibility::private([]);
+        let r2 = identity
+            .update(
+                Title::new("Make private").unwrap(),
+                "",
+                &private_doc.verified().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(identity.revision(&r2).unwrap().state, State::Active);
+
+        let r2_redact = identity.redact(r2).unwrap();
+        assert!(matches!(
+            identity.revision(&r2).unwrap().state,
+            State::Redacted(_)
+        ));
+        assert_eq!(
+            identity.revisions().filter(|r| r.is_active()).count(),
+            0,
+            "no active revisions should exist after redaction"
+        );
+
+        repo.sign_refs(&alice.secret_key).unwrap();
+        repo.sign_refs(&bob.secret_key).unwrap();
+        (root, r2, r2_redact)
+    };
+
+    let mut alice = alice.spawn();
+    let mut bob = bob.spawn();
+    let mut seed = seed.spawn();
+
+    // Alice uses `Scope::Followed`, follows only Bob, and blocks Mallory.
+    alice.handle.seed(rid, Scope::Followed).unwrap();
+    alice
+        .handle
+        .follow(bob.id, Some(Alias::new("bob")))
+        .unwrap();
+    alice.handle.block(*mallory.public_key()).unwrap();
+
+    // Bob and Seed use `Scope::All` (the default seeding policy).
+    bob.handle.seed(rid, Scope::All).unwrap();
+    seed.handle.seed(rid, Scope::All).unwrap();
+
+    alice.connect(&seed);
+    bob.connect(&seed);
+    alice.connect(&bob);
+    converge([&alice, &bob, &seed]);
+
+    assert!(
+        seed.handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+    assert!(
+        bob.handle
+            .fetch(rid, seed.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+
+    // Mallory takes Alice's redacted proposal commit `r2` (its tree + legacy tree gpgsig)
+    // and re-wraps it on top of `r2_redact` under Mallory's own namespace on the seed.
+    let wrapper = {
+        let repo = seed.storage.repository_mut(rid).unwrap();
+        let wrapper =
+            radicle::test::cob::reparent_as_tree_only(&repo, r2, r2_redact, None, 1700000100);
+
+        let mallory_key = mallory.public_key();
+        let cob_ref = format!(
+            "refs/namespaces/{}/refs/cobs/{}/{}",
+            mallory_key,
+            *radicle::cob::identity::TYPENAME,
+            root
+        );
+        let id_ref = format!("refs/namespaces/{}/refs/rad/id", mallory_key);
+        repo.raw()
+            .reference(&cob_ref, wrapper.into(), true, "")
+            .unwrap();
+        repo.raw()
+            .reference(&id_ref, root.into(), true, "")
+            .unwrap();
+        repo.sign_refs(&mallory).unwrap();
+
+        wrapper
+    };
+
+    // Bob (`Scope::All`) fetches from the seed.
+    // Mallory's tree-only replay is unreachable from Alice's identity ref.
+    assert!(
+        bob.handle
+            .fetch(rid, seed.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+    {
+        let bob_repo = bob.storage.repository(rid).unwrap();
+        let bob_id = Identity::load(&bob_repo).unwrap();
+        assert!(
+            bob_id.revision(&wrapper).is_none(),
+            "tree-only replay must be rejected when absent from the author’s history"
+        );
+    }
+
+    // Bob performs a normal identity operation (proposing an unrelated description change).
+    // Since `wrapper` was rejected during evaluation, it is not included as a parent.
+    {
+        let bob_repo = bob.storage.repository_mut(rid).unwrap();
+        let mut bob_id = Identity::load_mut(&bob_repo, &bob.signer).unwrap();
+        let mut doc = bob_id.doc().clone().edit();
+        let proj = doc
+            .project()
+            .unwrap()
+            .unwrap()
+            .update(None, "Updated by Bob".to_owned(), None)
+            .unwrap();
+        doc.payload.insert(
+            radicle::identity::doc::PayloadId::project().clone(),
+            proj.into(),
+        );
+        bob_id
+            .update(
+                Title::new("Bob's proposal").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        bob_repo.sign_refs(&bob.signer).unwrap();
+    }
+
+    // Alice (`Scope::Followed`, Mallory blocked) fetches from Bob.
+    // `wrapper` does not propagate to Alice.
+    assert!(
+        alice
+            .handle
+            .fetch(rid, bob.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .is_success()
+    );
+    {
+        let alice_repo = alice.storage.repository(rid).unwrap();
+        assert!(alice_repo.remote(mallory.public_key()).is_err());
+
+        let alice_id = Identity::load(&alice_repo).unwrap();
+        assert!(
+            alice_id.revision(&wrapper).is_none(),
+            "resurrected revision must not reach Alice"
+        );
+    }
+}

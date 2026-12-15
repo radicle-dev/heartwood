@@ -521,11 +521,7 @@ mod git {
             ChangeGraph::load(&f.storage, &refs, &f.typename, &object)
         };
         let (graph, authors) = load();
-        let cob = graph
-            .unwrap()
-            .evaluate::<_, NonEmpty<Entry>>(&f.storage)
-            .unwrap();
-        assert_eq!(cob.object.len(), 3);
+        assert!(graph.is_none());
         assert_eq!(
             authors,
             BTreeSet::from([*f.signer.public_key(), *bob.public_key()])
@@ -559,7 +555,7 @@ mod git {
 
         f.publish(object, root.id);
         let (graph, authors) = load();
-        assert_eq!(graph.unwrap().number_of_nodes(), 3);
+        assert_eq!(graph.unwrap().number_of_nodes(), 1);
         assert_eq!(authors, BTreeSet::from([*bob.public_key()]));
 
         f.publish_as(bob.public_key(), object, second.id);
@@ -648,7 +644,7 @@ mod git {
         };
         let refs = crate::object::Objects::new(draft);
         let (graph, authors) = ChangeGraph::load(&f.storage, &refs, &f.typename, &object);
-        assert_eq!(graph.unwrap().number_of_nodes(), 1);
+        assert!(graph.is_none());
         assert_eq!(authors, BTreeSet::from([*author]));
         assert!(
             crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[root.id])
@@ -831,6 +827,179 @@ mod git {
             crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[reply.id])
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn pruned_merge_still_establishes_reachability_for_its_other_parent() {
+        use crate::change_graph::ChangeGraph;
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let left = f.store_tree_only_as(&f.signer, vec![root.id], b"left", 200);
+        let right = f.store_tree_only_as(&bob, vec![root.id], b"right", 300);
+        let merge = f.store_dual_as(&f.signer, vec![left.id, right.id], b"merge");
+        f.publish(object, merge.id);
+
+        // Without Bob's ref, pruning removes the right branch and the merge.
+        // Our ref still covers the left branch through that merge.
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        let (graph, authors) = ChangeGraph::load(&f.storage, &refs, &f.typename, &object);
+        assert_eq!(authors, BTreeSet::from([*bob.public_key()]));
+        assert_eq!(graph.unwrap().tips(), BTreeSet::from([left.id]));
+    }
+
+    #[test]
+    fn commit_signature_does_not_replace_the_authors_ref() {
+        let f = Fixture::new();
+        let other = SigningKey::mock(2);
+        let object = f.create(b"issue");
+        let legacy = f.store_tree_only_as(&f.signer, vec![*object], b"reply", 100);
+        let dual = f.store_dual_as(&f.signer, vec![legacy.id], b"close");
+
+        // Both entries are signed by the author, but only another peer
+        // publishes the branch. The author's own tip is still the root.
+        f.publish_as(other.public_key(), object, dual.id);
+        assert_eq!(f.entries(object), vec![*object]);
+
+        f.publish(object, dual.id);
+        assert_eq!(f.entries(object), vec![*object, legacy.id, dual.id]);
+    }
+
+    #[test]
+    fn tree_only_sibling_outside_the_authors_history_is_dropped() {
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+        let current = f.update(object, b"comment");
+
+        // Mallory replays a tree-only entry signed by `f.signer` as a sibling on
+        // `root` with a backdated timestamp (101). Only Mallory publishes it.
+        let replayed = f.store_tree_only_as(&f.signer, vec![root.id], b"close", 101);
+        f.publish_as(mallory.public_key(), object, replayed.id);
+
+        assert_eq!(f.entries(object), vec![root.id, current]);
+    }
+
+    #[test]
+    fn replayed_author_tree_entry_with_other_dual_entry_on_top_is_dropped() {
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+        let current = f.update(object, b"comment");
+
+        // Mallory replays a tree-only entry signed by `f.signer` and puts her own
+        // dual-signed entry on top. The author's tip still excludes the replay.
+        let replayed = f.store_tree_only_as(&f.signer, vec![root.id], b"close", 9_999_999_999);
+        let comment = f.store_dual_as(&mallory, vec![replayed.id], b"comment");
+        f.publish_as(mallory.public_key(), object, comment.id);
+
+        assert_eq!(f.entries(object), vec![root.id, current]);
+    }
+
+    #[test]
+    fn unloadable_parent_does_not_disable_reachability_checks() {
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+        let object = f.create(b"issue");
+
+        // Construct an unloadable commit by duplicating its gpgsig header past MAX_SIGNATURES.
+        let raw = f.raw_commit(*object);
+        let (block, _) = signature_blocks(&raw);
+        let repeated = block.repeat(10);
+        let unloadable_raw = raw.replacen(&block, &repeated, 1);
+        let unloadable = f.write_raw_commit(&unloadable_raw);
+        assert!(matches!(
+            f.storage.load(unloadable),
+            Err(crate::backend::git::change::error::Load::TooManySignatures(
+                _
+            ))
+        ));
+
+        let comment = f.store_dual_as(&mallory, vec![*object, unloadable], b"comment");
+        f.publish_as(mallory.public_key(), object, comment.id);
+        let close = f.update(object, b"close");
+
+        let replayed = f.store_tree_only_as(&f.signer, vec![*object], b"close", 101);
+        f.publish_as(mallory.public_key(), object, replayed.id);
+
+        let ids = f.entries(object);
+        assert!(ids.contains(&close));
+        assert!(
+            !ids.contains(&replayed.id),
+            "replayed tree-only entry was kept: {ids:?}"
+        );
+    }
+
+    #[test]
+    fn backdated_replayed_tree_sibling_does_not_prune_valid_dual_branch() {
+        #[derive(Debug)]
+        struct ExclusiveChild {
+            root: Oid,
+            chosen_child: Option<Oid>,
+            entries: Vec<Oid>,
+        }
+
+        #[derive(Debug, thiserror::Error)]
+        #[error("exclusive child already chosen")]
+        struct ConflictError;
+
+        impl<R> crate::Evaluate<R> for ExclusiveChild {
+            type Error = ConflictError;
+
+            fn init(entry: &Entry, _store: &R) -> Result<Self, Self::Error> {
+                Ok(Self {
+                    root: entry.id,
+                    chosen_child: None,
+                    entries: vec![entry.id],
+                })
+            }
+
+            fn apply<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
+                &mut self,
+                entry: &Entry,
+                _concurrent: I,
+                _store: &R,
+            ) -> Result<(), Self::Error> {
+                if entry.parents == vec![self.root] {
+                    if self.chosen_child.is_some() {
+                        return Err(ConflictError);
+                    }
+                    self.chosen_child = Some(entry.id);
+                }
+                self.entries.push(entry.id);
+                Ok(())
+            }
+        }
+
+        let f = Fixture::new();
+        let mallory = SigningKey::mock(2);
+
+        // Root is Dual-signed by `f.signer`, followed by a legitimate Dual child.
+        let object = f.create(b"root");
+        let valid_dual_child = f.update(object, b"legit-dual-child");
+
+        // Mallory replays a Tree-only entry by `f.signer` on `*object` with a
+        // backdated timestamp (1) that would make it the first child chosen.
+        let backdated_tree_replay = f.store_tree_only_as(&f.signer, vec![*object], b"replay", 1);
+        f.publish_as(mallory.public_key(), object, backdated_tree_replay.id);
+
+        let cob = get::<ExclusiveChild, _>(&f.storage, &f.typename, &object)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            cob.object().entries,
+            vec![*object, valid_dual_child],
+            "backdated Tree replay must not destructively prune legitimate Dual sibling"
+        );
+        assert!(cob.history().tips().contains(&valid_dual_child));
+        assert!(!cob.history().tips().contains(&backdated_tree_replay.id));
     }
 
     fn copy_to(

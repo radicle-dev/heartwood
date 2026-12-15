@@ -58,7 +58,7 @@ where
 }
 
 /// Authors whose changes lack both a commit signature and a supporting ref.
-/// Fetching their signed refs may establish reachability.
+/// Fetching their signed refs may help, even when pruning left no graph.
 pub fn unreachable_authors(
     storage: &impl crate::Store,
     typename: &TypeName,
@@ -85,4 +85,22 @@ pub fn required_authors(
     tips: &[Oid],
 ) -> BTreeSet<crypto::PublicKey> {
     ChangeGraph::required_authors(storage, typename, oid, refs, tips)
+}
+
+/// Entry IDs pruned for failing reachability on an object.
+pub fn pruned_entries<S>(
+    storage: &S,
+    refs: &crate::object::Objects,
+    typename: &TypeName,
+    oid: &ObjectId,
+) -> BTreeSet<Oid>
+where
+    S: crate::change::Storage<
+            ObjectId = Oid,
+            Parent = Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
+    ChangeGraph::pruned_entries(storage, refs, typename, oid)
 }

@@ -4,6 +4,7 @@ mod iter;
 pub use iter::OpsIter;
 use iter::Walk;
 
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use serde::Deserialize;
@@ -112,6 +113,51 @@ impl<'a, A> Stream<'a, A> {
             marker: PhantomData,
         }
     }
+
+    fn pruned(&self, tip: Option<Oid>) -> Result<BTreeSet<Oid>, error::Stream> {
+        let oid = ObjectId::from(self.range.root);
+        let glob = crate::storage::refs::cob(&self.typename, &oid);
+        let mut refs = radicle_cob::object::Objects::default();
+        for reference in self
+            .repo
+            .references_glob(glob.as_str())
+            .map_err(error::Stream::new)?
+        {
+            let reference = reference.map_err(error::Stream::new)?;
+            let Ok(name) = reference.name() else {
+                continue;
+            };
+            let Ok(name) = name.to_owned().try_into() else {
+                continue;
+            };
+            let Ok(commit) = reference.peel_to_commit() else {
+                continue;
+            };
+            refs.push(radicle_cob::object::Reference {
+                name,
+                target: radicle_cob::object::Commit {
+                    id: commit.id().into(),
+                },
+            });
+        }
+        let extra_tip = tip.or(match self.range.until {
+            iter::Until::Tip(tip) => Some(tip),
+            iter::Until::Glob(_) => None,
+        });
+        if let Some(tip) = extra_tip {
+            refs.push(radicle_cob::object::Reference {
+                name: git::fmt::RefString::try_from(format!("refs/cobs/{}/{oid}", self.typename))
+                    .expect("valid COB ref"),
+                target: radicle_cob::object::Commit { id: tip },
+            });
+        }
+        Ok(radicle_cob::info::pruned_entries(
+            self.repo,
+            &refs,
+            &self.typename,
+            &oid,
+        ))
+    }
 }
 
 impl<A> HasRoot for Stream<'_, A> {
@@ -129,40 +175,48 @@ where
     type Iter = OpsIter<'a, Self::Action>;
 
     fn all(&self) -> Result<Self::Iter, error::Stream> {
+        let pruned = self.pruned(None)?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
+            pruned,
         ))
     }
 
     fn since(&self, oid: Oid) -> Result<Self::Iter, error::Stream> {
+        let pruned = self.pruned(None)?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .since(oid)
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
+            pruned,
         ))
     }
 
     fn until(&self, oid: Oid) -> Result<Self::Iter, error::Stream> {
+        let pruned = self.pruned(Some(oid))?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .until(oid)
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
+            pruned,
         ))
     }
 
     fn range(&self, from: Oid, until: Oid) -> Result<Self::Iter, error::Stream> {
+        let pruned = self.pruned(Some(until))?;
         Ok(OpsIter::new(
             Walk::new(from, until.into())
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
+            pruned,
         ))
     }
 }

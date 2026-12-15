@@ -1864,6 +1864,143 @@ mod test {
     }
 
     #[test]
+    fn identity_replayed_rejected_revision_is_rejected() {
+        use crate::cob::object::Storage as _;
+
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(200);
+        let mallory = SigningKey::mock(201);
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+
+        // Alice adds Bob as a delegate with threshold 2.
+        doc.threshold = 2;
+        doc.delegate(bob.public_key().into());
+        let r1 = identity
+            .update(
+                Title::new("Add Bob").unwrap(),
+                "",
+                &doc.clone().verified().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(identity.current, r1);
+
+        // Alice proposes making the repository private, and Bob rejects it.
+        doc.visibility = Visibility::private([]);
+        let r2 = identity
+            .update(
+                Title::new("Make private").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        let mut bob_identity = Identity::load_mut(&*repo, &bob).unwrap();
+        let reject_commit_id = bob_identity.reject(r2).unwrap();
+        assert_eq!(
+            bob_identity.revision(&r2).unwrap().state,
+            State::Rejected(RejectedBy::Vote)
+        );
+
+        // Mallory takes the tree and tree signature from `r2` and re-parents it
+        // on top of Bob's rejection commit to try to resurrect the proposal.
+        let replayed =
+            test::cob::reparent_as_tree_only(&repo, r2, reject_commit_id, None, 1700000200);
+
+        let id = ObjectId::from(identity.root);
+        repo.update(mallory.public_key(), &TYPENAME, &id, &replayed)
+            .unwrap();
+
+        let loaded = Identity::load(&*repo).unwrap();
+        assert_eq!(loaded.current, r1);
+        assert!(
+            loaded.revision(&replayed).is_none(),
+            "replayed rejected revision must be pruned"
+        );
+        assert_eq!(
+            loaded.revisions().filter(|r| r.is_active()).count(),
+            0,
+            "no active revisions should exist"
+        );
+    }
+
+    #[test]
+    fn identity_backdated_tree_replay_does_not_destroy_dual_sibling() {
+        use crate::cob::object::Storage as _;
+
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(200);
+        let mallory = SigningKey::mock(201);
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+
+        // Alice adds Bob as a delegate with threshold 2 (`r1`, Dual-signed).
+        doc.threshold = 2;
+        doc.delegate(bob.public_key().into());
+        let r1 = identity
+            .update(
+                Title::new("Add Bob").unwrap(),
+                "",
+                &doc.clone().verified().unwrap(),
+            )
+            .unwrap();
+
+        // Alice proposes `r2_abandoned` on `r1`, then we capture its tree+tree_sig
+        // before resetting Alice's identity ref back to `r1` so Alice can propose
+        // her legitimate `r2_real` sibling on `r1`.
+        let mut priv_doc = doc.clone();
+        priv_doc.visibility = Visibility::private([]);
+        let r2_abandoned = identity
+            .update(
+                Title::new("Make private").unwrap(),
+                "",
+                &priv_doc.verified().unwrap(),
+            )
+            .unwrap();
+        let id = ObjectId::from(identity.root);
+        repo.update(node.signer.public_key(), &TYPENAME, &id, &r1)
+            .unwrap();
+
+        // Alice legitimately proposes `r2_real` (Dual-signed) on `r1`, and Bob
+        // accepts it so `r2_real` becomes the accepted head.
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut desc_doc = identity.doc().clone().edit();
+        let proj = desc_doc
+            .project()
+            .unwrap()
+            .unwrap()
+            .update(None, "Legitimate update".to_owned(), None)
+            .unwrap();
+        desc_doc.payload.insert(
+            crate::identity::doc::PayloadId::project().clone(),
+            proj.into(),
+        );
+        let r2_real = identity
+            .update(
+                Title::new("Update description").unwrap(),
+                "",
+                &desc_doc.verified().unwrap(),
+            )
+            .unwrap();
+        let mut bob_identity = Identity::load_mut(&*repo, &bob).unwrap();
+        bob_identity.accept(&r2_real).unwrap();
+        assert_eq!(Identity::load(&*repo).unwrap().current, r2_real);
+
+        // Mallory replays `r2_abandoned` as a tree-only sibling on `r1` with a
+        // backdated timestamp (100). If applied first, it would conflict with `r2_real`.
+        let backdated_replay = test::cob::reparent_as_tree_only(&repo, r2_abandoned, r1, None, 100);
+        repo.update(mallory.public_key(), &TYPENAME, &id, &backdated_replay)
+            .unwrap();
+
+        let loaded = Identity::load(&*repo).unwrap();
+        assert_eq!(
+            loaded.current, r2_real,
+            "backdated tree replay must not cause legitimate Dual sibling to be pruned"
+        );
+        assert!(loaded.revision(&backdated_replay).is_none());
+        assert_eq!(loaded.revision(&r2_real).unwrap().state, State::Accepted);
+    }
+
+    #[test]
     fn identity_update_rejected() {
         let NodeWithRepo { node, repo } = NodeWithRepo::default();
         let bob = SigningKey::mock(200);

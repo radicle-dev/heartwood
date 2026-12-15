@@ -1410,6 +1410,16 @@ mod test {
         test::cob::store_tree_only_entry(repo, signer, &TYPENAME, parents, actions, vec![])
     }
 
+    fn reparent_as_tree_only(
+        repo: &storage::git::Repository,
+        entry: Oid,
+        new_parent: Oid,
+        timestamp: i64,
+    ) -> Oid {
+        let resource = repo.identity_head().unwrap();
+        test::cob::reparent_as_tree_only(repo, entry, new_parent, Some(resource), timestamp)
+    }
+
     fn publish(
         repo: &storage::git::Repository,
         signer: &SigningKey,
@@ -1436,6 +1446,21 @@ mod test {
         publish(repo, signer, &issue, close);
 
         (issue, close)
+    }
+
+    #[test]
+    fn legacy_entry_replayed_on_a_tree_only_issue_is_dropped() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let mallory = SigningKey::mock(!1);
+        let (_old, close) = legacy_closed_issue(&repo, &node.signer);
+        let target = ObjectId::from(legacy_entry(&repo, &node.signer, vec![], &[comment("B")]));
+        publish(&repo, &node.signer, &target, *target);
+
+        let replayed = reparent_as_tree_only(&repo, close, *target, 1_900_000_000);
+        publish(&repo, &mallory, &target, replayed);
+
+        assert_matches!(issues.get(&target).unwrap().unwrap().state(), State::Open);
     }
 
     #[test]
@@ -1509,6 +1534,36 @@ mod test {
     }
 
     #[test]
+    fn tree_only_updates_follow_the_authors_namespace_tip() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let issue = issues
+            .create(cob::Title::new("A").unwrap(), "A", &[], &[], [])
+            .unwrap()
+            .id;
+        let bob = SigningKey::mock(42);
+        let first = legacy_entry(&repo, &bob, vec![*issue], &[comment("First")]);
+        let second = legacy_entry(&repo, &bob, vec![first], &[comment("Second")]);
+        // A delegate's dual-signed merge cannot vouch for Bob's entries.
+        let cover = store_entry(&repo, &node.signer, vec![*issue, second], comment("Cover"));
+        publish(&repo, &node.signer, &issue, cover);
+        let count = || store::ops(&issue, &TYPENAME, &*repo).unwrap().len();
+
+        // Even a signed merge with a valid second path depends on both parents.
+        assert_eq!(count(), 1);
+        publish(&repo, &bob, &issue, first);
+        assert_eq!(count(), 2);
+        cob::object::Storage::update(&*repo, bob.public_key(), &TYPENAME, &issue, &second).unwrap();
+        // The namespace tip is trusted even before refs are signed.
+        assert_eq!(count(), 4);
+
+        // Switching branches leaves only the shared ancestor and the new reply.
+        let other = legacy_entry(&repo, &bob, vec![first], &[comment("Other")]);
+        publish(&repo, &bob, &issue, other);
+        assert_eq!(count(), 3);
+    }
+
+    #[test]
     fn legacy_ancestors_of_a_dual_entry_are_kept() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
@@ -1526,6 +1581,25 @@ mod test {
         assert_eq!(issue_.comments().count(), 2);
         assert_eq!(issue_.labels().count(), 1);
         assert_eq!(store::ops(&issue, &TYPENAME, &*repo).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn replay_after_non_delegate_comment_is_dropped() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let mallory = SigningKey::mock(!1);
+        let (_old, close) = legacy_closed_issue(&repo, &node.signer);
+        let target = ObjectId::from(legacy_entry(&repo, &node.signer, vec![], &[comment("B")]));
+        publish(&repo, &node.signer, &target, *target);
+
+        // Mallory replays Maya's tree-only close after her own comment.
+        let mallory_comment = store_entry(&repo, &mallory, vec![*target], comment("Mine"));
+        publish(&repo, &mallory, &target, mallory_comment);
+
+        let replayed = reparent_as_tree_only(&repo, close, mallory_comment, 1_900_000_000);
+        publish(&repo, &mallory, &target, replayed);
+
+        assert_matches!(issues.get(&target).unwrap().unwrap().state(), State::Open);
     }
 
     #[test]
@@ -1571,6 +1645,134 @@ mod test {
 
         assert_eq!(issues.get(&issue).unwrap().unwrap().comments().count(), 2);
         assert_eq!(store::ops(&issue, &TYPENAME, &*repo).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn legacy_entry_replayed_on_a_dual_issue_is_dropped() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let mallory = SigningKey::mock(!1);
+        let (_old, close) = legacy_closed_issue(&repo, &node.signer);
+        let target = ObjectId::from(legacy_entry(&repo, &node.signer, vec![], &[comment("B")]));
+        publish(&repo, &node.signer, &target, *target);
+
+        // Maya comments with new (dual-signed) code, and Mallory replays Maya's close
+        // as a sibling on the old tree-only root with a backdated timestamp (100).
+        issues
+            .get_mut(&target)
+            .unwrap()
+            .comment("New", *target, vec![])
+            .unwrap();
+        let replayed = reparent_as_tree_only(&repo, close, *target, 100);
+        publish(&repo, &mallory, &target, replayed);
+
+        let issue = issues.get(&target).unwrap().unwrap();
+        assert_eq!(*issue.state(), State::Open);
+        assert_eq!(issue.comments().count(), 2);
+        assert_eq!(store::ops(&target, &TYPENAME, &*repo).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn replayed_entry_with_a_non_delegate_entry_on_top_is_dropped() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let mallory = SigningKey::mock(!1);
+        let (_old, close) = legacy_closed_issue(&repo, &node.signer);
+        let target = ObjectId::from(legacy_entry(&repo, &node.signer, vec![], &[comment("B")]));
+        publish(&repo, &node.signer, &target, *target);
+        issues
+            .get_mut(&target)
+            .unwrap()
+            .comment("New", *target, vec![])
+            .unwrap();
+
+        // Mallory replays Maya's close as a backdated sibling on `*target` next to Maya's new
+        // comment, and comments on top of it with her own dual-signed entry.
+        // Both entries depend on a change outside Maya's published history.
+        let replayed = reparent_as_tree_only(&repo, close, *target, 100);
+        let on_top = store_entry(&repo, &mallory, vec![replayed], comment("Mine"));
+        publish(&repo, &mallory, &target, on_top);
+
+        let issue = issues.get(&target).unwrap().unwrap();
+        assert_eq!(*issue.state(), State::Open);
+        assert_eq!(issue.comments().count(), 2);
+        assert_eq!(store::ops(&target, &TYPENAME, &*repo).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn issue_replayed_delegate_actions_are_rejected() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let mallory = SigningKey::mock(!1);
+        let bug = Label::new("bug").unwrap();
+
+        // Maya creates Issue #1, labels it, closes it, then reopens it.
+        let mut issue_1 = issues
+            .create(
+                cob::Title::new("Issue 1").unwrap(),
+                "First issue",
+                &[],
+                &[],
+                [],
+            )
+            .unwrap();
+        let id_1 = issue_1.id;
+        let label_entry = issue_1.label([bug.clone()]).unwrap();
+        let close_entry = issue_1
+            .lifecycle(State::Closed {
+                reason: CloseReason::Solved,
+            })
+            .unwrap();
+        let reopen_entry = issue_1.lifecycle(State::Open).unwrap();
+
+        // Maya creates Issue #2 (open, no labels).
+        let issue_2 = issues
+            .create(
+                cob::Title::new("Issue 2").unwrap(),
+                "Second issue",
+                &[],
+                &[],
+                [],
+            )
+            .unwrap();
+        let id_2 = issue_2.id;
+
+        // Cross-COB replay: Mallory replays Maya's close and label from Issue #1 onto Issue #2.
+        let replayed_label = reparent_as_tree_only(&repo, label_entry, *id_2, 1_900_000_000);
+        let replayed_close =
+            reparent_as_tree_only(&repo, close_entry, replayed_label, 1_900_000_001);
+        publish(&repo, &mallory, &id_2, replayed_close);
+
+        let loaded_2 = issues.get(&id_2).unwrap().unwrap();
+        assert_eq!(
+            *loaded_2.state(),
+            State::Open,
+            "replayed close from Issue #1 must not close Issue #2"
+        );
+        assert_eq!(
+            loaded_2.labels().count(),
+            0,
+            "replayed label from Issue #1 must not apply to Issue #2"
+        );
+
+        // Same-COB replay: Mallory replays Maya's old close on top of the reopen in Issue #1.
+        assert_eq!(*issues.get(&id_1).unwrap().unwrap().state(), State::Open);
+        let ops_before = store::ops(&id_1, &TYPENAME, &*repo).unwrap().len();
+        let replayed_same_close =
+            reparent_as_tree_only(&repo, close_entry, reopen_entry, 1_900_000_002);
+        publish(&repo, &mallory, &id_1, replayed_same_close);
+
+        let loaded_1 = issues.get(&id_1).unwrap().unwrap();
+        assert_eq!(
+            *loaded_1.state(),
+            State::Open,
+            "replayed old close on top of reopen in Issue #1 must be rejected"
+        );
+        assert_eq!(
+            store::ops(&id_1, &TYPENAME, &*repo).unwrap().len(),
+            ops_before,
+            "replayed entry must not remain in evaluated Issue #1 history"
+        );
     }
 
     #[test]
