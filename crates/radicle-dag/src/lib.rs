@@ -300,26 +300,31 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     /// Remove a node from the graph, and all its dependents.
     pub fn remove(&mut self, key: &K) -> Option<Node<K, V>> {
-        if let Some(node) = self.graph.remove(key) {
-            self.tips.remove(key);
-            self.roots.remove(key);
+        let root = self.remove_node(key)?;
+        let mut pending = Vec::from_iter(root.dependents.iter().copied());
 
-            for k in &node.dependencies {
-                if let Some(dependency) = self.graph.get_mut(k) {
-                    dependency.dependents.remove(key);
+        while let Some(next) = pending.pop() {
+            if let Some(node) = self.remove_node(&next) {
+                pending.extend(node.dependents);
+            }
+        }
+        Some(root)
+    }
 
-                    if dependency.dependents.is_empty() {
-                        self.tips.insert(*k);
-                    }
+    fn remove_node(&mut self, key: &K) -> Option<Node<K, V>> {
+        let node = self.graph.remove(key)?;
+        self.tips.remove(key);
+        self.roots.remove(key);
+
+        for k in &node.dependencies {
+            if let Some(dependency) = self.graph.get_mut(k) {
+                dependency.dependents.remove(key);
+                if dependency.dependents.is_empty() {
+                    self.tips.insert(*k);
                 }
             }
-            for k in &node.dependents {
-                self.remove(k);
-            }
-            Some(node)
-        } else {
-            None
         }
+        Some(node)
     }
 
     fn descendants_of(&self, from: &Node<K, V>) -> Vec<K> {
@@ -375,21 +380,10 @@ impl<K: Ord + Copy, V> Dag<K, V> {
             .filter(move |k| !ancestors.contains(k) && !descendants.contains(k) && **k != key)
     }
 
-    /// Add nodes recursively to the topological order, starting from the given node.
     fn visit(&self, key: &K, visited: &mut BTreeSet<K>, order: &mut VecDeque<K>) {
-        if visited.insert(*key) {
-            // Recursively visit all of the node's dependents.
-            if let Some(node) = self.graph.get(key) {
-                for dependent in node.dependents.iter().rev() {
-                    self.visit(dependent, visited, order);
-                }
-            }
-            // Add the node to the topological order.
-            order.push_front(*key);
-        }
+        self.visit_by(key, visited, order, &|(a, _), (b, _)| a.cmp(b));
     }
 
-    /// Add nodes recursively to the provided ordering, starting from the given node.
     fn visit_by(
         &self,
         key: &K,
@@ -397,21 +391,28 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         order: &mut VecDeque<K>,
         ordering: &impl Fn((&K, &V), (&K, &V)) -> Ordering,
     ) {
-        if visited.insert(*key) {
-            // Recursively visit all of the node's dependents.
-            if let Some(node) = self.graph.get(key) {
-                let mut dependents: Vec<&Node<K, V>> = node
-                    .dependents
-                    .iter()
-                    .filter_map(|k| self.get(k))
-                    .collect::<Vec<_>>();
-                dependents.sort_by(|x, y| ordering((&x.key, &x.value), (&y.key, &y.value)));
-                for dependent in dependents.iter().rev() {
-                    self.visit_by(&dependent.key, visited, order, ordering);
+        enum Step<K> {
+            Visit(K),
+            Finish(K),
+        }
+
+        let mut stack = vec![Step::Visit(*key)];
+        let mut dependents = Vec::new();
+        while let Some(step) = stack.pop() {
+            match step {
+                Step::Visit(key) => {
+                    if !visited.insert(key) {
+                        continue;
+                    }
+                    stack.push(Step::Finish(key));
+                    if let Some(node) = self.graph.get(&key) {
+                        dependents.extend(node.dependents.iter().filter_map(|k| self.get(k)));
+                        dependents.sort_by(|x, y| ordering((&x.key, &x.value), (&y.key, &y.value)));
+                        stack.extend(dependents.drain(..).map(|d| Step::Visit(d.key)));
+                    }
                 }
+                Step::Finish(key) => order.push_front(key),
             }
-            // Add the node to the topological order.
-            order.push_front(*key);
         }
     }
 }
