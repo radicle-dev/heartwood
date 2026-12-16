@@ -320,8 +320,7 @@ struct CachedIdentityRoot {
 
 struct CachedIdentity {
     root: ObjectId,
-    /// Tips of the various COB references that were considered.
-    tips: BTreeSet<Oid>,
+    tips: BTreeMap<RefString, Oid>,
     /// The actual evaluated identity being cached.
     identity: Identity,
 }
@@ -1025,7 +1024,7 @@ impl ReadRepository for Repository {
         // this snapshot of the refs, so the cache key matches the evaluation.
         let refs = object::Storage::objects(self, &IDENTITY_TYPENAME, root)
             .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
-        let tips = refs.iter().map(|r| r.target.id).collect();
+        let tips = refs.iter().map(|r| (r.name.clone(), r.target.id)).collect();
         let mut cached = self.cached_identity.borrow();
 
         if !cached
@@ -1337,6 +1336,31 @@ mod tests {
     use crate::crypto::{Signer as _, SigningKey};
     use crate::storage::{ReadRepository, ReadStorage};
     use crate::test::fixtures;
+
+    #[test]
+    fn identity_cache_tracks_tip_owners() {
+        use crate::test::setup::NodeWithRepo;
+
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(42);
+        let root = repo.identity_root().unwrap();
+        let id = ObjectId::from(root);
+
+        object::Storage::update(&*repo, bob.public_key(), &IDENTITY_TYPENAME, &id, &root).unwrap();
+        assert_eq!(repo.identity_from(&id).unwrap().head(), root);
+
+        object::Storage::remove(&*repo, node.signer.public_key(), &IDENTITY_TYPENAME, &id).unwrap();
+        assert_eq!(repo.identity_from(&id).unwrap().head(), root);
+        let cached = repo.cached_identity.borrow();
+        let tips = &cached.as_ref().unwrap().tips;
+        assert_eq!(tips.len(), 1);
+        assert!(
+            tips.contains_key(
+                &git::refs::storage::cob_with_namespace(bob.public_key(), &IDENTITY_TYPENAME, &id)
+                    .to_ref_string()
+            )
+        );
+    }
 
     #[test]
     fn references_of() {
