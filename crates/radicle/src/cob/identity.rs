@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 use std::{fmt, ops::Deref, str::FromStr};
 
@@ -11,7 +11,7 @@ use thiserror::Error;
 use crate::cob::store::access::WriteAs;
 use crate::git;
 use crate::git::Oid;
-use crate::identity::doc::Doc;
+use crate::identity::doc::{Doc, MAX_DELEGATES};
 use crate::node::NodeId;
 use crate::storage;
 use crate::{
@@ -32,6 +32,12 @@ use super::{Author, EntryId};
 /// Type name of an identity proposal.
 pub static TYPENAME: LazyLock<TypeName> =
     LazyLock::new(|| FromStr::from_str("xyz.radicle.id").expect("type name is valid"));
+
+/// Maximum number of distinct delegates collected by [`Identity::discover_delegates`].
+pub const DISCOVERY_DELEGATE_LIMIT: usize = MAX_DELEGATES * 2;
+
+/// Maximum number of operations loaded by [`Identity::discover_delegates`].
+pub const DISCOVER_OPERATION_LIMIT: usize = DISCOVERY_DELEGATE_LIMIT * 2;
 
 /// Identity operation.
 pub type Op = cob::Op<Action>;
@@ -171,6 +177,21 @@ pub enum Error {
     NotFound(RevisionId),
 }
 
+/// Errors encountered while discovering delegates in an advertised history.
+#[derive(Error, Debug)]
+pub enum DiscoveryError {
+    #[error(transparent)]
+    Doc(#[from] DocError),
+    #[error(transparent)]
+    Operation(#[from] op::LoadError),
+    #[error("invalid identity revision '{0}' in advertised history")]
+    InvalidRevision(RevisionId),
+    #[error("identity history exceeds the discovery limit of {0} delegates")]
+    DelegateLimit(usize),
+    #[error("identity history exceeds the discovery limit of {0} operations")]
+    OperationLimit(usize),
+}
+
 /// An evolving identity document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,6 +302,68 @@ impl Identity {
             identity: obj,
             store,
         })
+    }
+
+    /// Overapproximate the set of delegates that we need to evaluate the
+    /// identity COB, by walking backwards from `head`.
+    ///
+    /// If `head` matches the `local`, return an empty set.
+    ///
+    /// Otherwise, transitively collect delegates from the `head` revision,
+    /// until reaching the root or `local`.
+    ///
+    /// Discovery fails if the walk exceeds [`DISCOVER_OPERATION_LIMIT`]
+    /// operations or encounters more than [`DISCOVERY_DELEGATE_LIMIT`]
+    /// distinct delegates.
+    pub fn discover_delegates<R: ReadRepository + cob::Store>(
+        repo: &R,
+        head: RevisionId,
+        local: Option<RevisionId>,
+    ) -> Result<BTreeSet<PublicKey>, DiscoveryError> {
+        let mut delegates = BTreeSet::new();
+        if Some(head) == local {
+            return Ok(delegates);
+        }
+
+        let mut seen = BTreeSet::new();
+        let mut next = Some(head);
+        while let Some(id) = next {
+            if !seen.insert(id) {
+                return Err(DiscoveryError::InvalidRevision(id));
+            }
+            if Some(id) != local && seen.len() > DISCOVER_OPERATION_LIMIT {
+                return Err(DiscoveryError::OperationLimit(DISCOVER_OPERATION_LIMIT));
+            }
+
+            let doc = Doc::load_at(id, repo)?;
+            delegates.extend(doc.delegates().iter().copied().map(PublicKey::from));
+            if delegates.len() > DISCOVERY_DELEGATE_LIMIT {
+                return Err(DiscoveryError::DelegateLimit(DISCOVERY_DELEGATE_LIMIT));
+            }
+
+            if Some(id) == local {
+                break;
+            }
+
+            let op = Op::load(repo, id)?;
+            let parent = op
+                .actions
+                .iter()
+                .find_map(|action| match action {
+                    Action::Revision { blob, parent, .. } if *blob == doc.blob => Some(*parent),
+                    _ => None,
+                })
+                .ok_or(DiscoveryError::InvalidRevision(id))?;
+
+            if op.manifest.type_name != *TYPENAME
+                || (parent.is_none() && (doc.blob != *repo.id() || doc.delegates().len() != 1))
+            {
+                return Err(DiscoveryError::InvalidRevision(id));
+            }
+            next = parent;
+        }
+
+        Ok(delegates)
     }
 
     pub fn load<R: ReadRepository + cob::Store>(repo: &R) -> Result<Identity, RepositoryError> {
@@ -1476,6 +1559,41 @@ mod test {
         assert_eq!(
             repo.canonical_identity_doc().unwrap().visibility(),
             &Visibility::private([])
+        );
+    }
+
+    #[test]
+    fn discover_delegates_in_pending_revision() {
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = *SigningKey::mock(103).public_key();
+        let carol = *SigningKey::mock(104).public_key();
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(bob.into());
+        let local = identity
+            .update(Title::new("Add Bob").unwrap(), "", &doc.verified().unwrap())
+            .unwrap();
+
+        // Bob's vote is still needed to accept his replacement.
+        let mut doc = identity.doc().clone().edit();
+        doc.rescind(&bob.into()).unwrap();
+        doc.delegate(carol.into());
+        let head = identity
+            .update(
+                Title::new("Replace Bob with Carol").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(identity.current, local);
+        assert_eq!(
+            Identity::discover_delegates(&*repo, head, Some(local)).unwrap(),
+            BTreeSet::from([*node.signer.public_key(), bob, carol])
+        );
+        assert!(
+            Identity::discover_delegates(&*repo, local, Some(local))
+                .unwrap()
+                .is_empty()
         );
     }
 
