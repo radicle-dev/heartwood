@@ -53,6 +53,20 @@ pub mod error {
         Utf8(#[from] Utf8Error),
     }
 
+    #[derive(Debug, Error, PartialEq, Eq)]
+    pub enum ActionIndex {
+        #[error("signs are not allowed")]
+        Signed,
+        #[error("leading zeros are not allowed")]
+        LeadingZero,
+        #[error("index could not be parsed: {0}")]
+        ParseInt(#[from] std::num::ParseIntError),
+        #[error("duplicate index")]
+        Duplicate,
+        #[error("expected index '{expected}'")]
+        Gap { expected: usize },
+    }
+
     #[derive(Debug, Error)]
     pub enum Load {
         #[error(transparent)]
@@ -73,6 +87,13 @@ pub mod error {
         },
         #[error("a 'change' file was expected be found in '{0}'")]
         NoChange(Oid),
+        #[error("invalid action index '{index}' in tree '{id}': {reason}")]
+        InvalidActionIndex {
+            id: Oid,
+            index: String,
+            #[source]
+            reason: ActionIndex,
+        },
         #[error("the 'change' found at '{0}' was not a blob")]
         ChangeNotBlob(Oid),
         #[error("the 'change' found at '{0}' was not signed")]
@@ -253,26 +274,58 @@ fn load_manifest(
 }
 
 fn load_contents(repo: &git2::Repository, tree: &git2::Tree) -> Result<Contents, error::Load> {
-    let ops = tree
-        .iter()
-        .filter_map(|entry| {
-            entry.kind().and_then(|kind| match kind {
-                git2::ObjectType::Blob => {
-                    let name = entry.name().ok()?.parse::<i8>().ok()?;
-                    let blob = entry
-                        .to_object(repo)
-                        .and_then(|object| object.peel_to_blob())
-                        .map(|blob| blob.content().to_owned())
-                        .map(|b| (name, b));
+    use error::ActionIndex;
 
-                    Some(blob)
-                }
-                _ => None,
-            })
-        })
-        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    let oid = tree.id().into();
+    let mut ops = BTreeMap::new();
+    let invalid = |index, reason| error::Load::InvalidActionIndex {
+        id: oid,
+        index,
+        reason,
+    };
 
-    NonEmpty::collect(ops.into_values()).ok_or_else(|| error::Load::NoChange(tree.id().into()))
+    for entry in tree.iter() {
+        let name = match entry.name() {
+            Ok(name) => name,
+            Err(err) => {
+                log::debug!("Ignoring entry in tree '{oid}' with invalid name: {err}");
+                continue;
+            }
+        };
+
+        let digits = name.strip_prefix(['+', '-']).unwrap_or(name);
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+            if digits != name {
+                return Err(invalid(name.to_owned(), ActionIndex::Signed));
+            }
+            if name.len() > 1 && name.starts_with('0') {
+                return Err(invalid(name.to_owned(), ActionIndex::LeadingZero));
+            }
+            let index = name
+                .parse::<usize>()
+                .map_err(|err| invalid(name.to_owned(), err.into()))?;
+
+            if entry.kind() != Some(git2::ObjectType::Blob) {
+                return Err(error::Load::ChangeNotBlob(entry.id().into()));
+            }
+            let blob = repo.find_blob(entry.id())?;
+            if ops.insert(index, blob.content().to_vec()).is_some() {
+                return Err(invalid(name.to_owned(), ActionIndex::Duplicate));
+            }
+        }
+    }
+
+    if let (Some((&min, _)), Some((&max, _))) = (ops.first_key_value(), ops.last_key_value())
+        && (min != 0 || max != ops.len() - 1)
+    {
+        for (expected, &index) in ops.keys().enumerate() {
+            if index != expected {
+                return Err(invalid(index.to_string(), ActionIndex::Gap { expected }));
+            }
+        }
+    }
+
+    NonEmpty::collect(ops.into_values()).ok_or(error::Load::NoChange(oid))
 }
 
 fn write_commit(
@@ -398,4 +451,79 @@ fn write_manifest(
     let oid = root.write()?;
 
     Ok(oid)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_indices_round_trip_in_numeric_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init_bare(dir.path()).unwrap();
+        let manifest =
+            store::Manifest::new("xyz.radicle.issue".parse().unwrap(), Default::default());
+        let actions = NonEmpty::collect((0..300u32).map(|i| i.to_be_bytes().to_vec())).unwrap();
+        let id = write_manifest(&repo, &manifest, vec![], &actions).unwrap();
+        let tree = repo.find_tree(id).unwrap();
+        assert_eq!(load_contents(&repo, &tree).unwrap(), actions);
+    }
+
+    #[test]
+    fn action_indices_must_start_at_zero() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init_bare(dir.path()).unwrap();
+        let mut builder = repo.treebuilder(None).unwrap();
+        let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+        assert!(matches!(
+            load_contents(&repo, &tree),
+            Err(error::Load::NoChange(_))
+        ));
+
+        let blob = repo.blob(b"action").unwrap();
+        builder
+            .insert("1", blob, git2::FileMode::Blob.into())
+            .unwrap();
+        let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+        assert!(matches!(
+            load_contents(&repo, &tree),
+            Err(error::Load::InvalidActionIndex {
+                reason: error::ActionIndex::Gap { expected: 0 },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn reject_ambiguous_or_missing_action_indices() {
+        use error::ActionIndex;
+
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init_bare(dir.path()).unwrap();
+        let blob = repo.blob(b"action").unwrap();
+        for (name, expected) in [
+            ("-1", ActionIndex::Signed),
+            ("+1", ActionIndex::Signed),
+            ("01", ActionIndex::LeadingZero),
+            ("00", ActionIndex::LeadingZero),
+            ("2", ActionIndex::Gap { expected: 1 }),
+        ] {
+            let mut builder = repo.treebuilder(None).unwrap();
+            builder
+                .insert("0", blob, git2::FileMode::Blob.into())
+                .unwrap();
+            builder
+                .insert(name, blob, git2::FileMode::Blob.into())
+                .unwrap();
+            let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+            let err = load_contents(&repo, &tree).unwrap_err();
+            let error::Load::InvalidActionIndex { id, index, reason } = err else {
+                panic!("unexpected error for '{name}': {err}");
+            };
+            assert_eq!(id, Oid::from(tree.id()));
+            assert_eq!(index, name);
+            assert_eq!(reason, expected);
+        }
+    }
 }
