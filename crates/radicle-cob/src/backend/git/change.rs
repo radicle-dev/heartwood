@@ -219,7 +219,13 @@ impl change::Storage for git2::Repository {
         }
         if resources.len() > 1 {
             return Err(error::Load::TooManyResources(id));
-        };
+        }
+        if log::log_enabled!(target: "cob", log::Level::Debug)
+            && let Some(&resource) = resources.first()
+            && !commit.parents().map(Oid::from).any(|p| p == resource)
+        {
+            log::debug!(target: "cob", "Resource {resource} is not a parent of change {id}");
+        }
 
         let tree = self.find_tree(*commit.tree())?;
         let manifest = load_manifest(self, &tree)?;
