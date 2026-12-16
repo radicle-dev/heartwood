@@ -1221,12 +1221,15 @@ impl Patch {
             } => {
                 if let Some(revision) = lookup::revision_mut(self, &revision)? {
                     let key = (author, reaction);
-                    let reactions = revision.reactions.entry(location).or_default();
-
+                    let entry = revision.reactions.entry(location);
                     if active {
-                        reactions.insert(key);
-                    } else {
-                        reactions.remove(&key);
+                        entry.or_default().insert(key);
+                    } else if let btree_map::Entry::Occupied(mut entry) = entry {
+                        entry.get_mut().remove(&key);
+                        // Empty locations have no JSON representation in the cache.
+                        if entry.get().is_empty() {
+                            entry.remove();
+                        }
                     }
                 }
             }
@@ -4362,7 +4365,16 @@ mod test {
             }],
             format,
         );
-        let patch = Patch::from_ops([a1, a2], &repo).unwrap();
+        let a3 = alice.op::<Patch>(
+            [Action::RevisionReact {
+                revision: RevisionId(a1.id()),
+                location: None,
+                reaction,
+                active: false,
+            }],
+            format,
+        );
+        let patch = Patch::from_ops([a1.clone(), a2.clone()], &repo).unwrap();
 
         let (_, r1) = patch.revisions().next().unwrap();
         assert!(!r1.reactions.is_empty());
@@ -4372,6 +4384,11 @@ mod test {
 
         let (_, first_reaction) = reactions.pop_first().unwrap();
         assert_eq!(first_reaction, reaction);
+
+        let patch = Patch::from_ops([a1, a2, a3], &repo).unwrap();
+        let cached: Patch = serde_json::from_slice(&serde_json::to_vec(&patch).unwrap()).unwrap();
+        assert_eq!(patch, cached);
+        assert!(patch.latest().1.reactions().is_empty());
     }
 
     #[test]
