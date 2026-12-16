@@ -11,7 +11,6 @@ use metadata::commit::trailers::OwnedTrailer;
 use nonempty::NonEmpty;
 use oid::Oid;
 
-use crate::change::store::Version;
 use crate::signatures;
 use crate::trailers::CommitTrailer;
 use crate::{
@@ -127,13 +126,14 @@ impl change::Storage for git2::Repository {
         spec: store::Template<Self::ObjectId>,
     ) -> Result<Entry, Self::StoreError> {
         let change::Template {
+            version,
             type_name,
             tips,
             message,
             embeds,
             contents,
         } = spec;
-        let manifest = store::Manifest::new(type_name, Version::default());
+        let manifest = store::Manifest::new(type_name, version);
         let revision = write_manifest(self, &manifest, embeds, &contents)?;
         let tree = self.find_tree(revision)?;
         let signature = ExtendedSignature::try_sign(signer, revision.as_bytes())

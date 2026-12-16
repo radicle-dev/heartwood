@@ -24,6 +24,7 @@ pub struct Create {
 impl Create {
     fn template(self) -> change::Template<oid::Oid> {
         change::Template {
+            version: self.version,
             type_name: self.type_name,
             tips: Vec::new(),
             message: self.message,

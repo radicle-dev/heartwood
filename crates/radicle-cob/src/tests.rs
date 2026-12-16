@@ -43,7 +43,7 @@ mod git {
                 type_name: typename.clone(),
                 message: "creating xyz.rad.issue".to_string(),
                 embeds: vec![],
-                version: Version::default(),
+                version: Version::new(2).unwrap(),
             },
         )
         .unwrap();
@@ -190,7 +190,7 @@ mod git {
                 type_name: typename.clone(),
                 message: "creating xyz.rad.issue".to_string(),
                 embeds: vec![],
-                version: Version::default(),
+                version: Version::new(2).unwrap(),
             },
         )
         .unwrap();
@@ -218,6 +218,13 @@ mod git {
             },
         )
         .unwrap();
+
+        assert_eq!(object.manifest.version, Version::new(2).unwrap());
+        for entry in &object.object {
+            use crate::change::Storage as _;
+            let stored = storage.load(entry.id).unwrap();
+            assert_eq!(stored.manifest, object.manifest);
+        }
 
         let root = object.history.root().id;
         // traverse over the history and filter by changes that were only authorized by terry

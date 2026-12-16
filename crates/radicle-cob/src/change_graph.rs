@@ -197,6 +197,7 @@ mod test {
                 message: message.to_owned(),
                 embeds: vec![],
                 contents: NonEmpty::new(message.as_bytes().to_vec()),
+                version: Default::default(),
             },
         )
         .unwrap()

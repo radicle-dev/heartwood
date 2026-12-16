@@ -277,6 +277,7 @@ pub fn store_change<T: CobWithType>(
         vec![],
         signer,
         crate::cob::change::Template {
+            version: Default::default(),
             type_name: T::type_name().clone(),
             tips: vec![**id],
             message: "Store change".to_owned(),

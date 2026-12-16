@@ -97,6 +97,7 @@ where
             related,
             signer,
             change::Template {
+                version: object.manifest.version,
                 tips: object.history.tips().into_iter().collect(),
                 embeds,
                 contents: changes,

@@ -54,6 +54,7 @@ pub trait Storage {
 
 /// Change template, used to create a new change.
 pub struct Template<Id> {
+    pub version: Version,
     pub type_name: TypeName,
     pub tips: Vec<Id>,
     pub message: String,

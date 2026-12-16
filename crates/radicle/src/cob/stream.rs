@@ -224,6 +224,7 @@ mod tests {
             parent.into_iter().collect(),
             signer,
             cob::change::Template {
+                version: Default::default(),
                 type_name: typename(),
                 tips: vec![],
                 message: "Test Op Stream".to_string(),

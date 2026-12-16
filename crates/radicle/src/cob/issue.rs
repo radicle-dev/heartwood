@@ -1496,6 +1496,7 @@ mod test {
     ) -> Oid {
         let resource = repo.identity_head().unwrap();
         let template = Template {
+            version: Default::default(),
             type_name: TYPENAME.clone(),
             tips: parents,
             message: String::from("test"),
@@ -2051,6 +2052,7 @@ mod test {
                 vec![],
                 &eve,
                 cob::change::Template {
+                    version: Default::default(),
                     tips: vec![*issue.id],
                     embeds: vec![],
                     contents: contents.clone(),
