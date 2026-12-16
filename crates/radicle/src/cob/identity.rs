@@ -761,8 +761,17 @@ impl Identity {
     ///
     /// If the parent revision of the revision with given ID does not exist.
     fn adopt(&mut self, id: RevisionId) {
+        let mut next = Some(id);
+        while let Some(id) = next {
+            next = self.adopt_one(id);
+        }
+    }
+
+    /// Adopt one revision and return the first eligible queued child.
+    /// Adopting that child rejects all its siblings.
+    fn adopt_one(&mut self, id: RevisionId) -> Option<RevisionId> {
         if self.current == id {
-            return;
+            return None;
         }
 
         let candidate = self.revision(&id).expect("revision exists");
@@ -777,7 +786,7 @@ impl Identity {
                 parent,
                 self.current
             );
-            return;
+            return None;
         }
 
         let votes = candidate.accepted().count();
@@ -788,7 +797,7 @@ impl Identity {
                 votes,
                 self.majority()
             );
-            return;
+            return None;
         }
 
         for sibling in self.siblings_of(&id).copied().collect::<Vec<_>>() {
@@ -819,9 +828,8 @@ impl Identity {
         // Re-evaluate active children under the new quorum rules.
         // Because `self.current` just changed, the delegate list
         // might have changed, thus `self.majority()` might have changed.
-        let children_to_adopt = self
-            .children_of(&id)
-            .filter(|child| {
+        self.children_of(&id)
+            .find(|child| {
                 self.revisions.get(child).is_some_and(|r| {
                     r.state == State::Active
                         && self
@@ -829,12 +837,6 @@ impl Identity {
                 })
             })
             .copied()
-            .collect::<Vec<_>>();
-
-        // Recursively adopt any children that now meet the quorum.
-        for child in children_to_adopt {
-            self.adopt(child);
-        }
     }
 
     /// Apply state to all active children of the given revision, recursively.
