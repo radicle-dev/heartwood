@@ -124,7 +124,10 @@ impl Handle {
                 // N.b. We do not go through handle for this since the cloning handle
                 // points to a repository that is temporary and gets moved by [`mv`].
                 let repo = storage.repository(rid)?;
-                repo.set_identity_head()?;
+                // Clones already verified and set the identity before the move.
+                if !clone {
+                    repo.set_identity_head()?;
+                }
 
                 let canonical = match set_canonical_refs(&repo, &applied) {
                     Ok(updates) => updates.unwrap_or_default(),

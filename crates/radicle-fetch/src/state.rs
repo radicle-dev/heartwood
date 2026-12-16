@@ -6,9 +6,9 @@ use radicle::crypto::PublicKey;
 use radicle::git::{Oid, fmt::Qualified};
 use radicle::identity::{Did, Doc, DocError, Identity};
 
-use radicle::storage;
 use radicle::storage::git::Repository;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
+use radicle::storage::{self, WriteRepository as _};
 use radicle::storage::{
     Remote, RemoteId, RemoteRepository, Remotes, ValidateRepository, Validations, git::Validation,
 };
@@ -64,6 +64,8 @@ pub mod error {
         },
         #[error("canonical 'refs/rad/id' is missing")]
         MissingRadId,
+        #[error("could not set the local identity head: {0}")]
+        Identity(#[from] radicle::storage::RepositoryError),
         #[error(transparent)]
         RefdbUpdate(#[from] repository::error::Update),
         #[error(transparent)]
@@ -371,6 +373,20 @@ impl FetchState {
             .collect())
     }
 
+    pub(super) fn verify_clone(&self, repo: &Repository) -> Result<(), error::Protocol> {
+        let advertised = *self
+            .canonical_rad_id()
+            .ok_or(error::Protocol::MissingRadId)?;
+        let local = repo.set_identity_head()?;
+        if local != advertised {
+            log::warn!(
+                "Cloned {} at locally verified identity {local}, which differs from the advertised identity {advertised}",
+                repo.id
+            );
+        }
+        Ok(())
+    }
+
     /// The finalization of the protocol exchange is as follows:
     ///
     ///   1. Load the canonical `rad/id` to use as the anchor for
@@ -388,7 +404,7 @@ impl FetchState {
     ///   7. Apply the valid tips, iff no delegates failed validation.
     ///   8. Signal to the other side that the process has completed.
     pub(super) fn run<R, S>(
-        mut self,
+        &mut self,
         handle: &mut Handle<R, S>,
         handshake: &Handshake,
         config: Config,

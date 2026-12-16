@@ -79,7 +79,7 @@ where
         return Err(Error::ReplicateSelf);
     }
     let handshake = perform_handshake(handle)?;
-    let state = FetchState::default();
+    let mut state = FetchState::default();
 
     // N.b. ensure that we ignore the local peer's key.
     handle.blocked.extend([local]);
@@ -113,9 +113,15 @@ where
         return Err(Error::ReplicateSelf);
     }
     let handshake = perform_handshake(handle)?;
-    let state = FetchState::default();
+    let mut state = FetchState::default();
     let result = state
         .run(handle, &handshake, config, remote, None)
+        .and_then(|result| {
+            if result.is_success() {
+                state.verify_clone(handle.repository())?;
+            }
+            Ok(result)
+        })
         .map_err(Error::Protocol);
     let elapsed = start.elapsed().as_millis();
     let rid = handle.repository().id();

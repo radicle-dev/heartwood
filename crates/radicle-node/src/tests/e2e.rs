@@ -1098,6 +1098,57 @@ mod historical_delegates {
         assert!(!remotes.contains(bob.public_key()));
         assert_eq!(repo.identity_head().unwrap(), next);
     }
+
+    #[test]
+    fn clone_without_deciding_vote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+
+        let alice = alice.spawn();
+        let mut eve = eve.spawn();
+        eve.handle.block(*bob.public_key()).unwrap();
+        eve.connect(&alice);
+        eve.handle.seed(rid, Scope::Followed).unwrap();
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert_matches!(result, FetchResult::Success { clone: true, .. });
+        let repo = eve.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_doc().unwrap().commit, added);
+
+        // A subsequent pull can establish the removal once Bob's vote is available.
+        eve.handle.follow(*bob.public_key(), None).unwrap();
+        let pull = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert_matches!(pull, FetchResult::Success { clone: false, .. });
+        assert_eq!(repo.identity_head().unwrap(), removed);
+    }
+
+    #[test]
+    fn clone_with_stale_advertised_identity() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        alice
+            .storage
+            .repository(rid)
+            .unwrap()
+            .set_identity_head_to(added)
+            .unwrap();
+
+        let eve = clone_from(&alice.spawn(), eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_head().unwrap(), removed);
+        assert!(repo.identity_doc_at(added).is_ok());
+    }
 }
 
 fn downgrade_to_legacy_sigrefs(repo: &radicle::storage::git::Repository, signer: &SigningKey) {
