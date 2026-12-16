@@ -360,6 +360,8 @@ pub struct SigrefsAt {
     /// The set of remotes and the newly announced `Oid` for their
     /// `rad/sigrefs`.
     pub refs_at: Vec<RefsAt>,
+    /// Discovered delegates not covered by `refs_at`.
+    pub discovered: HashSet<PublicKey>,
     /// The set of delegates to be fetched, with the local node
     /// removed in the case of a `pull`.
     pub delegates: BTreeSet<PublicKey>,
@@ -375,9 +377,9 @@ impl ProtocolStage for SigrefsAt {
         NonEmpty::collect(
             self.refs_at
                 .iter()
-                .map(|refs_at| RefPrefix::NamespacedRadSigrefs {
-                    namespace: refs_at.remote,
-                }),
+                .map(|r| r.remote)
+                .chain(self.discovered.iter().copied())
+                .map(|namespace| RefPrefix::NamespacedRadSigrefs { namespace }),
         )
     }
 
@@ -421,16 +423,22 @@ impl ProtocolStage for SigrefsAt {
         &self,
         _s: &FetchState,
         _repo: &Repository,
-        _refs: &'a [ReceivedRef],
+        refs: &'a [ReceivedRef],
     ) -> Result<Updates<'a>, error::Prepare> {
+        let discovered = refs.iter().filter_map(|r| match r.name {
+            ReceivedRefname::Namespaced { remote, .. } if self.discovered.contains(&remote) => {
+                Some(RefsAt { remote, at: r.tip })
+            }
+            _ => None,
+        });
         let mut updates = Updates::default();
-        for RefsAt { remote, at } in self.refs_at.iter() {
+        for RefsAt { remote, at } in self.refs_at.iter().copied().chain(discovered) {
             if let Some(up) =
-                refs::special_update(remote, &Either::Left(Special::SignedRefs), *at, |remote| {
+                refs::special_update(&remote, &Either::Left(Special::SignedRefs), at, |remote| {
                     self.delegates.contains(remote)
                 })
             {
-                updates.add(*remote, up);
+                updates.add(remote, up);
             }
         }
         Ok(updates)

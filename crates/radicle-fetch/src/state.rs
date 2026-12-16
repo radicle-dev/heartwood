@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::Instant;
 
 use gix_protocol::Handshake;
 use radicle::crypto::PublicKey;
 use radicle::git::{Oid, fmt::Qualified};
-use radicle::identity::{Did, Doc, DocError};
+use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage;
 use radicle::storage::git::Repository;
@@ -54,6 +54,8 @@ pub mod error {
         Ancestry(#[from] repository::error::Ancestry),
         #[error(transparent)]
         Canonical(#[from] Canonical),
+        #[error(transparent)]
+        Discovery(#[from] radicle::identity::DiscoveryError),
         #[error("delegate '{remote}' has diverged 'rad/sigrefs': {current} -> {received}")]
         Diverged {
             remote: PublicKey,
@@ -301,6 +303,7 @@ impl FetchState {
         limit: &FetchLimit,
         remote: PublicKey,
         refs_at: Option<Vec<RefsAt>>,
+        mut discovered: HashSet<PublicKey>,
     ) -> Result<sigrefs::RemoteRefs, error::Protocol>
     where
         R: AsRef<Repository>,
@@ -308,53 +311,57 @@ impl FetchState {
     {
         let remotes: Vec<_> = match refs_at {
             Some(refs_at) => {
+                for r in &refs_at {
+                    discovered.remove(&r.remote);
+                }
                 let sigrefs_at = stage::SigrefsAt {
                     remote,
-                    delegates: delegates.clone(),
-                    refs_at: refs_at.clone(),
+                    delegates,
+                    refs_at,
+                    discovered,
                     blocked: handle.blocked.clone(),
                     limit: limit.special,
                 };
                 log::trace!("{sigrefs_at:?}");
-                self.run_stage(handle, handshake, &sigrefs_at)?;
+                let fetched = self.run_stage(handle, handshake, &sigrefs_at)?;
 
-                refs_at.iter().map(|r| &r.remote).cloned().collect()
+                let additional = fetched
+                    .into_iter()
+                    .filter(|id| sigrefs_at.discovered.contains(id));
+                sigrefs_at
+                    .refs_at
+                    .iter()
+                    .map(|r| r.remote)
+                    .chain(additional)
+                    .collect()
             }
             None => {
-                let mut followed = handle.allowed();
-
-                if let Allowed::Followed { remotes } = &mut followed {
-                    // The initial identity document is addressed by the repository ID
-                    // and was fetched with the canonical identity history. Include its
-                    // founder so a fresh clone can resolve the identity COB root even
-                    // if the founder is not a delegate anymore.
-                    let repo = handle.repository();
-                    let blob = repo
-                        .backend
-                        .find_blob((*repo.id).into())
-                        .map_err(DocError::from)
-                        .map_err(error::Canonical::Verified)?;
-
-                    let root = Doc::from_blob(&blob).map_err(error::Canonical::Verified)?;
-                    if root.delegates().len() != 1 {
-                        return Err(error::Canonical::Verified(DocError::Missing).into());
+                let mut allowed = handle.allowed();
+                match &mut allowed {
+                    Allowed::All => {
+                        debug_assert!(discovered.is_empty());
+                        log::trace!("Fetching all namespaces");
                     }
-                    remotes.insert(PublicKey::from(*root.delegates().first()));
+                    Allowed::Followed { remotes } => {
+                        discovered.retain(|id| !delegates.contains(id) && !remotes.contains(id));
+                        log::trace!(
+                            "Followed nodes {remotes:?}, discovered delegates {discovered:?}"
+                        );
+                        remotes.extend(discovered);
+                    }
                 }
-
-                log::trace!("Followed nodes {followed:?}");
                 let special_refs = stage::SpecialRefs {
                     blocked: handle.blocked.clone(),
                     remote,
-                    delegates: delegates.clone(),
-                    followed,
+                    delegates,
+                    followed: allowed,
                     threshold,
                     limit: limit.special,
                 };
                 log::trace!("{special_refs:?}");
                 let fetched = self.run_stage(handle, handshake, &special_refs)?;
 
-                fetched.iter().chain(delegates.iter()).cloned().collect()
+                fetched.into_iter().chain(special_refs.delegates).collect()
             }
         };
 
@@ -410,10 +417,14 @@ impl FetchState {
         // a `clone` we have asked for refs/rad/id and ensured it was
         // fetched. In the case of `pull` the repository should have
         // the refs/rad/id set.
-        let anchor = self
-            .as_cached(handle)
-            .canonical()?
+        let cache = self.as_cached(handle);
+        let local = cache
+            .refname_to_id(refs::REFS_RAD_ID.clone())
+            .map_err(error::Canonical::from)?;
+        let head = cache
+            .canonical_head(local)?
             .ok_or(error::Protocol::MissingRadId)?;
+        let anchor = cache.verified(head).map_err(error::Canonical::from)?;
 
         let is_delegate = anchor.is_delegate(&Did::from(handle.local()));
         // TODO: not sure we should allow to block *any* peer from the
@@ -426,6 +437,23 @@ impl FetchState {
             .collect::<BTreeSet<_>>();
 
         log::trace!("Identity delegates {delegates:?}");
+
+        let mut discovered = HashSet::new();
+        if refs_at.is_some() || matches!(handle.allowed, Allowed::Followed { .. }) {
+            let repo = handle.repository();
+            // If the remote is behind or diverged, the selected head is
+            // local and discovery stops immediately.
+            for id in Identity::discover_delegates(repo, head, local)? {
+                if !handle.is_blocked(&id) {
+                    discovered.insert(id);
+                } else if &id != handle.local() {
+                    log::warn!(
+                        "Skipping blocked delegate {id}. Cloning or fetching {} may fail without their vote.",
+                        repo.id
+                    );
+                }
+            }
+        }
 
         // The local peer does not need to count towards the threshold
         // since they must be valid already.
@@ -442,6 +470,7 @@ impl FetchState {
             &config.limit,
             remote,
             refs_at,
+            discovered,
         )?;
 
         log::debug!(
@@ -738,8 +767,7 @@ where
         self.handle.verified(head)
     }
 
-    /// Resolve the verified [`Doc`], by choosing a `refs/rad/id` head to
-    /// resolve from.
+    /// Choose the `refs/rad/id` head for verification and delegate discovery.
     ///
     /// There are two candidate namespaces:
     ///
@@ -752,8 +780,7 @@ where
     ///
     /// Otherwise, the ahead/behind relationship between the two candidates
     /// is checked, and (2.) is used if it is ahead of (1.).
-    pub fn canonical(&self) -> Result<Option<Doc>, error::Canonical> {
-        let tip = self.refname_to_id(refs::REFS_RAD_ID.clone())?;
+    pub fn canonical_head(&self, tip: Option<Oid>) -> Result<Option<Oid>, error::Canonical> {
         let cached_tip = self.canonical_rad_id();
 
         let oid = match (tip, cached_tip) {
@@ -779,7 +806,7 @@ where
             }
         };
 
-        self.verified(oid).map(Some).map_err(error::Canonical::from)
+        Ok(Some(oid))
     }
 
     pub fn load(

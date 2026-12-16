@@ -837,6 +837,269 @@ fn clone_without_founder_namespace() {
     assert_eq!(cloned.identity_doc().unwrap().doc, doc);
 }
 
+mod historical_delegates {
+    use super::*;
+    use radicle::identity::{Identity, RepoId};
+    use test_log::test;
+
+    enum Removal {
+        LegacyProposal,
+        DecidingVote,
+    }
+
+    // Alice adds Bob, then they agree to remove him. Both signatures
+    // are needed to adopt the removal, independent of the branch threshold.
+    fn project(
+        alice: &mut Node,
+        bob: &SigningKey,
+        removal: Removal,
+    ) -> (RepoId, git::Oid, git::Oid) {
+        let (rid, added) = add_bob(alice, bob);
+        let repo = alice.storage.repository(rid).unwrap();
+        let removed = remove_bob(&repo, &alice.secret_key, bob, removal);
+        (rid, added, removed)
+    }
+
+    fn add_bob(alice: &mut Node, bob: &SigningKey) -> (RepoId, git::Oid) {
+        let rid = alice.project("acme", "");
+        let repo = alice.storage.repository(rid).unwrap();
+        (rid, add_bob_to(&repo, &alice.secret_key, bob))
+    }
+
+    fn add_bob_to(
+        repo: &radicle::storage::git::Repository,
+        alice: &SigningKey,
+        bob: &SigningKey,
+    ) -> git::Oid {
+        let mut identity = Identity::load_mut(repo, alice).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(bob.public_key().into());
+        let added = identity
+            .update(Title::new("Add Bob").unwrap(), "", &doc.verified().unwrap())
+            .unwrap();
+        assert_eq!(repo.set_identity_head().unwrap(), added);
+
+        repo.sign_refs(alice).unwrap();
+        added
+    }
+
+    fn remove_bob(
+        repo: &radicle::storage::git::Repository,
+        alice: &SigningKey,
+        bob: &SigningKey,
+        removal: Removal,
+    ) -> git::Oid {
+        let mut identity = Identity::load_mut(repo, alice).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.rescind(&bob.public_key().into()).unwrap();
+        let doc = doc.verified().unwrap();
+        let title = Title::new("Remove Bob").unwrap();
+        let removed = match removal {
+            Removal::LegacyProposal => {
+                let mut proposer = Identity::load_mut(repo, bob).unwrap();
+                let legacy = proposer.update(title, "", &doc).unwrap();
+                let mut voter = Identity::load_mut(repo, alice).unwrap();
+                voter.accept(&legacy).unwrap();
+                legacy
+            }
+            Removal::DecidingVote => {
+                // Only Bob's tip contains the acceptance.
+                let proposal = identity.update(title, "", &doc).unwrap();
+                let mut voter = Identity::load_mut(repo, bob).unwrap();
+                voter.accept(&proposal).unwrap();
+                proposal
+            }
+        };
+        assert_eq!(repo.set_identity_head().unwrap(), removed);
+        repo.sign_refs(alice).unwrap();
+        repo.sign_refs(bob).unwrap();
+        removed
+    }
+
+    fn clone_from(alice: &NodeHandle, eve: Node, rid: RepoId) -> NodeHandle {
+        let mut eve = eve.spawn();
+        eve.connect(alice);
+        eve.handle.seed(rid, Scope::Followed).unwrap();
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        eve
+    }
+
+    #[test]
+    fn clone_with_former_delegate() {
+        for removal in [Removal::LegacyProposal, Removal::DecidingVote] {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+            let bob = SigningKey::mock(37);
+            let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+            let (rid, _, removed) = project(&mut alice, &bob, removal);
+
+            let eve = clone_from(&alice.spawn(), eve, rid);
+            let repo = eve.storage.repository(rid).unwrap();
+            assert!(repo.remote(bob.public_key()).is_ok());
+            assert_eq!(repo.identity_head().unwrap(), removed);
+            assert_eq!(repo.identity_doc().unwrap().delegates().len(), 1);
+            assert!(repo.head().is_ok());
+        }
+    }
+
+    #[test]
+    fn announcement_omits_deciding_vote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, _) = add_bob(&mut alice, &bob);
+        let mut alice = alice.spawn();
+        let eve = clone_from(&alice, eve, rid);
+
+        // Only Alice announces a new tip. Bob's namespace holds his vote.
+        let id = alice.id;
+        announce_removal(&mut alice, &bob, &eve, rid, [id]);
+    }
+
+    #[test]
+    fn announcement_includes_unknown_delegate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let rid = alice.project("acme", "");
+        let mut alice = alice.spawn();
+        let eve = clone_from(&alice, eve, rid);
+
+        // Eve missed Bob's addition, so her local follow policy filters
+        // out his namespace even though Alice announces both tips.
+        let source = alice.storage.repository(rid).unwrap();
+        add_bob_to(&source, &alice.signer, &bob);
+        let id = alice.id;
+        announce_removal(&mut alice, &bob, &eve, rid, [id, *bob.public_key()]);
+    }
+
+    fn announce_removal(
+        alice: &mut NodeHandle,
+        bob: &SigningKey,
+        eve: &NodeHandle,
+        rid: RepoId,
+        namespaces: impl IntoIterator<Item = radicle::crypto::PublicKey>,
+    ) {
+        let source = alice.storage.repository(rid).unwrap();
+        let removed = remove_bob(&source, &alice.signer, bob, Removal::DecidingVote);
+        let events = eve.handle.events();
+        alice.handle.announce_refs_for(rid, namespaces).unwrap();
+        events
+            .wait(
+                |e| match e {
+                    Event::RefsFetched { updated, .. } => updated
+                        .iter()
+                        .any(|update| update.new() == Some(removed))
+                        .then_some(()),
+                    _ => None,
+                },
+                DEFAULT_TIMEOUT,
+            )
+            .unwrap();
+        let repo = eve.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_head().unwrap(), removed);
+        assert!(repo.remote(bob.public_key()).is_ok());
+    }
+
+    #[test]
+    fn pull_ignores_behind_and_diverged_identity_histories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, _, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        let alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+        let source = alice.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_head().unwrap(), removed);
+
+        // Alice hands over to Eve on Eve's copy. Walking backwards from
+        // Alice's older head would rediscover Bob even though he is gone.
+        let mut identity = Identity::load_mut(&repo, &alice.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(eve.id.into());
+        doc.rescind(&alice.id.into()).unwrap();
+        let local = identity
+            .update(
+                Title::new("Hand over to Eve").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(repo.set_identity_head().unwrap(), local);
+
+        let mut pull = || {
+            let result = eve
+                .handle
+                .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+                .unwrap();
+            assert!(result.is_success(), "{result:?}");
+            let (_, remotes) = result.success().unwrap();
+            assert!(!remotes.contains(bob.public_key()));
+            assert_eq!(repo.identity_head().unwrap(), local);
+        };
+        pull();
+
+        // On her own copy Alice adds Carol instead, diverging from Eve.
+        add_bob_to(&source, &alice.signer, &SigningKey::mock(99));
+        pull();
+    }
+
+    #[test]
+    fn pull_stops_at_local_revision() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added) = add_bob(&mut alice, &bob);
+        let alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_head().unwrap(), added);
+
+        let source = alice.storage.repository(rid).unwrap();
+        let removed = remove_bob(&source, &alice.signer, &bob, Removal::DecidingVote);
+        let mut pull = || {
+            eve.handle
+                .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+                .unwrap()
+                .success()
+                .unwrap()
+                .1
+        };
+
+        // Bob is a delegate at the local revision and his vote is needed.
+        assert!(pull().contains(bob.public_key()));
+        assert_eq!(repo.identity_head().unwrap(), removed);
+
+        // Once the removal is accepted, we no longer need Bob's namespace.
+        assert!(!pull().contains(bob.public_key()));
+
+        // Adding Eve should neither fetch her own namespace nor bring
+        // Bob back into scope.
+        let mut identity = Identity::load_mut(&source, &alice.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(eve.id.into());
+        let next = identity
+            .update(Title::new("Add Eve").unwrap(), "", &doc.verified().unwrap())
+            .unwrap();
+        assert_eq!(source.set_identity_head().unwrap(), next);
+        source.sign_refs(&alice.signer).unwrap();
+        rad::fork_remote(rid, &alice.id, &eve.signer, &alice.storage).unwrap();
+        let remotes = pull();
+        assert!(!remotes.contains(&eve.id));
+        assert!(!remotes.contains(bob.public_key()));
+        assert_eq!(repo.identity_head().unwrap(), next);
+    }
+}
+
 fn downgrade_to_legacy_sigrefs(repo: &radicle::storage::git::Repository, signer: &SigningKey) {
     let remote = signer.public_key();
     let raw = repo.raw();
