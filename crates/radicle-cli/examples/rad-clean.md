@@ -1,7 +1,6 @@
-We cannot delete a repository, since that can cause data integrity
-issues. However, we can clean the storage of remotes that are not the
-local peer or the repository delegates. To do this we can use the `rad
-clean` command.
+When we have signed refs in a repository, `rad clean` keeps our namespace
+and those of delegates of every accepted identity revision. We may still
+need a former delegate's votes to verify the identity history.
 
 First let's look at what we have locally:
 

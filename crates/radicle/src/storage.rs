@@ -492,8 +492,8 @@ pub trait WriteStorage: ReadStorage {
     /// Clean the repository found at `rid`.
     ///
     /// If the local peer has initialised `rad/sigrefs` by forking or
-    /// creating any COBs, then this will delete all remote namespaces
-    /// that are neither the local's or a delegate's.
+    /// creating any COBs, keep the local namespace and the namespaces of
+    /// delegates of every accepted identity revision. Delete the rest.
     ///
     /// If the local peer has no initialised `rad/sigrefs`, then the
     /// repository will be entirely removed from storage.

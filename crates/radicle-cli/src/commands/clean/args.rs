@@ -2,11 +2,16 @@ use clap::Parser;
 
 use radicle::prelude::RepoId;
 
-const ABOUT: &str = "Remove all remotes from a repository";
+const ABOUT: &str = "Remove unused remotes from a repository";
 
 const LONG_ABOUT: &str = r#"
-Removes all remotes from a repository, as long as they are not the
-local operator or a delegate of the repository.
+Removes all unused remotes from a repository.
+
+Keeps local references, and those of delegates.
+Removes the other remote references.
+
+If there are no local signed references,
+removes the entire repository.
 
 Note that remotes will still be fetched as long as they are
 followed and/or the follow scope is "all".

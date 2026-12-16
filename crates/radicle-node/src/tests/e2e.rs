@@ -1149,6 +1149,22 @@ mod historical_delegates {
         assert_eq!(repo.identity_head().unwrap(), removed);
         assert!(repo.identity_doc_at(added).is_ok());
     }
+
+    #[test]
+    fn clean_preserves_former_delegate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = SigningKey::mock(42);
+        let (rid, _, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        rad::fork_remote(rid, &alice.id, &eve, &alice.storage).unwrap();
+
+        assert_eq!(alice.storage.clean(rid).unwrap(), vec![*eve.public_key()]);
+        let repo = alice.storage.repository(rid).unwrap();
+        assert!(repo.remote(bob.public_key()).is_ok());
+        assert_eq!(repo.canonical_identity_head().unwrap(), removed);
+        assert_eq!(repo.identity_doc().unwrap().commit, removed);
+    }
 }
 
 fn downgrade_to_legacy_sigrefs(repo: &radicle::storage::git::Repository, signer: &SigningKey) {

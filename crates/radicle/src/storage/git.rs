@@ -511,17 +511,19 @@ impl Repository {
         Ok(())
     }
 
-    /// Remove all the remotes of a repository that are not the
-    /// delegates of the repository or the local peer.
+    /// Keep the local peer and delegates of every accepted identity revision.
     ///
     /// N.b. failure to delete remotes or references will not result
     /// in an early exit. Instead, this method continues to delete the
     /// next available remote or reference.
     pub fn clean(&self, local: &RemoteId) -> Result<Vec<RemoteId>, RepositoryError> {
+        // Refuse to prune if the stored head is no longer accepted.
+        self.identity_doc()?;
         let delegates = self
-            .delegates()?
-            .into_iter()
-            .map(|did| *did)
+            .identity()?
+            .revisions()
+            .filter(|rev| rev.is_accepted())
+            .flat_map(|rev| rev.delegates().iter().map(|did| **did))
             .collect::<BTreeSet<_>>();
         let mut deleted = Vec::new();
         for id in self.remote_ids()? {
