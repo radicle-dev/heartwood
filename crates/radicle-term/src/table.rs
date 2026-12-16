@@ -97,12 +97,12 @@ where
 
     fn render(&self, parent: Constraint) -> Vec<Line> {
         let mut lines = Vec::new();
-        let border = self.opts.border;
+        let border = self.opts.border.filter(|_| parent.max.cols >= 4);
         let inner = self.inner(parent);
         let cols = inner.cols;
 
         // Don't print empty tables.
-        if self.is_empty() {
+        if self.is_empty() || parent.max.cols == 0 || parent.max.rows == 0 {
             return lines;
         }
 
@@ -218,9 +218,9 @@ impl<const W: usize, T: Cell> Table<W, T> {
     fn inner(&self, c: Constraint) -> Size {
         let mut outer = self.outer(c);
 
-        if self.opts.border.is_some() {
+        if self.opts.border.is_some() && c.max.cols >= 4 {
             outer.cols -= 2;
-            outer.rows -= 2;
+            outer.rows = outer.rows.saturating_sub(2);
         }
         outer
     }
@@ -409,6 +409,17 @@ mod test {
 "#
             .trim_start()
         );
+    }
+
+    #[test]
+    fn bordered_table_in_tiny_viewport() {
+        let mut table = Table::new(TableOptions::bordered());
+        table.push(["garden", "issue"]);
+        for cols in 0..=5 {
+            let lines = table.render(Constraint::max(Size::new(cols, 1)));
+            assert!(lines.iter().all(|line| line.width() <= cols));
+        }
+        assert!(table.render(Constraint::max(Size::new(8, 0))).is_empty());
     }
 
     #[test]

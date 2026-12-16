@@ -156,6 +156,7 @@ pub fn columns() -> Option<usize> {
     crossterm::terminal::size()
         .map(|(cols, _)| cols as usize)
         .ok()
+        .filter(|&cols| cols != 0)
 }
 
 #[must_use]
@@ -163,13 +164,16 @@ pub fn rows() -> Option<usize> {
     crossterm::terminal::size()
         .map(|(_, rows)| rows as usize)
         .ok()
+        .filter(|&rows| rows != 0)
 }
 
+/// Some serial consoles report an unknown terminal size as zero.
 #[must_use]
 pub fn viewport() -> Option<Size> {
     crossterm::terminal::size()
         .map(|(cols, rows)| Size::new(cols as usize, rows as usize))
         .ok()
+        .filter(|size| size.cols != 0 && size.rows != 0)
 }
 
 pub fn headline(headline: impl fmt::Display) {
