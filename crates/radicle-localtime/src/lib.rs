@@ -116,13 +116,13 @@ impl std::ops::Sub<LocalTime> for LocalTime {
     }
 }
 
-/// Subtract a duration from a local time. Yields a local time.
+/// Subtract a duration from a local time, saturating at the Unix epoch.
 impl std::ops::Sub<LocalDuration> for LocalTime {
     type Output = LocalTime;
 
     fn sub(self, other: LocalDuration) -> LocalTime {
         LocalTime {
-            millis: self.millis - other.0,
+            millis: self.millis.saturating_sub(other.0),
         }
     }
 }
