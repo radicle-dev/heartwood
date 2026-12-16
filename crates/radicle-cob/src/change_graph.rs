@@ -68,6 +68,10 @@ impl ChangeGraph {
 
             match storage.load(child_id) {
                 Ok(change) => {
+                    if change.type_name() != typename {
+                        log::debug!(target: "cob", "Skipping {child_id}: expected {typename}, found {}", change.type_name());
+                        continue;
+                    }
                     for parent_id in &change.parents {
                         edges_to_add.push((child_id, *parent_id));
                         child_ids.push(*parent_id);
@@ -187,12 +191,21 @@ mod test {
     use crate::object::{Commit, Objects, Reference, collaboration::get_from_objects};
 
     fn store(repo: &git2::Repository, parents: Vec<Oid>, message: &str) -> Entry {
+        store_as(repo, parents, message, "com.example.foo")
+    }
+
+    fn store_as(
+        repo: &git2::Repository,
+        parents: Vec<Oid>,
+        message: &str,
+        typename: &str,
+    ) -> Entry {
         repo.store(
             None,
             vec![],
             &crypto::SigningKey::mock(1),
             Template {
-                type_name: "xyz.radicle.issue".parse().unwrap(),
+                type_name: typename.parse().unwrap(),
                 tips: parents,
                 message: message.to_owned(),
                 embeds: vec![],
@@ -287,6 +300,42 @@ mod test {
             assert_eq!(object.history.len(), 1, "parent {parent}");
             assert_eq!(object.history.tips(), BTreeSet::from([root.id]));
         }
+    }
+
+    #[test]
+    fn manifests_must_match_the_requested_type() {
+        let (_dir, repo) = setup();
+        let root = store(&repo, vec![], "root");
+        let other = "com.example.bar".parse().unwrap();
+        assert!(
+            get_from_objects::<NonEmpty<Entry>, _>(
+                &repo,
+                &other,
+                &root.id.into(),
+                &objects(root.id),
+            )
+            .unwrap()
+            .is_none()
+        );
+
+        let wrong = store_as(&repo, vec![root.id], "wrong", "com.example.bar");
+        let child = store(&repo, vec![root.id, wrong.id], "child");
+        let get = |tip| {
+            get_from_objects::<NonEmpty<Entry>, _>(
+                &repo,
+                root.type_name(),
+                &root.id.into(),
+                &objects(tip),
+            )
+            .unwrap()
+        };
+        assert!(get(wrong.id).is_none());
+
+        // The child also points directly to the root, but cannot apply
+        // because its other parent has the wrong type.
+        let object = get(child.id).unwrap();
+        assert_eq!(object.history.tips(), BTreeSet::from([root.id]));
+        assert_eq!(object.history.len(), 1);
     }
 
     #[test]
