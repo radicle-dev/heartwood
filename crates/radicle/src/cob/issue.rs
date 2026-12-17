@@ -1541,6 +1541,49 @@ mod test {
     }
 
     #[test]
+    fn clean_preserves_public_and_draft_ancestors() {
+        use crate::storage::SignRepository as _;
+        use crate::storage::git::cob::DraftStore;
+        use radicle_cob::info::unreachable_authors;
+
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let id = issues
+            .create(cob::Title::new("A").unwrap(), "A", &[], &[], [])
+            .unwrap()
+            .id;
+        let local = node.signer.public_key();
+        let reply = |signer: &SigningKey| {
+            let entry = store_entry(&repo, signer, vec![*id], close());
+            write_cob_ref(&repo, signer, &id, entry);
+            repo.sign_refs(signer).unwrap();
+            entry
+        };
+        let bob = reply(&SigningKey::mock(1));
+        let carol = reply(&SigningKey::mock(2));
+        let eve = SigningKey::mock(3);
+        reply(&eve);
+
+        // One COB ref depends indirectly on Bob's operation and the other
+        // directly on Carol's. Neither depends on Eve's.
+        let parent = store_entry(&repo, &node.signer, vec![bob], close());
+        let public = store_entry(&repo, &node.signer, vec![parent], close());
+        write_cob_ref(&repo, &node.signer, &id, public);
+        repo.sign_refs(&node.signer).unwrap();
+        let draft = store_entry(&repo, &node.signer, vec![carol], close());
+        let drafts = DraftStore::new(&*repo, *local);
+        cob::object::Storage::update(&drafts, local, &TYPENAME, &id, &draft).unwrap();
+
+        let missing = || unreachable_authors(&drafts, &TYPENAME, &id).unwrap();
+        // Our operation on Carol's branch is already unreachable.
+        let before = missing();
+        assert!(before.iter().all(|author| author == local));
+        let removed = repo.clean(local).unwrap();
+        assert!(removed.contains(eve.public_key()));
+        assert_eq!(missing(), before);
+    }
+
+    #[test]
     fn foreign_entries_are_not_part_of_the_object() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();

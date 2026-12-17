@@ -2,6 +2,9 @@ When we have signed refs in a repository, `rad clean` keeps our namespace
 and those of delegates of every accepted identity revision. We may still
 need a former delegate's votes to verify the identity history.
 
+`rad clean` also keeps an author's namespace if their COB ref establishes
+reachability for an operation in one of our COB histories.
+
 First let's look at what we have locally:
 
 ``` ~alice

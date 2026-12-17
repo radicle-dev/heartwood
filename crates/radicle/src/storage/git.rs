@@ -14,7 +14,7 @@ use std::{fs, io};
 
 use crate::cob::identity::TYPENAME as IDENTITY_TYPENAME;
 use crate::cob::object::{self, collaboration::get_from_objects};
-use crate::cob::{ObjectId, error, store};
+use crate::cob::{ObjectId, TypedId, error, store};
 use crate::git::canonical::Quorum;
 use crate::git::raw::ErrorExt as _;
 use crate::identity::doc::{DocError, GetPayload as _};
@@ -521,7 +521,31 @@ impl Repository {
         Ok(())
     }
 
-    /// Keep the local peer and delegates of every accepted identity revision.
+    /// Group our COB refs by object so we only load each COB once.
+    fn local_cob_tips(&self, local: &RemoteId) -> Result<BTreeMap<TypedId, Vec<Oid>>, Error> {
+        let mut tips = BTreeMap::<_, Vec<_>>::new();
+        for (name, tip) in self.references_of(local)? {
+            let name = name.as_str();
+            let Some(suffix) = name
+                .strip_prefix("refs/cobs/")
+                .or_else(|| name.strip_prefix("refs/drafts/cobs/"))
+            else {
+                continue;
+            };
+            let Some((typename, id)) = suffix.split_once('/') else {
+                continue;
+            };
+            let (Ok(type_name), Ok(id)) = (typename.parse(), id.parse()) else {
+                log::warn!(target: "storage", "Skipping invalid COB reference '{name}'");
+                continue;
+            };
+            tips.entry(TypedId { type_name, id }).or_default().push(tip);
+        }
+        Ok(tips)
+    }
+
+    /// Keep the local peer, delegates of every accepted identity revision
+    /// and authors whose refs establish reachability in our COB histories.
     ///
     /// N.b. failure to delete remotes or references will not result
     /// in an early exit. Instead, this method continues to delete the
@@ -529,12 +553,23 @@ impl Repository {
     pub fn clean(&self, local: &RemoteId) -> Result<Vec<RemoteId>, RepositoryError> {
         // Refuse to prune if the stored head is no longer accepted.
         self.identity_doc()?;
-        let delegates = self
+        let mut keep = self
             .identity()?
             .revisions()
             .filter(|rev| rev.is_accepted())
             .flat_map(|rev| rev.delegates().iter().map(|did| **did))
             .collect::<BTreeSet<_>>();
+        keep.insert(*local);
+        // Check all of our histories before deleting any namespace.
+        for (TypedId { type_name, id }, tips) in self.local_cob_tips(local)? {
+            let refs = object::Storage::objects(self, &type_name, &id)
+                .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })
+                .map_err(store::Error::from)?;
+            keep.extend(object::info::required_authors(
+                self, &type_name, &id, &refs, &tips,
+            ));
+        }
+
         let mut deleted = Vec::new();
         for id in self.remote_ids()? {
             let id = match id {
@@ -545,8 +580,7 @@ impl Repository {
                 }
             };
 
-            // N.b. it is fatal to delete local or delegates
-            if *local == id || delegates.contains(&id) {
+            if keep.contains(&id) {
                 continue;
             }
 

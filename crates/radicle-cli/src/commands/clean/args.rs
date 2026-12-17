@@ -8,7 +8,9 @@ const LONG_ABOUT: &str = r#"
 Removes all unused remotes from a repository.
 
 Keeps local references, and those of delegates.
-Removes the other remote references.
+References of delegates may still be needed to verify the identity history.
+Also keeps references for authors whose COB refs are still needed.
+Removes the other remotes.
 
 If there are no local signed references,
 removes the entire repository.
