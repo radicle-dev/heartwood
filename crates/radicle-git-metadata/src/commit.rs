@@ -12,8 +12,9 @@ use trailers::{OwnedTrailer, Trailer};
 
 use crate::author::Author;
 
-/// A git commit in its object description form, i.e. the output of
-/// `git cat-file` for a commit object.
+/// The owned fields of a Git commit. Formatting reconstructs the commit
+/// Use [`ParsedCommit`] to retain the original encoding when reading a
+/// commit.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CommitData<Tree, Parent> {
     tree: Tree,
@@ -88,11 +89,6 @@ impl<Tree, Parent> CommitData<Tree, Parent> {
         self.headers.signatures()
     }
 
-    pub fn strip_signatures(mut self) -> Self {
-        self.headers.strip_signatures();
-        self
-    }
-
     /// The [`Headers`] found in this commit.
     ///
     /// Note: these do not include `tree`, `parent`, `author`, and `committer`.
@@ -107,11 +103,11 @@ impl<Tree, Parent> CommitData<Tree, Parent> {
 
     /// Push a header to the end of the headers section.
     pub fn push_header(&mut self, name: &str, value: &str) {
-        self.headers.push(name, value.trim());
+        self.headers.push(name, value);
     }
 
-    pub fn trailers(&self) -> impl Iterator<Item = &OwnedTrailer> {
-        self.trailers.iter()
+    pub fn trailers<'a>(&'a self) -> impl Iterator<Item = Trailer<'a>> {
+        self.trailers.iter().map(Into::into)
     }
 
     /// Convert the `CommitData::tree` into a value of type `U`. The
@@ -160,30 +156,7 @@ impl<Tree, Parent> CommitData<Tree, Parent> {
     }
 }
 
-impl<Tree, Parent> CommitData<Tree, Parent>
-where
-    Tree: str::FromStr,
-    Parent: str::FromStr,
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
-{
-    /// Parse a [`CommitData`] from its raw git object bytes.
-    ///
-    /// This is the inverse of the [`fmt::Display`] implementation. The bytes
-    /// are expected to be valid UTF-8 and in the standard git commit object
-    /// format produced by `git cat-file -p <commit>`.
-    ///
-    /// Trailers are detected by scanning the last paragraph of the message
-    /// body (the section after the final blank line). If every non-empty line
-    /// in that paragraph is a valid `Token: value` pair, those lines are
-    /// parsed as trailers and stored separately; otherwise the whole body is
-    /// kept as the message with no trailers.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParseError> {
-        let s = str::from_utf8(bytes).map_err(ParseError::Utf8)?;
-        parse::parse(s)
-    }
-}
-
+/// Parsing into owned fields discards the original encoding.
 impl<Tree, Parent> FromStr for CommitData<Tree, Parent>
 where
     Tree: str::FromStr,
@@ -194,12 +167,12 @@ where
     type Err = ParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        parse::parse(s)
+        parse::parse(s).map(ParsedCommit::into_data)
     }
 }
 
 impl<Tree: fmt::Display, Parent: fmt::Display> fmt::Display for CommitData<Tree, Parent> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "tree {}", self.tree)?;
         for parent in self.parents.iter() {
             writeln!(f, "parent {parent}")?;
@@ -221,5 +194,80 @@ impl<Tree: fmt::Display, Parent: fmt::Display> fmt::Display for CommitData<Tree,
             writeln!(f, "{}", Trailer::from(trailer).display(": "))?;
         }
         Ok(())
+    }
+}
+
+/// A Git commit that borrows its original encoding. Displaying it preserves
+/// every byte. The parsed fields are read-only until [`Self::into_data`]
+/// discards the original encoding.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ParsedCommit<'a, Tree, Parent> {
+    raw: &'a str,
+    data: CommitData<Tree, Parent>,
+}
+
+impl<'a, Tree, Parent> ParsedCommit<'a, Tree, Parent>
+where
+    Tree: str::FromStr,
+    Parent: str::FromStr,
+    Tree::Err: std::error::Error + Send + Sync + 'static,
+    Parent::Err: std::error::Error + Send + Sync + 'static,
+{
+    /// Parse a [`ParsedCommit`] from its raw git object bytes.
+    ///
+    /// This is the inverse of the [`fmt::Display`] implementation. The bytes
+    /// are expected to be valid UTF-8 and in the standard git commit object
+    /// format produced by `git cat-file -p <commit>`.
+    ///
+    /// Trailers are detected by scanning the last paragraph of the message
+    /// body (the section after the final blank line). If every non-empty line
+    /// in that paragraph is a valid `Token: value` pair, those lines are
+    /// parsed as trailers and stored separately; otherwise the whole body is
+    /// kept as the message with no trailers.
+    pub fn from_bytes(bytes: &'a [u8]) -> Result<Self, ParseError> {
+        let s = str::from_utf8(bytes).map_err(ParseError::Utf8)?;
+        parse::parse(s)
+    }
+}
+
+impl<Tree, Parent> ParsedCommit<'_, Tree, Parent> {
+    /// Return the owned fields for editing or storage.
+    pub fn into_data(self) -> CommitData<Tree, Parent> {
+        self.data
+    }
+
+    /// Return the signed payload by removing only the `gpgsig` headers
+    /// and their continuation lines. Preserve all other bytes, including
+    /// whitespace in the message and trailers.
+    pub fn unsigned_bytes(&self) -> Vec<u8> {
+        let (header, body) = self.raw.split_once("\n\n").expect("parsed commit");
+        let mut unsigned = Vec::with_capacity(self.raw.len());
+        let mut signature = false;
+        for line in header.split('\n') {
+            if !line.starts_with(' ') {
+                signature = line.starts_with("gpgsig ");
+            }
+            if !signature {
+                unsigned.extend_from_slice(line.as_bytes());
+                unsigned.push(b'\n');
+            }
+        }
+        unsigned.push(b'\n');
+        unsigned.extend_from_slice(body.as_bytes());
+        unsigned
+    }
+}
+
+impl<Tree, Parent> std::ops::Deref for ParsedCommit<'_, Tree, Parent> {
+    type Target = CommitData<Tree, Parent>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
+impl<Tree, Parent> fmt::Display for ParsedCommit<'_, Tree, Parent> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.raw)
     }
 }

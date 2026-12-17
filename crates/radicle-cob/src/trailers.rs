@@ -35,10 +35,10 @@ impl CommitTrailer {
     }
 }
 
-impl TryFrom<&Trailer<'_>> for CommitTrailer {
+impl TryFrom<Trailer<'_>> for CommitTrailer {
     type Error = error::InvalidResourceTrailer;
 
-    fn try_from(Trailer { value, token }: &Trailer<'_>) -> Result<Self, Self::Error> {
+    fn try_from(Trailer { value, token }: Trailer<'_>) -> Result<Self, Self::Error> {
         let oid = value.as_ref().parse::<oid::Oid>()?;
         if token.deref() == "Rad-Resource" {
             Ok(CommitTrailer::Resource(oid))
@@ -47,14 +47,6 @@ impl TryFrom<&Trailer<'_>> for CommitTrailer {
         } else {
             Err(Self::Error::WrongToken)
         }
-    }
-}
-
-impl TryFrom<&OwnedTrailer> for CommitTrailer {
-    type Error = error::InvalidResourceTrailer;
-
-    fn try_from(trailer: &OwnedTrailer) -> Result<Self, Self::Error> {
-        Self::try_from(&Trailer::from(trailer))
     }
 }
 

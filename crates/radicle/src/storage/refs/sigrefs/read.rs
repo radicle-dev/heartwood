@@ -12,7 +12,7 @@ use std::path::Path;
 use crypto::{PublicKey, VerifyingKey, signature};
 use nonempty::NonEmpty;
 use radicle_core::{NodeId, RepoId};
-use radicle_git_metadata::commit::CommitData;
+use radicle_git_metadata::commit::{CommitData, ParsedCommit};
 use radicle_oid::Oid;
 
 use crate::git;
@@ -460,7 +460,15 @@ impl<'a, Repo: object::Reader> CommitReader<'a, Repo> {
     }
 
     pub(super) fn read(self) -> Result<Commit, error::Commit> {
-        let commit = self.read_commit_data()?;
+        let bytes = self
+            .repository
+            .read_commit(&self.commit)
+            .map_err(error::Commit::Read)?
+            .ok_or(error::Commit::Missing { oid: self.commit })?;
+        let commit = ParsedCommit::from_bytes(&bytes).map_err(|err| error::Commit::Parse {
+            oid: self.commit,
+            source: err,
+        })?;
         let Tree { refs, signature } = TreeReader::new(self.commit, self.repository)
             .read()
             .map_err(error::Commit::Tree)?;
@@ -475,18 +483,6 @@ impl<'a, Repo: object::Reader> CommitReader<'a, Repo> {
             refs,
             signature,
             identity_root,
-        })
-    }
-
-    fn read_commit_data(&self) -> Result<CommitData<Oid, Oid>, error::Commit> {
-        let bytes = self
-            .repository
-            .read_commit(&self.commit)
-            .map_err(error::Commit::Read)?
-            .ok_or(error::Commit::Missing { oid: self.commit })?;
-        CommitData::from_bytes(&bytes).map_err(|err| error::Commit::Parse {
-            oid: self.commit,
-            source: err,
         })
     }
 

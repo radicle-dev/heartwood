@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use crate::author::Author;
 
 use super::{
-    CommitData,
+    CommitData, ParsedCommit,
     headers::Headers,
     trailers::{OwnedTrailer, Token, Trailer},
 };
@@ -37,30 +37,46 @@ pub enum ParseError {
 
 pub(super) fn parse<Tree: std::str::FromStr, Parent: std::str::FromStr>(
     commit: &str,
-) -> Result<CommitData<Tree, Parent>, ParseError>
+) -> Result<ParsedCommit<'_, Tree, Parent>, ParseError>
 where
     Tree::Err: std::error::Error + Send + Sync + 'static,
     Parent::Err: std::error::Error + Send + Sync + 'static,
 {
-    // The header and body are separated by the first blank line.
-    let (header, body) = commit.split_once("\n\n").ok_or(ParseError::InvalidFormat {
-        reason: "commit headers and body must be separated by a blank line",
-    })?;
+    ParsedCommit::parse_with(commit, |body| Ok(parse_body(body)))
+}
 
-    let (tree, parents, author, committer, headers) =
-        parse_headers::<Tree, Parent, Author>(header)?;
+impl<'a, Tree: std::str::FromStr, Parent: std::str::FromStr> ParsedCommit<'a, Tree, Parent>
+where
+    Tree::Err: std::error::Error + Send + Sync + 'static,
+    Parent::Err: std::error::Error + Send + Sync + 'static,
+{
+    /// Parse a commit with a custom message and trailer parser. Displaying
+    /// the result preserves the original bytes regardless of trailer syntax.
+    pub fn parse_with<E: From<ParseError>>(
+        commit: &'a str,
+        parse_body: impl FnOnce(&str) -> Result<(String, Vec<OwnedTrailer>), E>,
+    ) -> Result<Self, E> {
+        // The header and body are separated by the first blank line.
+        let (header, body) = commit.split_once("\n\n").ok_or(ParseError::InvalidFormat {
+            reason: "commit headers and body must be separated by a blank line",
+        })?;
 
-    let (message, trailers) = parse_body(body);
+        let (tree, parents, author, committer, headers) =
+            parse_headers::<Tree, Parent, Author>(header)?;
 
-    Ok(CommitData {
-        tree,
-        parents,
-        author,
-        committer,
-        headers,
-        message,
-        trailers,
-    })
+        let (message, trailers) = parse_body(body)?;
+
+        let data = CommitData {
+            tree,
+            parents,
+            author,
+            committer,
+            headers,
+            message,
+            trailers,
+        };
+        Ok(Self { raw: commit, data })
+    }
 }
 
 fn parse_headers<Tree: std::str::FromStr, Parent: std::str::FromStr, Signature: std::str::FromStr>(

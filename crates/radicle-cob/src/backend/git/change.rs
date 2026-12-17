@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use metadata::author::Author;
 use metadata::commit::headers::Headers;
-use metadata::commit::trailers::OwnedTrailer;
+use metadata::commit::trailers::{OwnedTrailer, Trailer};
 use nonempty::NonEmpty;
 use oid::Oid;
 
@@ -20,7 +20,7 @@ use crate::{
     trailers,
 };
 
-use super::commit::Commit;
+use super::commit::{self, Commit};
 
 /// Name of the COB manifest file.
 pub const MANIFEST_BLOB_NAME: &str = "manifest";
@@ -184,7 +184,9 @@ impl change::Storage for git2::Repository {
     }
 
     fn load(&self, id: Self::ObjectId) -> Result<Entry, Self::LoadError> {
-        let commit = super::commit::Commit::read(self, id)?;
+        let odb = self.odb().map_err(commit::error::Read::from)?;
+        let object = odb.read(id.into()).map_err(commit::error::Read::from)?;
+        let commit = commit::parse(object.data())?;
         let timestamp = commit.committer().time.seconds() as u64;
         let trailers = parse_trailers(commit.trailers())?;
         let (resources, related): (Vec<_>, Vec<_>) = trailers.iter().partition(|t| match t {
@@ -241,7 +243,7 @@ impl change::Storage for git2::Repository {
 }
 
 fn parse_trailers<'a>(
-    trailers: impl Iterator<Item = &'a OwnedTrailer>,
+    trailers: impl Iterator<Item = Trailer<'a>>,
 ) -> Result<Vec<trailers::CommitTrailer>, error::Load> {
     let mut parsed = Vec::new();
     for trailer in trailers {
@@ -392,7 +394,7 @@ fn write_commit(
         (author, timestamp)
     };
 
-    let oid = Commit::new(
+    let commit = Commit::new(
         tree.id().into(),
         parents,
         author.clone(),
@@ -400,8 +402,8 @@ fn write_commit(
         headers,
         message,
         trailers,
-    )
-    .write(repo)?;
+    );
+    let oid = commit::write(repo, &commit)?;
 
     Ok((oid, timestamp as u64))
 }
