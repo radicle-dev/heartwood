@@ -5,7 +5,7 @@ use anyhow::anyhow;
 use radicle::cob;
 use radicle::identity::{Identity, Visibility};
 use radicle::node::Handle as _;
-use radicle::storage::{SignRepository, ValidateRepository, WriteRepository, WriteStorage};
+use radicle::storage::{SignRepository, WriteRepository, WriteStorage};
 
 use crate::terminal as term;
 use crate::terminal::args::rid_or_cwd;
@@ -51,14 +51,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     identity.update(cob::Title::new("Publish repository").unwrap(), "", &doc)?;
     repo.set_identity_head_to(identity.current)?;
     repo.sign_refs(&signer)?;
-    let validations = repo.validate()?;
 
-    if !validations.is_empty() {
-        for err in validations {
-            term::error(format!("validation error: {err}"));
-        }
-        anyhow::bail!("fatal: repository storage is corrupt");
-    }
     let mut node = radicle::Node::new(profile.socket_from_env());
     let spinner = term::spinner("Updating inventory..");
 
