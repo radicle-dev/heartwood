@@ -659,6 +659,31 @@ impl Repository {
                 });
         Ok(remotes)
     }
+
+    fn is_historically_signed_cob(
+        &self,
+        remote: &Remote,
+        refname: &git::fmt::RefString,
+        oid: Oid,
+    ) -> bool {
+        let Some(qualified) = refname.qualified() else {
+            return false;
+        };
+        if !qualified.as_str().starts_with("refs/cobs/") {
+            return false;
+        }
+        let mut next = remote.refs.parent().copied();
+        while let Some(commit) = next {
+            let Ok(Some(signed)) = SignedRefs::load_at(commit, remote.id(), self) else {
+                break;
+            };
+            if let Some(target) = signed.refs().get(&qualified) {
+                return target == oid;
+            }
+            next = signed.parent().copied();
+        }
+        false
+    }
 }
 
 impl RemoteRepository for Repository {
@@ -716,7 +741,7 @@ impl ValidateRepository for Repository {
                         actual: oid,
                     });
                 }
-            } else {
+            } else if !self.is_historically_signed_cob(remote, &refname, oid) {
                 failures.push(Validation::UnsignedRef(refname));
             }
         }

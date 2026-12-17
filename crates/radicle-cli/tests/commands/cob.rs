@@ -144,6 +144,8 @@ fn cob_replication() {
 
 #[test]
 fn cob_deletion() {
+    use radicle::issue::cache::Issues as _;
+
     let mut environment = Environment::new();
     let working = tempfile::tempdir().unwrap();
     let mut alice = environment.node("alice");
@@ -190,6 +192,7 @@ fn cob_deletion() {
     let mut alice_issues =
         radicle::cob::issue::Cache::no_cache(&alice_repo, &alice.signer).unwrap();
     alice_issues.remove(&issue_id).unwrap();
+    assert!(alice_issues.get(&issue_id).unwrap().is_none());
 
     log::debug!(target: "test", "Removing issue..");
 

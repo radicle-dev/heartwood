@@ -21,7 +21,9 @@
 //!   3. [`DataRefs`]: fetches the `Oid`s for each reference listed in
 //!      the `rad/sigrefs` for each fetched peer in the
 //!      [`SpecialRefs`] stage. Additionally, any references that have
-//!      been removed from `rad/sigrefs` are marked for deletion.
+//!      been removed from `rad/sigrefs` are marked for deletion, except
+//!      for `refs/rad/`. After validation we retain the COB refs needed
+//!      for reachability from surviving tips.
 //!
 //! ### Pull
 //!

@@ -109,6 +109,10 @@ $ rad patch delete [=id:7]
 ✓ Synced with 2 seed(s)
 ```
 
+Alice's reply builds on Bob's earlier comment. Both Alice and the seed
+keep Bob's ref to establish reachability for that comment. His ref also
+includes his later review.
+
 ``` ~alice
 $ rad patch show [=id:7] -v
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -127,18 +131,35 @@ $ rad patch show [=id:7] -v
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ ● Revision [=id                                   ] with range [=base                                 ]..[=code][=code_tail                     ] by alice (you) now │
 │ ↑ Revision [=v2                                   ] with range [=base                                 ]..[=mit][=mit_tail                       ] by alice (you) now │
+│   └─ ✓ accepted by bob [=bob                                          ] now                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
-If Alice also decides to delete the patch, then any seeds that have synced with
-Alice should no longer have the patch:
+Alice still sees Bob's review. Even if Alice also deletes her ref, the seed
+retains the last patch tips it fetched from both authors.
 
 ``` ~alice
 $ rad patch delete [=id:7]
 ✓ Synced with 2 seed(s)
 ```
 
-``` ~seed (fails)
+``` ~seed
 $ rad patch show --repo rad:[=repo] [=id:7] -v
-✗ Error: Patch `[=id]` not found
+╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Title    Define LICENSE for project                                                                                                                                                                             │
+│ Patch    [=id                                   ]                                                                                                                                                               │
+│ Author   alice [=alice                                        ]                                                                                                                                                 │
+│ Head     [=mit][=mit_tail                       ]                                                                                                                                                               │
+│ Base     [=base                                 ]                                                                                                                                                               │
+│ Target   refs/heads/master                                                                                                                                                                                      │
+│ Commits  ahead 2, behind 0                                                                                                                                                                                      │
+│ Status   draft                                                                                                                                                                                                  │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ [=mit ] Add MIT License                                                                                                                                                                                         │
+│ [=code] Introduce license                                                                                                                                                                                       │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ● Revision [=id                                   ] with range [=base                                 ]..[=code][=code_tail                     ] by alice [=alice                                        ] now │
+│ ↑ Revision [=v2                                   ] with range [=base                                 ]..[=mit][=mit_tail                       ] by alice [=alice                                        ] now │
+│   └─ ✓ accepted by bob [=bob                                          ] now                                                                                                                                     │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::Instant;
 
 use gix_protocol::Handshake;
+use radicle::cob::{TypedId, object};
 use radicle::crypto::PublicKey;
-use radicle::git::{Oid, fmt::Qualified};
+use radicle::git::{Oid, fmt::Qualified, refs::storage::cob_with_namespace};
 use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage::git::Repository;
+use radicle::storage::git::cob::DraftStore;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
 use radicle::storage::{self, WriteRepository as _};
 use radicle::storage::{
@@ -50,6 +52,8 @@ pub mod error {
 
     #[derive(Debug, Error)]
     pub enum Protocol {
+        #[error("failed to read COB refs before pruning")]
+        CobRefs(#[from] radicle::storage::git::cob::ObjectsError),
         #[error(transparent)]
         Ancestry(#[from] repository::error::Ancestry),
         #[error(transparent)]
@@ -174,6 +178,59 @@ pub struct FetchState {
 }
 
 impl FetchState {
+    /// Keep the author refs needed for reachability from surviving COB refs.
+    fn preserve_cob_refs(
+        &mut self,
+        repo: &Repository,
+        local: PublicKey,
+    ) -> Result<(), error::Protocol> {
+        let mut affected = BTreeMap::new();
+        for update in self.tips.values().flatten() {
+            if let Update::Prune { name, .. } = update {
+                let suffix = name.strip_namespace();
+                if let Ok(Some(object)) = TypedId::from_qualified(&suffix)
+                    && suffix.as_str() == format!("refs/cobs/{object}")
+                {
+                    affected.entry(suffix).or_insert((object, Vec::new()));
+                }
+            }
+        }
+        if affected.is_empty() {
+            return Ok(());
+        }
+
+        // Overlay all validated updates at once. Neither a deleted tip
+        // nor the old target of a replaced ref should protect a deletion.
+        let mut changed = HashSet::new();
+        for update in self.tips.values().flatten() {
+            let name = update.refname();
+            if let Some((_, tips)) = affected.get_mut(&name.strip_namespace()) {
+                changed.insert(name.as_str());
+                if let Update::Direct { target, .. } = update {
+                    tips.push(*target);
+                }
+            }
+        }
+
+        let drafts = DraftStore::new(repo, local);
+        let mut keep = BTreeSet::new();
+        for (TypedId { type_name, id }, mut tips) in affected.into_values() {
+            let refs = object::Storage::objects(&drafts, &type_name, &id)?;
+            tips.extend(
+                refs.iter()
+                    .filter(|r| !changed.contains(r.name.as_str()))
+                    .map(|r| r.target.id),
+            );
+            for author in object::info::required_authors(repo, &type_name, &id, &refs, &tips) {
+                keep.insert(cob_with_namespace(&author, &type_name, &id));
+            }
+        }
+        for updates in self.tips.values_mut() {
+            updates.retain(|up| !matches!(up, Update::Prune { name, .. } if keep.contains(name)));
+        }
+        Ok(())
+    }
+
     /// Remove all tips associated with this `remote` in the
     /// `FetchState`.
     pub fn prune(&mut self, remote: &PublicKey) {
@@ -718,6 +775,7 @@ impl FetchState {
         // N.b. only apply to Git repository if there are enough valid
         // delegates that pass the threshold.
         if valid_delegates.len() >= threshold {
+            self.preserve_cob_refs(handle.repository(), *handle.local())?;
             let applied = repository::update(
                 handle.repository(),
                 self.tips

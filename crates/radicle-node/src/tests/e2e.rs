@@ -643,6 +643,105 @@ fn missing_remote() {
 }
 
 #[test]
+fn fetch_preserves_only_required_cob_refs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let bob = Node::init(tmp.path(), config::relay("bob"), 37);
+    let rid = alice.project("acme", "");
+    let mut alice = alice.spawn();
+    let mut bob = bob.spawn();
+    let issue = alice.issue(rid, Title::new("Bug").unwrap(), "Details");
+    let draft = alice.issue(rid, Title::new("Draft").unwrap(), "Details");
+    let source = alice.storage.repository(rid).unwrap();
+    let carol = SigningKey::mock(98);
+    let mut issues = issue::Cache::no_cache(&source, &carol).unwrap();
+    let other = *issues
+        .create(Title::new("Other").unwrap(), "Details", &[], &[], [])
+        .unwrap()
+        .id();
+    let comment = |signer: &SigningKey, id| {
+        let mut issues = issue::Cache::no_cache(&source, signer).unwrap();
+        let mut issue = issues.get_mut(id).unwrap();
+        let root = *issue.root().0;
+        issue.comment("Reply", root, vec![]).unwrap();
+    };
+    comment(&alice.signer, &other);
+    let name = |id| {
+        git::refs::storage::cob_with_namespace(&alice.id, &issue::TYPENAME, id).strip_namespace()
+    };
+    let cob = name(&issue);
+    let unused = name(&other);
+    let drafted = name(&draft);
+    // Carol initially depends on Alice's reply to the other issue.
+    comment(&carol, &other);
+    let branch = git::fmt::qualified!("refs/heads/topic");
+    alice.commit_to(rid, &branch);
+
+    bob.connect(&alice);
+    converge([&alice, &bob]);
+    bob.handle.seed(rid, Scope::All).unwrap();
+    let mut fetch = || {
+        bob.handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .success()
+            .unwrap();
+    };
+    fetch();
+    let repo = bob.storage.repository(rid).unwrap();
+    let tip = repo.reference_oid(&alice.id, &cob).unwrap();
+    assert!(repo.reference_oid(&alice.id, &unused).is_ok());
+    assert_ne!(
+        repo.reference_oid(carol.public_key(), &unused).unwrap(),
+        *other
+    );
+    assert!(repo.reference_oid(&alice.id, &branch).is_ok());
+
+    // Only Bob's COB ref needs this tip.
+    let drafts = radicle::storage::git::cob::DraftStore::new(&repo, bob.id);
+    cob::object::Storage::update(&drafts, &bob.id, &issue::TYPENAME, &draft, &draft).unwrap();
+
+    // Carol replaces her tip on the other issue and replies to the first
+    // one in the same fetch as Alice's deletions. Only the new tips count.
+    cob::object::Storage::update(
+        &source,
+        carol.public_key(),
+        &issue::TYPENAME,
+        &other,
+        &other,
+    )
+    .unwrap();
+    comment(&carol, &issue);
+    for name in [&cob, &unused, &drafted, &branch] {
+        source.reference(&alice.id, name).unwrap().delete().unwrap();
+    }
+    source.sign_refs(&alice.signer).unwrap();
+
+    fetch();
+    assert!(repo.reference_oid(carol.public_key(), &cob).is_ok());
+    assert_eq!(repo.reference_oid(&alice.id, &cob).unwrap(), tip);
+    assert_eq!(repo.reference_oid(&alice.id, &drafted).unwrap(), *draft);
+    assert_eq!(
+        repo.reference_oid(carol.public_key(), &unused).unwrap(),
+        *other
+    );
+    assert!(matches!(repo.reference_oid(&alice.id, &unused), Err(e) if e.is_not_found()));
+    assert!(matches!(repo.reference_oid(&alice.id, &branch), Err(e) if e.is_not_found()));
+
+    // Once both COB refs are up for deletion, neither protects the other.
+    source
+        .reference(carol.public_key(), &cob)
+        .unwrap()
+        .delete()
+        .unwrap();
+    source.sign_refs(&carol).unwrap();
+    fetch();
+    for author in [&alice.id, carol.public_key()] {
+        assert!(matches!(repo.reference_oid(author, &cob), Err(e) if e.is_not_found()));
+    }
+}
+
+#[test]
 fn fetch_preserve_owned_refs() {
     let tmp = tempfile::tempdir().unwrap();
     let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
