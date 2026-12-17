@@ -59,7 +59,8 @@ where
             Signature = crypto::Signature,
         >,
 {
-    ChangeGraph::load(storage, objects.iter(), typename, oid)
+    let (graph, _) = ChangeGraph::load(storage, objects, typename, oid);
+    graph
         .map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate))
         .transpose()
 }

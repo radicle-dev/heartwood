@@ -1,7 +1,8 @@
 // Copyright © 2021 The Radicle Link Contributors
 
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
-use std::{cmp::Ordering, collections::BTreeSet};
 
 use dag::Dag;
 use oid::Oid;
@@ -29,15 +30,62 @@ pub(super) struct ChangeGraph {
     graph: Dag<Oid, Entry>,
 }
 
+/// Walk the tips and their COB dependencies once, including all merge parents.
+fn ancestors(graph: &Dag<Oid, Entry>, mut tips: Vec<Oid>) -> impl Iterator<Item = &Entry> {
+    let mut visited = BTreeSet::new();
+    std::iter::from_fn(move || {
+        while let Some(id) = tips.pop() {
+            if visited.insert(id)
+                && let Some(node) = graph.get(&id)
+            {
+                tips.extend(node.dependencies.iter().copied());
+                return Some(&node.value);
+            }
+        }
+        None
+    })
+}
+
+/// Only an author's public ref for this object can vouch for their changes.
+/// Trust the supplied snapshot of local refs and refs verified at fetch time.
+fn public_tips(
+    refs: &object::Objects,
+    typename: &TypeName,
+    oid: &ObjectId,
+) -> impl Iterator<Item = (crypto::PublicKey, Oid)> {
+    let expected = format!("refs/cobs/{typename}/{oid}");
+    refs.iter().filter_map(move |tip| {
+        let name = tip.name.to_namespaced()?;
+        if name.strip_namespace().as_str() != expected {
+            return None;
+        }
+        Some((name.namespace().parse().ok()?, tip.target.id))
+    })
+}
+
+/// A tree signature leaves the parents of a change unsigned.
+#[derive(Default)]
+struct ChangesByAuthor {
+    by_author: BTreeMap<crypto::PublicKey, BTreeSet<Oid>>,
+}
+
+impl ChangesByAuthor {
+    fn record(&mut self, entry: &Entry) {
+        self.by_author
+            .entry(*entry.author())
+            .or_default()
+            .insert(entry.id);
+    }
+}
+
 impl ChangeGraph {
-    /// Load the change graph from the underlying git store by walking
-    /// backwards from references to the object
-    pub(crate) fn load<'a, S>(
+    /// Load the graph and report all authors with unreachable changes.
+    pub(crate) fn load<S>(
         storage: &S,
-        tip_refs: impl Iterator<Item = &'a object::Reference> + 'a,
+        refs: &object::Objects,
         typename: &TypeName,
         oid: &ObjectId,
-    ) -> Option<ChangeGraph>
+    ) -> (Option<Self>, BTreeSet<crypto::PublicKey>)
     where
         S: change::Storage<
                 ObjectId = Oid,
@@ -46,18 +94,86 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
-        let tip_refs = tip_refs.collect::<Vec<_>>();
+        let mut changes = ChangesByAuthor::default();
+        let tips = refs.iter().map(|r| r.target.id);
+        let graph = Self::load_raw(storage, typename, oid, tips, |entry| changes.record(entry));
+        let mut pending = changes.by_author;
 
-        if log::log_enabled!(log::Level::Debug) {
-            log::debug!(target: "cob", "Loading object of type {typename} at {oid}.");
-        } else if log::log_enabled!(log::Level::Trace) {
-            log::trace!(target: "cob", "Loading object of type {typename} at {oid} from tips {}.", tip_refs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(", "));
+        for (author, tip) in public_tips(refs, typename, oid) {
+            if pending.is_empty() {
+                break;
+            }
+            let Some(ids) = pending.get_mut(&author) else {
+                continue;
+            };
+            for entry in ancestors(&graph, vec![tip]) {
+                ids.remove(&entry.id);
+                if ids.is_empty() {
+                    pending.remove(&author);
+                    break;
+                }
+            }
         }
 
-        let mut graph: Dag<Oid, Entry> = Dag::new();
+        let has_root = graph.roots().next().is_some();
+        let graph = has_root.then_some(Self {
+            object_id: *oid,
+            graph,
+        });
+        (graph, pending.into_keys().collect())
+    }
 
-        // Populate the initial set of node ids from the refs we have
-        let mut child_ids = Vec::from_iter(tip_refs.into_iter().map(|r| r.target.id));
+    /// A single covered change in the protected history makes a ref necessary.
+    pub(crate) fn required_authors(
+        storage: &impl crate::Store,
+        typename: &TypeName,
+        oid: &ObjectId,
+        refs: &object::Objects,
+        tips: &[Oid],
+    ) -> BTreeSet<crypto::PublicKey> {
+        if tips.is_empty() {
+            return BTreeSet::new();
+        }
+
+        // A draft or incoming tip may have no corresponding public ref.
+        let roots = refs.iter().map(|r| r.target.id).chain(tips.iter().copied());
+        let graph = Self::load_raw(storage, typename, oid, roots, |_| {});
+        let mut protected = ChangesByAuthor::default();
+        for entry in ancestors(&graph, tips.to_vec()) {
+            protected.record(entry);
+        }
+
+        public_tips(refs, typename, oid)
+            .filter_map(|(author, tip)| {
+                let ids = protected.by_author.get(&author)?;
+                ancestors(&graph, vec![tip])
+                    .any(|entry| ids.contains(&entry.id))
+                    .then_some(author)
+            })
+            .collect()
+    }
+
+    /// Load all COB dependencies before checking reachability or evaluating changes.
+    fn load_raw<S>(
+        storage: &S,
+        typename: &TypeName,
+        oid: &ObjectId,
+        tips: impl Iterator<Item = Oid>,
+        mut visit: impl FnMut(&Entry),
+    ) -> Dag<Oid, Entry>
+    where
+        S: change::Storage<
+                ObjectId = Oid,
+                Parent = Oid,
+                PublicKey = crypto::PublicKey,
+                Signature = crypto::Signature,
+            >,
+    {
+        let mut child_ids = Vec::from_iter(tips);
+        log::debug!(target: "cob", "Loading object of type {typename} at {oid}.");
+        log::trace!(target: "cob", "Loading {typename}/{oid} from tips {child_ids:?}.");
+
+        let mut graph = Dag::new();
         let mut edges_to_add = Vec::new();
 
         while let Some(child_id) = child_ids.pop() {
@@ -72,6 +188,7 @@ impl ChangeGraph {
                         log::debug!(target: "cob", "Skipping {child_id}: expected {typename}, found {}", change.type_name());
                         continue;
                     }
+                    visit(&change);
                     for parent_id in &change.parents {
                         edges_to_add.push((child_id, *parent_id));
                         child_ids.push(*parent_id);
@@ -96,12 +213,7 @@ impl ChangeGraph {
             }
         }
 
-        graph.roots().next()?;
-
-        Some(ChangeGraph {
-            object_id: *oid,
-            graph,
-        })
+        graph
     }
 
     /// Given a graph evaluate it to produce a collaborative object. This will

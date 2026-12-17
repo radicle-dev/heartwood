@@ -32,8 +32,8 @@ where
     let mut result = Vec::new();
     for (oid, tip_refs) in references {
         log::trace!(target: "cob", "Loading object '{oid}'");
-        let loaded = ChangeGraph::load(storage, tip_refs.iter(), typename, &oid)
-            .map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate));
+        let (graph, _) = ChangeGraph::load(storage, &tip_refs, typename, &oid);
+        let loaded = graph.map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate));
 
         match loaded {
             Some(Ok(obj)) => {

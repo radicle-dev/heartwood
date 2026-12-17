@@ -85,8 +85,8 @@ where
         .objects(typename, &object_id)
         .map_err(|err| error::Update::Refs { err: Box::new(err) })?;
 
-    let graph = ChangeGraph::load(storage, existing_refs.iter(), typename, &object_id)
-        .ok_or(error::Update::NoSuchObject)?;
+    let (graph, _) = ChangeGraph::load(storage, &existing_refs, typename, &object_id);
+    let graph = graph.ok_or(error::Update::NoSuchObject)?;
     let mut object: CollaborativeObject<T> =
         graph.evaluate(storage).map_err(error::Update::evaluate)?;
 

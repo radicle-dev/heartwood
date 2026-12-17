@@ -130,7 +130,7 @@ impl object::Storage for Storage {
         typename: &crate::TypeName,
         object_id: &ObjectId,
     ) -> Result<object::Objects, Self::ObjectsError> {
-        let glob = format!("refs/rad/*/cobs/{typename}/{object_id}");
+        let glob = format!("refs/namespaces/*/refs/cobs/{typename}/{object_id}");
         let remotes = self
             .raw
             .references_glob(&glob)?
@@ -147,21 +147,14 @@ impl object::Storage for Storage {
         typename: &crate::TypeName,
     ) -> Result<BTreeMap<ObjectId, object::Objects>, Self::TypesError> {
         let mut objects = BTreeMap::new();
-        for r in self.raw.references_glob("refs/rad/*")? {
-            let r = r?;
-            let name = r.name().unwrap();
-            println!("NAME: {name}");
-            let oid = r
-                .target()
-                .map(ObjectId::from)
-                .expect("BUG: the cob references should be direct");
-            if name.contains(typename.as_str()) {
-                let reference = Reference::try_from(r)?;
-                objects
-                    .entry(oid)
-                    .and_modify(|objs: &mut object::Objects| objs.push(reference.clone()))
-                    .or_insert_with(|| object::Objects::new(reference));
-            }
+        let glob = format!("refs/namespaces/*/refs/cobs/{typename}/*");
+        for r in self.raw.references_glob(&glob)? {
+            let reference = Reference::try_from(r?)?;
+            let (_, oid) = object::parse_refstr(&reference.name).unwrap();
+            objects
+                .entry(oid)
+                .or_insert_with(object::Objects::default)
+                .push(reference);
         }
         Ok(objects)
     }
@@ -173,9 +166,9 @@ impl object::Storage for Storage {
         object_id: &ObjectId,
         entry: &change::EntryId,
     ) -> Result<(), Self::UpdateError> {
-        let name = refname!("refs/rad")
+        let name = refname!("refs/namespaces")
             .join(Component::from(namespace))
-            .join(refname!("cobs"))
+            .join(refname!("refs/cobs"))
             .join::<Component>(typename.into())
             .join::<Component>(object_id.into());
         self.raw
@@ -189,9 +182,9 @@ impl object::Storage for Storage {
         typename: &crate::TypeName,
         object_id: &ObjectId,
     ) -> Result<(), Self::RemoveError> {
-        let name = refname!("refs/rad")
+        let name = refname!("refs/namespaces")
             .join(Component::from(namespace))
-            .join(refname!("cobs"))
+            .join(refname!("refs/cobs"))
             .join::<Component>(typename.into())
             .join::<Component>(object_id.into());
         self.raw.find_reference(&name)?.delete()?;

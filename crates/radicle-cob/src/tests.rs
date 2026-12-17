@@ -6,14 +6,23 @@ use crate::{ObjectId, TypeName, object, test::arbitrary::Invalid};
 
 #[cfg(feature = "git2")]
 mod git {
+    use std::collections::BTreeSet;
     use std::ops::ControlFlow;
 
     use crypto::PublicKey;
     use crypto::Signer as _;
     use crypto::SigningKey;
-
+    use metadata::author::{Author, Time};
+    use metadata::commit::CommitData;
+    use metadata::commit::headers::Headers;
+    use metadata::commit::trailers::OwnedTrailer;
     use nonempty::{NonEmpty, nonempty};
+    use oid::Oid;
 
+    use crate::change::Storage as _;
+    use crate::change::store::Manifest;
+    use crate::signatures::ExtendedSignature;
+    use crate::trailers::CommitTrailer;
     use crate::{
         Create, Entry, ObjectId, TypeName, Update, Updated, Version, create, get, list, update,
     };
@@ -221,7 +230,6 @@ mod git {
 
         assert_eq!(object.manifest.version, Version::new(2).unwrap());
         for entry in &object.object {
-            use crate::change::Storage as _;
             let stored = storage.load(entry.id).unwrap();
             assert_eq!(stored.manifest, object.manifest);
         }
@@ -250,6 +258,225 @@ mod git {
         assert_eq!(contents, vec![b"issue 1".to_vec(), b"issue 2".to_vec()]);
     }
 
+    struct Fixture {
+        storage: test::Storage,
+        signer: SigningKey,
+        resource: Oid,
+        typename: TypeName,
+    }
+
+    impl Fixture {
+        fn store_as(
+            &self,
+            signer: &SigningKey,
+            tips: Vec<Oid>,
+            contents: &[u8],
+            timestamp: i64,
+        ) -> Entry {
+            let repo = self.storage.as_raw();
+            let manifest = Manifest::new(self.typename.clone(), Version::default());
+            let mut root = repo.treebuilder(None).unwrap();
+            let manifest_oid = repo.blob(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+            root.insert("manifest", manifest_oid, git2::FileMode::Blob.into())
+                .unwrap();
+            let op_oid = repo.blob(contents).unwrap();
+            root.insert("0", op_oid, git2::FileMode::Blob.into())
+                .unwrap();
+            let tree_oid = root.write().unwrap();
+
+            let tree_sig = ExtendedSignature::try_sign(signer, tree_oid.as_bytes()).unwrap();
+            let mut headers = Headers::new();
+            headers.push("gpgsig", tree_sig.to_pem().unwrap().as_str());
+
+            let author = Author {
+                name: "Alice".to_string(),
+                email: "alice@example.com".to_string(),
+                time: Time::new(timestamp, 0),
+            };
+            let parents: Vec<git2::Oid> = tips
+                .iter()
+                .copied()
+                .chain(Some(self.resource))
+                .map(git2::Oid::from)
+                .collect();
+            let trailers: Vec<OwnedTrailer> = vec![CommitTrailer::Resource(self.resource).into()];
+            let commit = CommitData::new(
+                tree_oid,
+                parents,
+                author.clone(),
+                author,
+                headers,
+                "legacy com.example.foo".to_string(),
+                trailers,
+            );
+            let oid = self.write_raw_commit(&commit.to_string());
+            self.storage.load(oid).unwrap()
+        }
+
+        fn publish(&self, object: ObjectId, entry: Oid) {
+            self.publish_as(self.signer.public_key(), object, entry)
+        }
+
+        fn publish_as(&self, who: &PublicKey, object: ObjectId, entry: Oid) {
+            crate::object::Storage::update(&self.storage, who, &self.typename, &object, &entry)
+                .unwrap();
+        }
+
+        fn write_raw_commit(&self, data: &str) -> Oid {
+            let odb = self.storage.as_raw().odb().unwrap();
+            Oid::from(
+                odb.write(git2::ObjectType::Commit, data.as_bytes())
+                    .unwrap(),
+            )
+        }
+
+        fn new() -> Self {
+            let signer = SigningKey::mock(1);
+            let storage = test::Storage::new();
+            test::Person::new(&storage, "alice", *signer.public_key()).unwrap();
+            let proj = test::Project::new(&storage, "discworld", *signer.public_key()).unwrap();
+
+            Self {
+                storage,
+                signer,
+                resource: proj.content_id,
+                typename: "com.example.foo".parse::<TypeName>().unwrap(),
+            }
+        }
+    }
+
+    #[test]
+    fn load_reports_all_unreachable_authors() {
+        use crate::change_graph::ChangeGraph;
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let carol = SigningKey::mock(3);
+        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let first = f.store_as(&bob, vec![root.id], b"first", 200);
+        let second = f.store_as(&bob, vec![first.id], b"second", 300);
+        f.publish_as(carol.public_key(), object, second.id);
+
+        let load = || {
+            let refs = f.storage.objects(&f.typename, &object).unwrap();
+            ChangeGraph::load(&f.storage, &refs, &f.typename, &object)
+        };
+        let (graph, authors) = load();
+        let cob = graph
+            .unwrap()
+            .evaluate::<_, NonEmpty<Entry>>(&f.storage)
+            .unwrap();
+        assert_eq!(cob.object.len(), 3);
+        assert_eq!(
+            authors,
+            BTreeSet::from([*f.signer.public_key(), *bob.public_key()])
+        );
+        assert_eq!(
+            crate::info::unreachable_authors(&f.storage, &f.typename, &object).unwrap(),
+            authors
+        );
+
+        f.publish(object, root.id);
+        let (graph, authors) = load();
+        assert_eq!(graph.unwrap().number_of_nodes(), 3);
+        assert_eq!(authors, BTreeSet::from([*bob.public_key()]));
+
+        f.publish_as(bob.public_key(), object, second.id);
+        let (graph, authors) = load();
+        assert_eq!(graph.unwrap().number_of_nodes(), 3);
+        assert!(authors.is_empty());
+    }
+
+    #[test]
+    fn one_author_can_be_both_required_and_unreachable() {
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let reply = f.store_as(&f.signer, vec![root.id], b"reply", 200);
+        f.publish(object, root.id);
+        f.publish_as(bob.public_key(), object, reply.id);
+
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        let author = *f.signer.public_key();
+        assert_eq!(
+            crate::info::unreachable_authors(&f.storage, &f.typename, &object).unwrap(),
+            BTreeSet::from([author])
+        );
+        assert_eq!(
+            crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[reply.id]),
+            BTreeSet::from([author])
+        );
+    }
+
+    #[test]
+    fn required_authors_depend_on_the_reachable_operations() {
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let carol = SigningKey::mock(3);
+        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let left = f.store_as(&bob, vec![root.id], b"left", 200);
+        let right = f.store_as(&carol, vec![root.id], b"right", 300);
+        let merge = f.store_as(&f.signer, vec![left.id, right.id], b"merge", 400);
+        let other = f.store_as(&bob, vec![root.id], b"other", 500);
+        f.publish_as(carol.public_key(), object, right.id);
+        f.publish_as(bob.public_key(), object, other.id);
+
+        let required = |tips: &[Oid]| {
+            let refs = f.storage.objects(&f.typename, &object).unwrap();
+            crate::info::required_authors(&f.storage, &f.typename, &object, &refs, tips)
+        };
+        assert!(required(&[]).is_empty());
+        // The incoming merge is not yet published.
+        assert_eq!(required(&[merge.id]), BTreeSet::from([*carol.public_key()]));
+        f.publish(object, merge.id);
+        // Bob's public tip covers a concurrent operation, not the one we merged.
+        let mut expected = BTreeSet::from([*f.signer.public_key(), *carol.public_key()]);
+        assert_eq!(required(&[merge.id]), expected);
+
+        f.publish_as(bob.public_key(), object, left.id);
+        expected.insert(*bob.public_key());
+        assert_eq!(required(&[merge.id]), expected);
+    }
+
+    #[test]
+    fn only_supplied_public_tips_establish_reachability() {
+        use crate::change_graph::ChangeGraph;
+        use crate::object::{Commit, Reference};
+
+        let f = Fixture::new();
+        let author = f.signer.public_key();
+        let root = f.store_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        f.publish(object, root.id);
+
+        // The public ref exists on disk, but the caller only supplied a draft.
+        let draft = Reference {
+            name: format!(
+                "refs/namespaces/{author}/refs/drafts/cobs/{}/{object}",
+                f.typename
+            )
+            .try_into()
+            .unwrap(),
+            target: Commit { id: root.id },
+        };
+        let refs = crate::object::Objects::new(draft);
+        let (graph, authors) = ChangeGraph::load(&f.storage, &refs, &f.typename, &object);
+        assert_eq!(graph.unwrap().number_of_nodes(), 1);
+        assert_eq!(authors, BTreeSet::from([*author]));
+        assert!(
+            crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[root.id])
+                .is_empty()
+        );
+    }
+
     fn copy_to(
         repo: &git2::Repository,
         from: &PublicKey,
@@ -258,13 +485,13 @@ mod git {
         object: ObjectId,
     ) -> Result<(), git2::Error> {
         let original = {
-            let name = format!("refs/rad/{from}/cobs/{typename}/{object}");
+            let name = format!("refs/namespaces/{from}/refs/cobs/{typename}/{object}");
             let r = repo.find_reference(&name)?;
             r.target().unwrap()
         };
 
         let name = format!(
-            "refs/rad/{}/cobs/{}/{}",
+            "refs/namespaces/{}/refs/cobs/{}/{}",
             to.identifier().to_path(),
             typename,
             object

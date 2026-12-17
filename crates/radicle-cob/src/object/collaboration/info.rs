@@ -49,11 +49,39 @@ where
     let tip_refs = storage
         .objects(typename, oid)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
-    Ok(
-        ChangeGraph::load(storage, tip_refs.iter(), typename, oid).map(|graph| ChangeGraphInfo {
-            object_id: *oid,
-            number_of_nodes: graph.number_of_nodes(),
-            tips: graph.tips(),
-        }),
-    )
+    let (graph, _) = ChangeGraph::load(storage, &tip_refs, typename, oid);
+    Ok(graph.map(|graph| ChangeGraphInfo {
+        object_id: *oid,
+        number_of_nodes: graph.number_of_nodes(),
+        tips: graph.tips(),
+    }))
+}
+
+/// Authors whose changes lack a supporting namespace ref.
+/// Fetching their signed refs may establish reachability.
+pub fn unreachable_authors(
+    storage: &impl crate::Store,
+    typename: &TypeName,
+    oid: &ObjectId,
+) -> Result<BTreeSet<crypto::PublicKey>, error::Retrieve> {
+    let refs = storage
+        .objects(typename, oid)
+        .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
+    let (_, authors) = ChangeGraph::load(storage, &refs, typename, oid);
+    Ok(authors)
+}
+
+/// Authors whose refs in `refs` establish reachability for changes in the
+/// ancestry of `tips`, including the tips themselves.
+///
+/// Supply the refs before deletion and the tips to protect afterwards.
+/// These may include unpublished drafts or newly fetched tips.
+pub fn required_authors(
+    storage: &impl crate::Store,
+    typename: &TypeName,
+    oid: &ObjectId,
+    refs: &crate::object::Objects,
+    tips: &[Oid],
+) -> BTreeSet<crypto::PublicKey> {
+    ChangeGraph::required_authors(storage, typename, oid, refs, tips)
 }
