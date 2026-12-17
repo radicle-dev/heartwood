@@ -104,14 +104,14 @@ $ rad patch show [=id:7] -v
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
-``` ~bob
-$ rad patch delete [=id:7]
-✓ Synced with 2 seed(s)
-```
+Alice replied to Bob's comment before he posted his review.
+Bob cannot delete his ref because Alice still needs it to keep
+that comment reachable.
 
-Alice's reply builds on Bob's earlier comment. Both Alice and the seed
-keep Bob's ref to establish reachability for that comment. His ref also
-includes his later review.
+``` ~bob (fails)
+$ rad patch delete [=id:7]
+✗ Error: store: cannot delete [..]: removing your ref would make operations unreachable
+```
 
 ``` ~alice
 $ rad patch show [=id:7] -v
@@ -135,13 +135,15 @@ $ rad patch show [=id:7] -v
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Alice still sees Bob's review. Even if Alice also deletes her ref, the seed
-retains the last patch tips it fetched from both authors.
+Alice still sees Bob's review. Since it depends on her latest revision,
+she cannot delete her ref.
 
-``` ~alice
+``` ~alice (fails)
 $ rad patch delete [=id:7]
-✓ Synced with 2 seed(s)
+✗ Error: store: cannot delete [..]: removing your ref would make operations unreachable
 ```
+
+The seed also retains Bob's review.
 
 ``` ~seed
 $ rad patch show --repo rad:[=repo] [=id:7] -v

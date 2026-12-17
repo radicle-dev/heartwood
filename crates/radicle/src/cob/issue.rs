@@ -1349,6 +1349,65 @@ mod test {
         assert!(labels.contains(&wontfix_label));
     }
 
+    fn comment(body: &str) -> Action {
+        Action::Comment {
+            body: body.to_owned(),
+            reply_to: None,
+            embeds: vec![],
+        }
+    }
+
+    fn closed_issue(repo: &storage::git::Repository, signer: &SigningKey) -> (ObjectId, Oid) {
+        let issue = ObjectId::from(store_entry(repo, signer, vec![], comment("Old")));
+        let close = store_entry(repo, signer, vec![*issue], close());
+        write_cob_ref(repo, signer, &issue, close);
+        (issue, close)
+    }
+
+    #[test]
+    fn remove_preserves_ancestors_of_another_tip() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let (id, tip) = closed_issue(&repo, &node.signer);
+        let bob = SigningKey::mock(42);
+
+        let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
+        let next = store_entry(&repo, &bob, vec![reply], comment("Follow-up"));
+        let sibling = store_entry(&repo, &bob, vec![*id], comment("Sibling"));
+
+        // Bob may build on our tip, share only the root, or point at
+        // the same commit. In all cases he needs our ref.
+        for (target, count) in [(next, 4), (sibling, 3), (tip, 2)] {
+            write_cob_ref(&repo, &bob, &id, target);
+            assert_matches!(
+                issues.remove(&id),
+                Err(Error::Store(store::Error::RequiredRef(required))) if required == id
+            );
+            assert_eq!(store::ops(&id, &TYPENAME, &*repo).unwrap().len(), count);
+        }
+    }
+
+    #[test]
+    fn remove_preserves_operations_in_our_draft() {
+        use crate::storage::git::cob::DraftStore;
+
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let mut issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let (id, tip) = closed_issue(&repo, &node.signer);
+        let local = node.signer.public_key();
+        let drafts = DraftStore::new(&*repo, *local);
+        let draft = store_entry(&repo, &node.signer, vec![tip], comment("Draft"));
+        cob::object::Storage::update(&drafts, local, &TYPENAME, &id, &draft).unwrap();
+        assert_matches!(
+            issues.remove(&id),
+            Err(Error::Store(store::Error::RequiredRef(required))) if required == id
+        );
+
+        cob::object::Storage::remove(&drafts, local, &TYPENAME, &id).unwrap();
+        issues.remove(&id).unwrap();
+        assert!(issues.get(&id).unwrap().is_none());
+    }
+
     #[test]
     fn issue_comment() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();

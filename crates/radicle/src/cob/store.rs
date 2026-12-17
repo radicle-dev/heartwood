@@ -111,6 +111,8 @@ pub enum Error {
     Retrieve(#[from] cob::error::Retrieve),
     #[error("remove error: {0}")]
     Remove(#[from] cob::error::Remove),
+    #[error("cannot delete {0}: removing your ref would make operations unreachable")]
+    RequiredRef(ObjectId),
     #[error(transparent)]
     Identity(#[from] identity::doc::DocError),
     #[error(transparent)]
@@ -353,24 +355,49 @@ where
         Ok((*cob.id(), cob.object))
     }
 
-    /// Remove an object.
+    /// Remove our COB ref unless another COB ref needs it for reachability.
     pub fn remove(&mut self, id: &ObjectId) -> Result<(), Error> {
         let namespace = self.access.signer.public_key();
-        let name = git::refs::storage::cob_with_namespace(namespace, self.scope.type_name, id);
-        match self.repo.reference_oid(namespace, &name.strip_namespace()) {
-            Ok(_) => {
-                cob::remove(self.repo, namespace, self.scope.type_name, id)?;
-                self.repo
-                    .sign_refs(self.access.signer)
-                    .map_err(|e| Error::SignRefs(Box::new(e)))?;
-                Ok(())
+        let type_name = self.scope.type_name;
+        let name = git::refs::storage::cob_with_namespace(namespace, type_name, id);
+        let lookup = |name: &git::fmt::Namespaced| {
+            let reference = name.strip_namespace();
+            match self.repo.reference_oid(namespace, &reference) {
+                Ok(tip) => Ok(Some(tip)),
+                Err(err) if err.code() == git::raw::ErrorCode::NotFound => Ok(None),
+                Err(err) => Err(Error::RefLookup {
+                    name: name.to_ref_string(),
+                    err,
+                }),
             }
-            Err(err) if err.code() == git::raw::ErrorCode::NotFound => Ok(()),
-            Err(err) => Err(Error::RefLookup {
-                name: name.to_ref_string(),
-                err,
-            }),
+        };
+        if lookup(&name)?.is_none() {
+            return Ok(());
         }
+
+        // Our ref can establish reachability, but only surviving tips need it.
+        let refs = self
+            .repo
+            .objects(type_name, id)
+            .map_err(|err| cob::error::Retrieve::Refs { err: Box::new(err) })?;
+        let draft = git::refs::storage::draft::cob(namespace, type_name, id);
+        let tips = refs
+            .iter()
+            .filter(|r| r.name.as_str() != name.as_str())
+            .map(|r| r.target.id)
+            .chain(lookup(&draft)?)
+            .collect::<Vec<_>>();
+        if cob::object::info::required_authors(self.repo, type_name, id, &refs, &tips)
+            .contains(namespace)
+        {
+            return Err(Error::RequiredRef(*id));
+        }
+
+        cob::remove(self.repo, namespace, type_name, id)?;
+        self.repo
+            .sign_refs(self.access.signer)
+            .map_err(|e| Error::SignRefs(Box::new(e)))?;
+        Ok(())
     }
 }
 
