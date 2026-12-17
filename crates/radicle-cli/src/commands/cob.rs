@@ -1,9 +1,10 @@
 mod args;
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 
-use anyhow::{anyhow, bail};
+use anyhow::{Context as _, anyhow, bail};
 
 use chrono::prelude::*;
 
@@ -17,6 +18,7 @@ use radicle::cob::stream::CobStream as _;
 use radicle::git;
 use radicle::prelude::*;
 use radicle::storage;
+use radicle::storage::refs::SignedRefs;
 
 use crate::git::Rev;
 use crate::terminal as term;
@@ -149,6 +151,34 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                 }
             }
         }
+        Restore {
+            repo,
+            type_name,
+            object,
+            user,
+        } => {
+            use radicle::node::policy::Scope;
+
+            let repo = storage.repository_mut(repo)?;
+            let policies = profile.policies()?;
+            let followed = policies.seed_policy(&repo.id())?.scope() == Some(Scope::Followed);
+            let needs_follow = |id: &NodeId| -> anyhow::Result<bool> {
+                Ok(followed && id != profile.id() && !policies.is_following(id)?)
+            };
+            match (type_name, object, user) {
+                (Some(ty), Some(oid), None) => {
+                    restore_object(&repo, &ty, &oid, followed, needs_follow)?
+                }
+                (None, None, Some(user)) => {
+                    if needs_follow(&user)? {
+                        term::hint(format!("rad follow {user}"));
+                        bail!("You are not following {user}");
+                    }
+                    restore_user(&repo, *user)?;
+                }
+                _ => bail!("Specify either --type and --object together or --user"),
+            }
+        }
         Show {
             repo,
             objects,
@@ -212,6 +242,154 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+fn restore_object(
+    repo: &storage::git::Repository,
+    type_name: &cob::TypeName,
+    object: &cob::ObjectId,
+    followed: bool,
+    needs_follow: impl Fn(&NodeId) -> anyhow::Result<bool>,
+) -> anyhow::Result<()> {
+    let mut follow = BTreeSet::new();
+    let mut failed = false;
+
+    // A deleted ref may only be known through the user's signed history.
+    let results = repo.remote_ids()?.map(|remote| -> anyhow::Result<()> {
+        let id = remote?;
+        let name = git::refs::storage::cob_with_namespace(&id, type_name, object);
+        restore_ref(repo, &name, || {
+            let qualified = name.strip_namespace();
+            for signed in signed_history(repo, id) {
+                if let Some(target) = signed?.refs().get(&qualified) {
+                    if needs_follow(&id)? {
+                        follow.insert(id);
+                        return Ok(None);
+                    }
+                    return Ok(Some(target));
+                }
+            }
+            Ok(None)
+        })
+    });
+    for result in results {
+        if let Err(err) = result {
+            term::warning(format!("{err:#}"));
+            failed = true;
+        }
+    }
+
+    // Restored tips can reveal authors whose signed refs are absent locally.
+    if followed {
+        match radicle_cob::info::unreachable_authors(repo, type_name, object) {
+            Ok(authors) => {
+                for author in authors {
+                    if needs_follow(&author)? {
+                        follow.insert(author);
+                    }
+                }
+            }
+            Err(err) => {
+                term::warning(format!("Cannot determine missing authors: {err}"));
+                failed = true;
+            }
+        }
+    }
+    for id in &follow {
+        term::hint(format!("rad follow {}", Did::from(id)));
+    }
+    if failed || !follow.is_empty() {
+        bail!("Could not restore all namespaces for {type_name}/{object}");
+    }
+    let pattern = git::refs::storage::cob(type_name, object);
+    let mut refs = repo.backend.references_glob(&pattern)?;
+    if refs.next().transpose()?.is_none() {
+        bail!("{type_name}/{object} not found in signed refs history");
+    }
+    Ok(())
+}
+
+fn restore_user(repo: &storage::git::Repository, id: NodeId) -> anyhow::Result<()> {
+    let mut seen = BTreeSet::new();
+    let mut failed = false;
+
+    for signed in signed_history(repo, id) {
+        for (reference, target) in signed?.iter() {
+            if !reference.as_str().starts_with("refs/cobs/") || seen.contains(reference) {
+                continue;
+            }
+            let Some((ty, oid)) = radicle_cob::object::parse_refstr(reference) else {
+                continue;
+            };
+            let name = git::refs::storage::cob_with_namespace(&id, &ty, &oid);
+            // The parser also accepts extra path components.
+            if name.strip_namespace().as_str() != reference.as_str() {
+                continue;
+            }
+            // Never fall back to an older target if the newest is unavailable.
+            seen.insert(reference.clone());
+            if let Err(err) = restore_ref(repo, &name, || Ok(Some(*target))) {
+                term::warning(format!("{err:#}"));
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        bail!("Could not restore all COB references for {}", Did::from(id));
+    }
+    if seen.is_empty() {
+        bail!(
+            "No COB references found in signed refs history for {}",
+            Did::from(id)
+        );
+    }
+    Ok(())
+}
+
+/// Resolve the signed target only when the local reference is missing.
+fn restore_ref(
+    repo: &storage::git::Repository,
+    name: &git::fmt::Namespaced,
+    resolve: impl FnOnce() -> anyhow::Result<Option<git::Oid>>,
+) -> anyhow::Result<()> {
+    use git::raw::ErrorExt as _;
+    match repo.backend.find_reference(name) {
+        Ok(_) => return Ok(()),
+        Err(err) if err.is_not_found() => {}
+        Err(err) => return Err(err.into()),
+    }
+    let Some(target) = resolve()? else {
+        return Ok(());
+    };
+    repo.backend
+        .find_commit(target.into())
+        .with_context(|| format!("Cannot load commit {target} for {name} from storage"))?;
+    repo.backend
+        .reference(name, target.into(), false, "rad cob restore")?;
+    term::success!("Restored {name} at {target}");
+    Ok(())
+}
+
+/// Walk verified snapshots newest first, loading parents only on demand.
+fn signed_history(
+    repo: &storage::git::Repository,
+    id: NodeId,
+) -> impl Iterator<Item = anyhow::Result<SignedRefs>> {
+    use storage::refs::sigrefs::read::Tip;
+
+    let mut next = Some(Tip::Reference(id));
+    std::iter::from_fn(move || {
+        let signed = match next.take()? {
+            Tip::Reference(id) => SignedRefs::load(id, repo),
+            Tip::Commit(oid) => SignedRefs::load_at(oid, id, repo),
+        }
+        .with_context(|| format!("Cannot read signed refs for {}", Did::from(id)))
+        .transpose()?;
+        if let Ok(signed) = &signed {
+            next = signed.parent().copied().map(Tip::Commit);
+        }
+        Some(signed)
+    })
 }
 
 fn show(

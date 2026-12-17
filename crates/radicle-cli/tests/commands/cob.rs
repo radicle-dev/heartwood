@@ -206,3 +206,207 @@ fn cob_deletion() {
     let bob_issues = radicle::cob::issue::Issues::open(&bob_repo, ReadOnly).unwrap();
     assert!(bob_issues.get(&issue_id).unwrap().is_none());
 }
+
+#[test]
+fn rad_cob_restore() {
+    use radicle::git;
+    use radicle::node::policy::Scope;
+    use radicle::prelude::*;
+    use radicle::storage::refs::{Refs, sigrefs::git::Committer};
+
+    let mut env = Environment::new();
+    let mut alice = env.node("alice");
+    let bob = env.node("bob");
+    let carol = env.node("carol");
+    let dave = env.node("dave");
+    let rid = alice.project("heartwood", "");
+    let repo = alice.storage.repository(rid).unwrap();
+    let first = repo.head().unwrap().1;
+    let latest = repo.identity_head().unwrap();
+    let object = first.into();
+    let name = |id| git::refs::storage::cob_with_namespace(&id, &radicle::issue::TYPENAME, &object);
+    let sign = |node: &radicle_node::test::node::Node, target: Option<git::Oid>| {
+        let mut refs = Refs::new();
+        refs.insert(
+            git::refs::storage::IDENTITY_ROOT.to_ref_string(),
+            repo.identity_root().unwrap(),
+        );
+        if let Some(target) = target {
+            refs.insert(name(node.id).strip_namespace().to_ref_string(), target);
+        }
+        refs.save(
+            node.id,
+            Committer::from_env_or_now(&node.id),
+            &repo,
+            &node.secret_key,
+        )
+        .unwrap();
+    };
+    let restore = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_rad"))
+            .env("RAD_HOME", alice.home.path())
+            .args([
+                "cob",
+                "restore",
+                "--repo",
+                &rid.to_string(),
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                &object.to_string(),
+            ])
+            .output()
+            .unwrap()
+    };
+    let target = |id| {
+        repo.backend
+            .find_reference(&name(id))
+            .ok()
+            .and_then(|r| r.target())
+    };
+
+    alice.policies.seed(&rid, Scope::Followed).unwrap();
+    sign(&bob, None);
+    let result = restore();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("not found in signed refs history"));
+
+    sign(&bob, Some(first));
+    sign(&bob, Some(latest));
+    sign(&bob, None);
+    sign(&carol, Some(first));
+    sign(&dave, Some(latest));
+    alice.policies.follow(&bob.id, None).unwrap();
+
+    // Restore Bob even though Carol and Dave still need to be followed.
+    let result = restore();
+    assert!(!result.status.success());
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert_eq!(output.matches("rad follow ").count(), 2, "{output}");
+    for id in [carol.id, dave.id] {
+        assert!(output.contains(&format!("rad follow {}", Did::from(id))));
+        assert_eq!(target(id), None);
+    }
+    assert_eq!(target(bob.id), Some(latest.into()));
+
+    // Keep an existing ref even if its signed tip has changed.
+    sign(&bob, Some(first));
+    alice.policies.seed(&rid, Scope::All).unwrap();
+    let result = restore();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(target(bob.id), Some(latest.into()));
+    assert_eq!(target(carol.id), Some(first.into()));
+    assert_eq!(target(dave.id), Some(latest.into()));
+
+    // A missing target must not cause a fallback or prevent other restores.
+    for id in [bob.id, carol.id] {
+        repo.backend
+            .find_reference(&name(id))
+            .unwrap()
+            .delete()
+            .unwrap();
+    }
+    let missing = "1111111111111111111111111111111111111111".parse().unwrap();
+    sign(&bob, Some(missing));
+    let result = restore();
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains(&missing.to_string()),
+        "{result:?}"
+    );
+    assert_eq!(target(bob.id), None);
+    assert_eq!(target(carol.id), Some(first.into()));
+}
+
+#[test]
+fn rad_cob_restore_user() {
+    use radicle::git;
+    use radicle::node::policy::Scope;
+    use radicle::prelude::*;
+    use radicle::storage::refs::{Refs, sigrefs::git::Committer};
+
+    let mut env = Environment::new();
+    let mut alice = env.node("alice");
+    let bob = env.node("bob");
+    let rid = alice.project("heartwood", "");
+    let repo = alice.storage.repository(rid).unwrap();
+    let first = repo.head().unwrap().1;
+    let latest = repo.identity_head().unwrap();
+    let user = Did::from(bob.id);
+    let issue =
+        git::refs::storage::cob_with_namespace(&bob.id, &radicle::issue::TYPENAME, &first.into());
+    let patch =
+        git::refs::storage::cob_with_namespace(&bob.id, &radicle::patch::TYPENAME, &latest.into());
+    let sign = |entries: &[(&git::fmt::Namespaced, git::Oid)]| {
+        let mut refs = Refs::new();
+        refs.insert(
+            git::refs::storage::IDENTITY_ROOT.to_ref_string(),
+            repo.identity_root().unwrap(),
+        );
+        for (name, target) in entries {
+            refs.insert(name.strip_namespace().to_ref_string(), *target);
+        }
+        refs.save(
+            bob.id,
+            Committer::from_env_or_now(&bob.id),
+            &repo,
+            &bob.secret_key,
+        )
+        .unwrap();
+    };
+    let restore = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_rad"))
+            .env("RAD_HOME", alice.home.path())
+            .args([
+                "cob",
+                "restore",
+                "--repo",
+                &rid.to_string(),
+                "--user",
+                &user.to_string(),
+            ])
+            .output()
+            .unwrap()
+    };
+    let target = |name: &git::fmt::Namespaced| {
+        repo.backend
+            .find_reference(name)
+            .ok()
+            .and_then(|r| r.target())
+    };
+
+    sign(&[(&issue, first), (&patch, latest)]);
+    sign(&[(&issue, latest)]);
+    sign(&[]);
+    alice.policies.seed(&rid, Scope::Followed).unwrap();
+    let result = restore();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains(&format!("rad follow {user}")));
+    assert_eq!(target(&issue), None);
+    assert_eq!(target(&patch), None);
+
+    alice.policies.follow(&bob.id, None).unwrap();
+    let result = restore();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(target(&issue), Some(latest.into()));
+    assert_eq!(target(&patch), Some(latest.into()));
+    assert!(
+        repo.backend
+            .find_reference(&git::refs::storage::IDENTITY_ROOT.with_namespace((&bob.id).into()))
+            .is_err()
+    );
+
+    let missing = "1111111111111111111111111111111111111111".parse().unwrap();
+    sign(&[(&issue, missing), (&patch, first)]);
+    assert!(restore().status.success());
+    assert_eq!(target(&patch), Some(latest.into()));
+
+    for name in [&issue, &patch] {
+        repo.backend.find_reference(name).unwrap().delete().unwrap();
+    }
+    let result = restore();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains(&missing.to_string()));
+    assert_eq!(target(&issue), None);
+    assert_eq!(target(&patch), Some(first.into()));
+}

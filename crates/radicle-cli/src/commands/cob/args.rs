@@ -67,6 +67,30 @@ pub(super) enum Command {
     /// Migrate the COB database to the latest version
     Migrate,
 
+    /// Restore one COB across namespaces or all COBs in one user's namespace
+    Restore {
+        /// Repository to restore references in
+        #[arg(long, short, value_name = "RID")]
+        repo: RepoId,
+
+        /// Type of the COB
+        #[arg(
+            long = "type",
+            short,
+            value_name = "TYPENAME",
+            required_unless_present = "user"
+        )]
+        type_name: Option<cob::TypeName>,
+
+        /// Object ID of the COB
+        #[arg(long, short, value_name = "OID", required_unless_present = "user")]
+        object: Option<cob::ObjectId>,
+
+        /// Restore all COB references in this user's namespace
+        #[arg(long, short, value_name = "DID", conflicts_with_all = ["type_name", "object"])]
+        user: Option<Did>,
+    },
+
     /// Print the state of COBs
     Show {
         /// Repository ID of the repository to operate on
@@ -338,14 +362,28 @@ mod test {
     use clap::Parser;
     use clap::error::ErrorKind;
 
-    const ARGS: &[&str] = &[
-        "--repo",
-        "rad:z3Tr6bC7ctEg2EHmLvknUr29mEDLH",
-        "--type",
-        "xyz.radicle.issue",
-        "--object",
-        "f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354",
-    ];
+    const RID: &str = "rad:z3Tr6bC7ctEg2EHmLvknUr29mEDLH";
+    const TYPENAME: &str = "xyz.radicle.issue";
+    const OID: &str = "f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354";
+    const ARGS: &[&str] = &["--repo", RID, "--type", TYPENAME, "--object", OID];
+
+    #[test]
+    fn restore_requires_one_complete_selection() {
+        let user = "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi";
+        let parse = |args: &[&str]| {
+            Args::try_parse_from(
+                ["cob", "restore", "--repo", RID]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+        };
+        assert!(parse(&["--user", user]).is_ok());
+        assert!(parse(&["--type", TYPENAME, "--object", OID]).is_ok());
+        assert!(parse(&[]).is_err());
+        assert!(parse(&["--type", TYPENAME]).is_err());
+        assert!(parse(&["--object", OID]).is_err());
+        assert!(parse(&["--type", TYPENAME, "--object", OID, "--user", user]).is_err());
+    }
 
     #[test]
     fn should_allow_log_json_format() {
