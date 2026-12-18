@@ -8,7 +8,7 @@ use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage::git::Repository;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
-use radicle::storage::{self, WriteRepository as _};
+use radicle::storage::{self, ReadRepository as _, WriteRepository as _};
 use radicle::storage::{
     Remote, RemoteId, RemoteRepository, Remotes, ValidateRepository, Validations, git::Validation,
 };
@@ -458,9 +458,10 @@ impl FetchState {
         let mut discovered = HashSet::new();
         if refs_at.is_some() || matches!(handle.allowed, Allowed::Followed { .. }) {
             let repo = handle.repository();
-            // If the remote is behind or diverged, the selected head is
-            // local and discovery stops immediately.
-            for id in Identity::discover_delegates(repo, head, local)? {
+            // An older clone may have the advertised head but lack the
+            // votes needed to accept it. Only stop at an accepted revision.
+            let stop = local.filter(|id| repo.identity_doc_at(*id).is_ok());
+            for id in Identity::discover_delegates(repo, head, stop)? {
                 if !handle.is_blocked(&id) {
                     discovered.insert(id);
                 } else if &id != handle.local() {

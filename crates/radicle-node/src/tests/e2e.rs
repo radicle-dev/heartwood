@@ -1055,6 +1055,39 @@ mod historical_delegates {
     }
 
     #[test]
+    fn pull_recovers_unaccepted_local_revision() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, _, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        let alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+
+        // A pre-upgrade clone can have the same head as Alice but lack
+        // the former delegate's namespace containing the deciding vote.
+        let namespace = format!("refs/namespaces/{}/*", bob.public_key());
+        for reference in repo.raw().references_glob(&namespace).unwrap() {
+            reference.unwrap().delete().unwrap();
+        }
+        assert_eq!(repo.identity_head().unwrap(), removed);
+        assert!(matches!(
+            repo.identity_doc(),
+            Err(radicle::storage::IdentityDocError::UnacceptedRevision(id)) if id == removed
+        ));
+
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        assert_eq!(repo.identity_head().unwrap(), removed);
+        assert!(repo.remote(bob.public_key()).is_ok());
+        assert_eq!(repo.identity_doc().unwrap().commit, removed);
+    }
+
+    #[test]
     fn pull_stops_at_local_revision() {
         let tmp = tempfile::tempdir().unwrap();
         let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
