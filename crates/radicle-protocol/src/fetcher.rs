@@ -42,6 +42,7 @@ impl RefsToFetch {
     }
 
     #[cfg(test)]
+    #[must_use]
     pub fn len(&self) -> Option<std::num::NonZeroUsize> {
         match self {
             RefsToFetch::All => None,

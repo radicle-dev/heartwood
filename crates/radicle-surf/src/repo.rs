@@ -408,6 +408,7 @@ impl Repository {
         Ok(contained_branches)
     }
 
+    #[must_use]
     pub fn object_format(&self) -> git2::ObjectFormat {
         self.inner.object_format()
     }

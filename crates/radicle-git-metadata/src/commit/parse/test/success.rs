@@ -118,11 +118,13 @@ Co-authored-by: Bob Bobson <bob@example.com>"#;
         "Add a new feature\n\nThis commit adds a new feature to the library."
     );
     let trailers: Vec<_> = commit.trailers().collect();
-    assert_eq!(trailers.len(), 2);
-    assert_eq!(&*trailers[0].token, "Signed-off-by");
-    assert_eq!(trailers[0].value, "Alice Liddell <alice@example.com>");
-    assert_eq!(&*trailers[1].token, "Co-authored-by");
-    assert_eq!(trailers[1].value, "Bob Bobson <bob@example.com>");
+    let [signed, coauthor] = trailers.as_slice() else {
+        panic!("expected two trailers")
+    };
+    assert_eq!(&*signed.token, "Signed-off-by");
+    assert_eq!(signed.value, "Alice Liddell <alice@example.com>");
+    assert_eq!(&*coauthor.token, "Co-authored-by");
+    assert_eq!(coauthor.value, "Bob Bobson <bob@example.com>");
 }
 
 #[test]
@@ -162,9 +164,7 @@ Commit with extra headers"#;
     let commit = parse::<String, String>(raw).unwrap();
 
     let headers: Vec<_> = commit.headers().collect();
-    assert_eq!(headers.len(), 2);
-    assert_eq!(headers[0], ("encoding", "UTF-8"));
-    assert_eq!(headers[1], ("mergetag", "some-value"));
+    assert_eq!(headers, [("encoding", "UTF-8"), ("mergetag", "some-value")]);
 }
 
 #[test]

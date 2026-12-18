@@ -349,9 +349,11 @@ impl Identity {
             let parent = op
                 .actions
                 .iter()
-                .find_map(|action| match action {
-                    Action::Revision { blob, parent, .. } if *blob == doc.blob => Some(*parent),
-                    _ => None,
+                .find_map(|action| {
+                    let Action::Revision { blob, parent, .. } = action else {
+                        return None;
+                    };
+                    (*blob == doc.blob).then_some(*parent)
                 })
                 .ok_or(DiscoveryError::InvalidRevision(id))?;
 
@@ -391,22 +393,26 @@ impl Identity {
 impl Identity {
     /// The repository identifier.
     #[deprecated]
+    #[must_use]
     pub fn id(&self) -> RepoId {
         self.root().blob.into()
     }
 
     /// The current document.
+    #[must_use]
     pub fn doc(&self) -> &Doc {
         &self.current().doc
     }
 
     /// The current revision.
+    #[must_use]
     pub fn current(&self) -> &Revision {
         self.revision(&self.current)
             .expect("Identity::current: the current revision must always exist")
     }
 
     /// The initial revision of this identity.
+    #[must_use]
     pub fn root(&self) -> &Revision {
         self.revision(&self.root)
             .expect("Identity::root: the root revision must always exist")
@@ -414,11 +420,13 @@ impl Identity {
 
     /// The head of the identity branch. This points to a commit that
     /// contains the current document blob.
+    #[must_use]
     pub fn head(&self) -> Oid {
         self.current
     }
 
     /// A specific [`Revision`], that may be redacted.
+    #[must_use]
     pub fn revision(&self, revision: &RevisionId) -> Option<&Revision> {
         let result = self.revisions.get(revision);
         debug_assert!(result.is_none_or(|result| &result.id == revision));
@@ -434,6 +442,7 @@ impl Identity {
         })
     }
 
+    #[must_use]
     pub fn latest_by(&self, who: &Did) -> Option<&Revision> {
         self.revisions().rev().find(|r| r.author.id() == who)
     }
@@ -601,7 +610,9 @@ impl Identity {
                 let noun = match action {
                     Action::RevisionAccept { .. } => "acceptance",
                     Action::RevisionReject { .. } => "rejection",
-                    _ => unreachable!(),
+                    Action::Revision { .. }
+                    | Action::RevisionEdit { .. }
+                    | Action::RevisionRedact { .. } => unreachable!(),
                 };
 
                 let revision = self.revision(&id).ok_or(ApplyError::Missing(id))?;
@@ -673,7 +684,9 @@ impl Identity {
                                     self.cascade(id, State::Rejected(RejectedBy::Parent))
                                 }
                             }
-                            _ => unreachable!(),
+                            Action::Revision { .. }
+                            | Action::RevisionEdit { .. }
+                            | Action::RevisionRedact { .. } => unreachable!(),
                         }
                     }
                 }
@@ -1085,6 +1098,7 @@ impl State {
     /// reason for rejection or redaction, if applicable.
     /// This function returns a [`std::fmt::Display`] implementation that
     /// includes the reason for [`Self::Rejected`] or [`Self::Redacted`].
+    #[must_use]
     pub fn display_with_reason(&self) -> impl std::fmt::Display {
         const BY: &str = "by";
         match self {
@@ -1145,10 +1159,12 @@ impl Revision {
         })
     }
 
+    #[must_use]
     pub fn is_accepted(&self) -> bool {
         matches!(self.state, State::Accepted)
     }
 
+    #[must_use]
     pub fn is_active(&self) -> bool {
         matches!(self.state, State::Active)
     }

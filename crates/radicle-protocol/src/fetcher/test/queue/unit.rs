@@ -104,6 +104,6 @@ fn capacity_takes_precedence_over_merge_for_new_items() {
     let new_item = create_fetch();
     match queue.enqueue(new_item.clone()) {
         Enqueue::CapacityReached(returned) => assert_eq!(returned, new_item),
-        _ => panic!("Expected CapacityReached"),
+        Enqueue::Queued | Enqueue::Merged => panic!("Expected CapacityReached"),
     }
 }

@@ -25,6 +25,7 @@ impl TypeName {
     const MAX_LENGTH: usize = 255;
     const MAX_COMPONENT: usize = 63;
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }

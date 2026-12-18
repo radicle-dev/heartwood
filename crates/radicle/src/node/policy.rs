@@ -51,16 +51,19 @@ pub enum SeedingPolicy {
 
 impl SeedingPolicy {
     /// Is this an "allow" policy.
+    #[must_use]
     pub fn is_allow(&self) -> bool {
         matches!(self, Self::Allow { .. })
     }
 
     /// Is this a "block" policy.
+    #[must_use]
     pub fn is_block(&self) -> bool {
         !self.is_allow()
     }
 
     /// Scope, if any.
+    #[must_use]
     pub fn scope(&self) -> Option<Scope> {
         match self {
             Self::Allow { scope } => Some(*scope),
@@ -148,7 +151,10 @@ impl TryFrom<&sqlite::Value> for Policy {
                 code: None,
                 message: Some(format!("sql: invalid policy '{s}'")),
             }),
-            _ => Err(sqlite::Error {
+            sqlite::Value::Binary(_)
+            | sqlite::Value::Float(_)
+            | sqlite::Value::Integer(_)
+            | sqlite::Value::Null => Err(sqlite::Error {
                 code: None,
                 message,
             }),
@@ -218,7 +224,10 @@ impl TryFrom<&sqlite::Value> for Scope {
                 code: None,
                 message,
             }),
-            _ => Err(sqlite::Error {
+            sqlite::Value::Binary(_)
+            | sqlite::Value::Float(_)
+            | sqlite::Value::Integer(_)
+            | sqlite::Value::Null => Err(sqlite::Error {
                 code: None,
                 message,
             }),

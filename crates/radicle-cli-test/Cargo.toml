@@ -15,9 +15,11 @@ rust-version.workspace = true
 [dependencies]
 escargot = "0.5.7"
 log = { workspace = true, features = ["std"] }
-pretty_assertions = { workspace = true }
 radicle-log = { workspace = true, features = ["test"] }
 radicle-term = { workspace = true }
 shlex = { workspace = true }
 snapbox = { workspace = true }
 thiserror = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

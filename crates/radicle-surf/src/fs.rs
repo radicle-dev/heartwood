@@ -99,11 +99,13 @@ impl File {
     }
 
     /// The name of this `File`.
+    #[must_use]
     pub fn name(&self) -> &str {
         self.name.as_str()
     }
 
     /// The object identifier of this `File`.
+    #[must_use]
     pub fn id(&self) -> Oid {
         self.id
     }
@@ -112,12 +114,14 @@ impl File {
     /// the directory itself.
     ///
     /// The path is relative to the git repository root.
+    #[must_use]
     pub fn path(&self) -> PathBuf {
         self.prefix.join(&self.name)
     }
 
     /// Return the [`Path`] where this `File` is located, relative to the
     /// git repository root.
+    #[must_use]
     pub fn location(&self) -> &Path {
         &self.prefix
     }
@@ -143,11 +147,13 @@ pub struct FileContent<'a> {
 
 impl<'a> FileContent<'a> {
     /// Return the file contents as a byte slice.
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.blob.content()
     }
 
     /// Return the size of the file contents.
+    #[must_use]
     pub fn size(&self) -> usize {
         self.blob.size()
     }
@@ -229,6 +235,7 @@ impl Ord for Entry {
 impl Entry {
     /// Get a label for the `Entries`, either the name of the [`File`],
     /// the name of the [`Directory`], or the name of the [`Submodule`].
+    #[must_use]
     pub fn name(&self) -> &String {
         match self {
             Entry::File(file) => &file.name,
@@ -237,6 +244,7 @@ impl Entry {
         }
     }
 
+    #[must_use]
     pub fn path(&self) -> PathBuf {
         match self {
             Entry::File(file) => file.path(),
@@ -245,6 +253,7 @@ impl Entry {
         }
     }
 
+    #[must_use]
     pub fn location(&self) -> &Path {
         match self {
             Entry::File(file) => file.location(),
@@ -254,11 +263,13 @@ impl Entry {
     }
 
     /// Returns `true` if the `Entry` is a file.
+    #[must_use]
     pub fn is_file(&self) -> bool {
         matches!(self, Entry::File(_))
     }
 
     /// Returns `true` if the `Entry` is a directory.
+    #[must_use]
     pub fn is_directory(&self) -> bool {
         matches!(self, Entry::Directory(_))
     }
@@ -333,11 +344,13 @@ impl Directory {
     }
 
     /// Get the name of the current `Directory`.
+    #[must_use]
     pub fn name(&self) -> &String {
         &self.name
     }
 
     /// The object identifier of this `[Directory]`.
+    #[must_use]
     pub fn id(&self) -> Oid {
         self.id
     }
@@ -346,12 +359,14 @@ impl Directory {
     /// directory itself.
     ///
     /// The path is relative to the git repository root.
+    #[must_use]
     pub fn path(&self) -> PathBuf {
         self.prefix.join(&self.name)
     }
 
     /// Return the [`Path`] where this `Directory` is located, relative to the
     /// git repository root.
+    #[must_use]
     pub fn location(&self) -> &Path {
         &self.prefix
     }
@@ -435,7 +450,7 @@ impl Directory {
     {
         match self.find_entry(path, repo)? {
             Entry::File(file) => Ok(file),
-            _ => Err(error::Directory::InvalidType(
+            Entry::Directory(_) | Entry::Submodule(_) => Err(error::Directory::InvalidType(
                 path.as_ref().to_path_buf(),
                 "file",
             )),
@@ -455,7 +470,7 @@ impl Directory {
 
         match self.find_entry(path, repo)? {
             Entry::Directory(d) => Ok(d),
-            _ => Err(error::Directory::InvalidType(
+            Entry::File(_) | Entry::Submodule(_) => Err(error::Directory::InvalidType(
                 path.as_ref().to_path_buf(),
                 "directory",
             )),
@@ -576,12 +591,14 @@ impl Submodule {
     }
 
     /// The name of this `Submodule`.
+    #[must_use]
     pub fn name(&self) -> &String {
         &self.name
     }
 
     /// Return the [`Path`] where this `Submodule` is located, relative to the
     /// git repository root.
+    #[must_use]
     pub fn location(&self) -> &Path {
         &self.prefix
     }
@@ -590,6 +607,7 @@ impl Submodule {
     /// `name` of the submodule itself.
     ///
     /// The path is relative to the git repository root.
+    #[must_use]
     pub fn path(&self) -> PathBuf {
         self.prefix.join(&self.name)
     }
@@ -598,11 +616,13 @@ impl Submodule {
     ///
     /// Note that this does not exist in the parent `Repository`. A
     /// new `Repository` should be opened for the submodule.
+    #[must_use]
     pub fn id(&self) -> Oid {
         self.id
     }
 
     /// The URL for the submodule, if it is defined.
+    #[must_use]
     pub fn url(&self) -> &Option<Url> {
         &self.url
     }

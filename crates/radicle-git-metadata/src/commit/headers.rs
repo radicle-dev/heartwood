@@ -43,6 +43,7 @@ impl fmt::Display for Signature<'_> {
 pub struct UnknownScheme;
 
 impl Headers {
+    #[must_use]
     pub fn new() -> Self {
         Headers(Vec::new())
     }

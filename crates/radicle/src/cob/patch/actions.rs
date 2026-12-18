@@ -35,6 +35,7 @@ pub enum ReviewEdit {
 
 impl ReviewEdit {
     /// Create the latest version of [`ReviewEdit`].
+    #[must_use]
     pub fn new(
         review: ReviewId,
         summary: String,
@@ -52,6 +53,7 @@ impl ReviewEdit {
     }
 
     /// Get the [`ReviewId`] that this edit is applying to.
+    #[must_use]
     pub fn review_id(&self) -> &ReviewId {
         match self {
             ReviewEdit::V1(ReviewEditV1 { review, .. }) => review,
@@ -62,6 +64,7 @@ impl ReviewEdit {
     /// Get the summary of the [`ReviewEdit`].
     ///
     /// The summary was optional in the first version, so it may be `None`.
+    #[must_use]
     pub fn summary(&self) -> Option<&String> {
         match self {
             ReviewEdit::V1(ReviewEditV1 { summary, .. }) => summary.as_ref(),
@@ -70,6 +73,7 @@ impl ReviewEdit {
     }
 
     /// Get the [`Verdict`] of the [`ReviewEdit`].
+    #[must_use]
     pub fn verdict(&self) -> Option<&Verdict> {
         match self {
             ReviewEdit::V1(ReviewEditV1 { verdict, .. }) => verdict.as_ref(),
@@ -78,6 +82,7 @@ impl ReviewEdit {
     }
 
     /// Get the list of [`Label`]s of the [`ReviewEdit`].
+    #[must_use]
     pub fn labels(&self) -> &[Label] {
         match self {
             ReviewEdit::V1(ReviewEditV1 { labels, .. }) => labels,
@@ -90,6 +95,7 @@ impl ReviewEdit {
     /// [`Embed`]s were introduced in the second version of edits. For this
     /// reason, an [`Option`] is returned instead of a [`Vec`] – this allows to
     /// avoid an unnecessary clone of the [`Vec`] when it is present.
+    #[must_use]
     pub fn embeds(&self) -> Option<&Vec<Embed<Uri>>> {
         match self {
             ReviewEdit::V1(_) => None,

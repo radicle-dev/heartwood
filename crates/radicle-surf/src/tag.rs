@@ -34,6 +34,7 @@ pub enum Tag {
 
 impl Tag {
     /// Get the `Oid` of the tag, regardless of its type.
+    #[must_use]
     pub fn id(&self) -> Oid {
         match self {
             Self::Light { id, .. } => *id,
@@ -43,6 +44,7 @@ impl Tag {
 
     /// Return the short `Tag` refname,
     /// e.g. `release/v1`.
+    #[must_use]
     pub fn short_name(&self) -> &RefString {
         match &self {
             Tag::Light { name, .. } => name,
@@ -52,6 +54,7 @@ impl Tag {
 
     /// Return the fully qualified `Tag` refname,
     /// e.g. `refs/tags/release/v1`.
+    #[must_use]
     pub fn refname<'a>(&'a self) -> Qualified<'a> {
         lit::refs_tags(self.short_name()).into()
     }

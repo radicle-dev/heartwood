@@ -136,6 +136,7 @@ impl Fetcher {
     ///
     /// Which variant of the result is returned is determined by whether the
     /// [`Fetcher`]'s target was reached.
+    #[must_use]
     pub fn finish(self) -> FetcherResult {
         let progress = self.progress();
         match self.is_target_reached() {
@@ -155,6 +156,7 @@ impl Fetcher {
     }
 
     /// Get the latest [`Progress`] of the [`Fetcher`].
+    #[must_use]
     pub fn progress(&self) -> Progress {
         let (preferred, succeeded) = self.success_counts();
         Progress {
@@ -166,6 +168,7 @@ impl Fetcher {
     }
 
     /// Get the [`Target`] that the [`Fetcher`] is aiming to reach.
+    #[must_use]
     pub fn target(&self) -> &Target {
         &self.target
     }
@@ -249,20 +252,24 @@ pub struct Progress {
 
 impl Progress {
     /// Get the number of successful fetches.
+    #[must_use]
     pub fn succeeded(&self) -> usize {
         self.succeeded
     }
 
     /// Get the number of failed fetches.
+    #[must_use]
     pub fn failed(&self) -> usize {
         self.failed
     }
 
     /// Get the number of successful fetches from preferred seeds.
+    #[must_use]
     pub fn preferred(&self) -> usize {
         self.preferred
     }
 
+    #[must_use]
     pub fn candidate(&self) -> usize {
         self.candidate
     }
@@ -290,11 +297,13 @@ impl Target {
     }
 
     /// Get the set of preferred seeds that are trying to be fetched from.
+    #[must_use]
     pub fn preferred_seeds(&self) -> &BTreeSet<NodeId> {
         &self.seeds
     }
 
     /// Get the number of replicas that is trying to be reached.
+    #[must_use]
     pub fn replicas(&self) -> &ReplicationFactor {
         &self.replicas
     }
@@ -326,16 +335,19 @@ pub struct Success {
 
 impl Success {
     /// Get the final [`Progress`] of the fetcher result.
+    #[must_use]
     pub fn progress(&self) -> Progress {
         self.progress
     }
 
     /// Get the final [`FetchResults`] of the fetcher result.
+    #[must_use]
     pub fn fetch_results(&self) -> &FetchResults {
         &self.results
     }
 
     /// Get the [`SuccessfulOutcome`] of the fetcher result.
+    #[must_use]
     pub fn outcome(&self) -> &SuccessfulOutcome {
         &self.outcome
     }
@@ -355,27 +367,32 @@ pub struct TargetMissed {
 
 impl TargetMissed {
     /// Get the final [`Progress`] of the fetcher result.
+    #[must_use]
     pub fn progress(&self) -> Progress {
         self.progress
     }
 
     /// Get the [`Target`] that was trying to be reached.
+    #[must_use]
     pub fn target(&self) -> &Target {
         &self.target
     }
 
     /// Get the final [`FetchResults`] of the fetcher result.
+    #[must_use]
     pub fn fetch_results(&self) -> &FetchResults {
         &self.results
     }
 
     /// Get the set of nodes that were missed when attempting to fetch.
+    #[must_use]
     pub fn missed_nodes(&self) -> &BTreeSet<NodeId> {
         &self.missed_nodes
     }
 
     /// Get the number of nodes that were required to reach the replication
     /// target.
+    #[must_use]
     pub fn required_nodes(&self) -> usize {
         self.required
     }
@@ -392,6 +409,7 @@ pub enum FetcherResult {
 
 impl FetcherResult {
     /// Get the final [`Progress`] of the fetcher result.
+    #[must_use]
     pub fn progress(&self) -> Progress {
         match self {
             FetcherResult::TargetReached(s) => s.progress(),
@@ -522,6 +540,7 @@ impl FetcherConfig {
 pub struct Candidate(NodeId);
 
 impl Candidate {
+    #[must_use]
     pub fn new(node: NodeId) -> Self {
         Self(node)
     }

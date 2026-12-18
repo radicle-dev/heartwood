@@ -24,14 +24,17 @@ use crate::storage;
 use crate::test::storage::{MockRepository, MockStorage};
 use crate::{cob, git};
 
+#[must_use]
 pub fn oid() -> storage::Oid {
     r#gen(1)
 }
 
+#[must_use]
 pub fn entry_id() -> cob::EntryId {
     self::oid()
 }
 
+#[must_use]
 pub fn refstring(len: usize) -> git::fmt::RefString {
     let mut buf = Vec::<u8>::new();
     for _ in 0..len {
@@ -55,6 +58,7 @@ pub fn set<T: Eq + Hash + Arbitrary>(range: impl RangeBounds<usize>) -> HashSet<
     set
 }
 
+#[must_use]
 pub fn vec<T: Eq + Arbitrary>(size: usize) -> Vec<T> {
     let mut vec = Vec::with_capacity(size);
     let mut g = qcheck::Gen::new(size);
@@ -69,10 +73,12 @@ fn vec_distinct<T: Eq + Hash + Arbitrary>(range: impl RangeBounds<usize>) -> Vec
     set(range).into_iter().collect::<Vec<_>>()
 }
 
+#[must_use]
 pub fn array_distinct<const N: usize, T: std::fmt::Debug + Eq + Hash + Arbitrary>() -> [T; N] {
     vec_distinct(N..=N).try_into().unwrap()
 }
 
+#[must_use]
 pub fn nonempty_storage(size: usize) -> MockStorage {
     let mut storage = r#gen::<MockStorage>(size);
     for _ in 0..size {
@@ -92,6 +98,7 @@ pub fn nonempty_storage(size: usize) -> MockStorage {
 
 /// Generate a `String` of length `size`, only containing alphanumeric
 /// characters, i.e. [A-Za-z0-9]
+#[must_use]
 pub fn alphanumeric(size: usize) -> String {
     let mut s = String::with_capacity(size);
     for _ in 0..size {
@@ -109,6 +116,7 @@ pub fn alphanumeric(size: usize) -> String {
     s
 }
 
+#[must_use]
 pub fn r#gen<T: Arbitrary>(size: usize) -> T {
     let mut r#gen = qcheck::Gen::new(size);
 
@@ -336,14 +344,17 @@ pub struct BoundedVec<T, const N: usize> {
 }
 
 impl<T, const N: usize> BoundedVec<T, N> {
+    #[must_use]
     pub fn to_vec(self) -> Vec<T> {
         self.inner
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }

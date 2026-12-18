@@ -34,6 +34,7 @@ pub enum ConnectError {
 }
 
 impl ConnectError {
+    #[must_use]
     pub fn is_not_running(&self) -> bool {
         use std::io::ErrorKind::*;
         match self {
@@ -145,6 +146,7 @@ impl Agent {
         }
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         self.path.as_ref()
     }
@@ -203,6 +205,7 @@ impl crate::signature::KeypairRef for AgentSigner {
 }
 
 impl AgentSigner {
+    #[must_use]
     pub fn new(agent: Agent, public: VerifyingKey) -> Self {
         let agent = RefCell::new(agent);
 

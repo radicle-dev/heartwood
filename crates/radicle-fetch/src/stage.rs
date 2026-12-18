@@ -429,7 +429,7 @@ impl ProtocolStage for SigrefsAt {
             ReceivedRefname::Namespaced { remote, .. } if self.discovered.contains(&remote) => {
                 Some(RefsAt { remote, at: r.tip })
             }
-            _ => None,
+            ReceivedRefname::Namespaced { .. } | ReceivedRefname::RadId => None,
         });
         let mut updates = Updates::default();
         for RefsAt { remote, at } in self.refs_at.iter().copied().chain(discovered) {

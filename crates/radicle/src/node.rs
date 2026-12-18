@@ -127,6 +127,7 @@ pub enum State {
 
 impl State {
     /// Check if this is a connected state.
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         matches!(self, Self::Connected { .. })
     }
@@ -166,10 +167,12 @@ pub struct Penalty(u8);
 impl Penalty {
     /// If the penalty threshold is reached, at which point we should just avoid
     /// connecting to this node.
+    #[must_use]
     pub fn is_connect_threshold_reached(&self) -> bool {
         self.0 >= PENALTY_CONNECT_THRESHOLD
     }
 
+    #[must_use]
     pub fn is_ban_threshold_reached(&self) -> bool {
         self.0 >= PENALTY_BAN_THRESHOLD
     }
@@ -244,12 +247,14 @@ impl UserAgent {
     const LEN_MAX: usize = 64;
 
     /// Return a reference to the user agent string.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
 
     /// Return a user agent that can be used for testing purposes.
     #[cfg(any(test, feature = "test"))]
+    #[must_use]
     pub fn test() -> Self {
         UserAgent("/radicle:test/".to_owned())
     }
@@ -357,6 +362,7 @@ impl Alias {
     }
 
     /// Return a reference to the alias string.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
@@ -398,7 +404,10 @@ impl From<&Alias> for [u8; 32] {
     fn from(input: &Alias) -> [u8; 32] {
         let mut alias = [0u8; 32];
 
-        alias[..input.len()].copy_from_slice(input.as_bytes());
+        alias
+            .split_at_mut(input.len())
+            .0
+            .copy_from_slice(input.as_bytes());
         alias
     }
 }
@@ -447,7 +456,10 @@ impl TryFrom<&sqlite::Value> for Alias {
                 code: None,
                 message: Some(e.to_string()),
             }),
-            _ => Err(sqlite::Error {
+            sqlite::Value::Binary(_)
+            | sqlite::Value::Float(_)
+            | sqlite::Value::Integer(_)
+            | sqlite::Value::Null => Err(sqlite::Error {
                 code: None,
                 message: Some(format!(
                     "sql: invalid type {:?} for alias, expected {:?}",
@@ -487,30 +499,33 @@ pub struct Address {
 
 impl Address {
     /// Check whether this address is from the local network.
+    #[must_use]
     pub fn is_local(&self) -> bool {
-        match &self.inner.host {
-            HostName::Ip(ip) => address::is_local(ip),
-            HostName::Dns(name) => {
-                let name = name.strip_suffix(".").unwrap_or(name);
+        if let HostName::Ip(ip) = &self.inner.host {
+            address::is_local(ip)
+        } else if let HostName::Dns(name) = &self.inner.host {
+            let name = name.strip_suffix(".").unwrap_or(name);
 
-                // RFC 2606, Section 2
-                // <https://datatracker.ietf.org/doc/html/rfc2606#section-2>
-                name.ends_with(".localhost") || name == "localhost"
-            }
-            _ => false,
+            // RFC 2606, Section 2
+            // <https://datatracker.ietf.org/doc/html/rfc2606#section-2>
+            name.ends_with(".localhost") || name == "localhost"
+        } else {
+            false
         }
     }
 
     /// Check whether this address is globally routable.
+    #[must_use]
     pub fn is_routable(&self) -> bool {
-        match self.inner.host {
-            HostName::Ip(ip) => address::is_routable(&ip),
-            HostName::Dns(_) => !self.is_local(),
-            _ => true,
+        if let HostName::Ip(ip) = self.inner.host {
+            address::is_routable(&ip)
+        } else {
+            !self.is_local()
         }
     }
 
     /// Return the [`HostName`] of the [`Address`].
+    #[must_use]
     pub fn host(&self) -> &HostName {
         &self.inner.host
     }
@@ -518,6 +533,7 @@ impl Address {
     /// Return the [`AddressType`] of the [`Address`].
     ///
     /// Returns `None` if the [`AddressType`] is not known.
+    #[must_use]
     pub fn address_type(&self) -> Option<AddressType> {
         match self.host() {
             HostName::Ip(IpAddr::V4(_)) => Some(AddressType::Ipv4),
@@ -533,21 +549,25 @@ impl Address {
 
     /// Returns `true` if the [`HostName`] is a Tor onion address.
     #[cfg(feature = "tor")]
+    #[must_use]
     pub fn is_onion(&self) -> bool {
         matches!(self.inner.host, HostName::Tor(_))
     }
 
     /// Returns `true` if the [`HostName`] is an I2P address.
     #[cfg(feature = "i2p")]
+    #[must_use]
     pub fn is_i2p(&self) -> bool {
         matches!(self.inner.host, HostName::I2p(_))
     }
 
     /// Return the port number of the [`Address`].
+    #[must_use]
     pub fn port(&self) -> u16 {
         self.inner.port
     }
 
+    #[must_use]
     pub fn display_compact(&self) -> impl Display + use<> {
         let host = match self.host() {
             HostName::Ip(IpAddr::V4(ip)) => ip.to_string(),
@@ -579,6 +599,7 @@ impl Address {
     /// This function itself is deprecated and will be removed without further
     /// notice when the format is no longer accepted.
     #[deprecated]
+    #[must_use]
     pub fn is_ipv6_without_square_brackets(&self) -> bool {
         #[allow(deprecated)]
         self.is_ipv6_without_square_brackets
@@ -587,11 +608,10 @@ impl Address {
 
 impl Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.host() {
-            HostName::Ip(IpAddr::V6(ip)) => {
-                write!(f, "[{ip}]:{}", self.port())
-            }
-            _ => self.inner.fmt(f),
+        if let HostName::Ip(IpAddr::V6(ip)) = self.host() {
+            write!(f, "[{ip}]:{}", self.port())
+        } else {
+            self.inner.fmt(f)
         }
     }
 }
@@ -699,11 +719,13 @@ pub enum Link {
 
 impl Link {
     /// Check if this is an outbound link.
+    #[must_use]
     pub fn is_outbound(&self) -> bool {
         matches!(self, Self::Outbound)
     }
 
     /// Check if this is an inbound link.
+    #[must_use]
     pub fn is_inbound(&self) -> bool {
         matches!(self, Self::Inbound)
     }
@@ -730,6 +752,7 @@ pub struct Session {
 
 impl Session {
     /// Calls [`State::is_connected`] on the session state.
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         self.state.is_connected()
     }
@@ -754,15 +777,18 @@ pub struct Seed {
 
 impl Seed {
     /// Check if this is a "connected" seed.
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         matches!(self.state, Some(State::Connected { .. }))
     }
 
     /// Check if this seed is in sync with us.
+    #[must_use]
     pub fn is_synced(&self) -> bool {
         matches!(self.sync, Some(SyncStatus::Synced { .. }))
     }
 
+    #[must_use]
     pub fn new(
         nid: NodeId,
         addrs: Vec<KnownAddress>,
@@ -790,6 +816,7 @@ pub struct Seeds(
 
 impl Seeds {
     /// Create a new seeds list from an RNG.
+    #[must_use]
     pub fn new(rng: fastrand::Rng) -> Self {
         Self(address::AddressBook::new(rng))
     }
@@ -871,10 +898,12 @@ pub enum FetchResult {
 }
 
 impl FetchResult {
+    #[must_use]
     pub fn is_success(&self) -> bool {
         matches!(self, FetchResult::Success { .. })
     }
 
+    #[must_use]
     pub fn success(self) -> Option<(Vec<RefUpdate>, HashSet<NodeId>)> {
         match self {
             Self::Success {
@@ -886,6 +915,7 @@ impl FetchResult {
         }
     }
 
+    #[must_use]
     pub fn find_updated(&self, name: &git::fmt::RefStr) -> Option<RefUpdate> {
         let updated = match self {
             Self::Success { updated, .. } => Some(updated),
@@ -921,11 +951,13 @@ impl FetchResults {
     }
 
     /// Check if the results contains the given NID.
+    #[must_use]
     pub fn contains(&self, nid: &NodeId) -> bool {
         self.0.iter().any(|(n, _)| n == nid)
     }
 
     /// Get a node's result.
+    #[must_use]
     pub fn get(&self, nid: &NodeId) -> Option<&FetchResult> {
         self.0.iter().find(|(n, _)| n == nid).map(|(_, r)| r)
     }
@@ -1010,6 +1042,7 @@ pub enum Error {
 
 impl Error {
     /// Check if the error is due to the not being able to connect to the local node.
+    #[must_use]
     pub fn is_connection_err(&self) -> bool {
         matches!(self, Self::Connect { .. })
     }
@@ -1153,10 +1186,15 @@ impl<T: DeserializeOwned> Iterator for LineIter<T> {
                     CommandResult::Error { reason } => Some(Err(Error::Command { reason })),
                 }
             }
-            Err(e) => match e.kind() {
-                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => Some(Err(Error::TimedOut)),
-                _ => Some(Err(Error::Io(e))),
-            },
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                Some(Err(Error::TimedOut))
+            }
+            Err(e) => Some(Err(Error::Io(e))),
         }
     }
 }

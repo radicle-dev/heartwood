@@ -39,6 +39,7 @@ pub struct Responder<T> {
 
 impl<T> Responder<T> {
     /// Construct a new [`Responder`] and its corresponding [`Receiver`].
+    #[must_use]
     pub fn oneshot() -> (Self, Receiver<Result<T>>) {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         (Self { channel: sender }, receiver)
@@ -113,6 +114,7 @@ pub enum Command {
 }
 
 impl Command {
+    #[must_use]
     pub fn announce_refs(
         rid: RepoId,
         keys: HashSet<PublicKey>,
@@ -121,38 +123,46 @@ impl Command {
         (Self::AnnounceRefs(rid, keys, responder), receiver)
     }
 
+    #[must_use]
     pub fn announce_inventory() -> Self {
         Self::AnnounceInventory
     }
 
+    #[must_use]
     pub fn add_inventory(rid: RepoId) -> (Self, Receiver<Result<bool>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::AddInventory(rid, responder), receiver)
     }
 
+    #[must_use]
     pub fn connect(node_id: NodeId, address: Address, options: ConnectOptions) -> Self {
         Self::Connect(node_id, address, options)
     }
 
+    #[must_use]
     pub fn disconnect(node_id: NodeId) -> Self {
         Self::Disconnect(node_id)
     }
 
+    #[must_use]
     pub fn config() -> (Self, Receiver<Result<Config>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Config(responder), receiver)
     }
 
+    #[must_use]
     pub fn listen_addrs() -> (Self, Receiver<Result<Vec<std::net::SocketAddr>>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::ListenAddrs(responder), receiver)
     }
 
+    #[must_use]
     pub fn seeds(rid: RepoId, keys: HashSet<PublicKey>) -> (Self, Receiver<Result<Seeds>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Seeds(rid, keys, responder), receiver)
     }
 
+    #[must_use]
     pub fn fetch(
         rid: RepoId,
         node_id: NodeId,
@@ -172,21 +182,25 @@ impl Command {
         )
     }
 
+    #[must_use]
     pub fn seed(rid: RepoId, scope: Scope) -> (Self, Receiver<Result<bool>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Seed(rid, scope, responder), receiver)
     }
 
+    #[must_use]
     pub fn unseed(rid: RepoId) -> (Self, Receiver<Result<bool>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Unseed(rid, responder), receiver)
     }
 
+    #[must_use]
     pub fn follow(node_id: NodeId, alias: Option<Alias>) -> (Self, Receiver<Result<bool>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Follow(node_id, alias, responder), receiver)
     }
 
+    #[must_use]
     pub fn unfollow(node_id: NodeId) -> (Self, Receiver<Result<bool>>) {
         let (responder, receiver) = Responder::oneshot();
         (Self::Unfollow(node_id, responder), receiver)

@@ -83,11 +83,13 @@ impl Filter {
     }
 
     /// Empty filter with nothing set.
+    #[must_use]
     pub fn empty() -> Self {
         Self(BloomFilter::from(vec![0x0; FILTER_SIZE_S]))
     }
 
     /// Size in bytes.
+    #[must_use]
     pub fn size(&self) -> usize {
         self.0.bits() / 8
     }
@@ -123,7 +125,7 @@ impl qcheck::Arbitrary for Filter {
         let mut bytes = vec![0; size];
         for _ in 0..64 {
             let index = usize::arbitrary(g) % bytes.len();
-            bytes[index] = u8::arbitrary(g);
+            *bytes.get_mut(index).unwrap() = u8::arbitrary(g);
         }
         Self::from(BloomFilter::from(bytes))
     }
@@ -227,7 +229,7 @@ mod test {
             ];
 
             for (i, v) in COMPRESSED_FIXTURE.into_iter() {
-                filter[i] = v;
+                *filter.get_mut(i).unwrap() = v;
             }
 
             Filter(BloomFilter::from(filter.to_vec()))

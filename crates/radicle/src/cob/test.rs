@@ -86,6 +86,7 @@ where
         }
     }
 
+    #[must_use]
     pub fn root(&self) -> &Entry {
         self.history.root()
     }
@@ -242,6 +243,7 @@ fn encoded<T: Cob>(
 
 /// Write a commit that holds `doc` as `embeds/radicle.json`.
 /// The commit is not a revision of the repository identity.
+#[must_use]
 pub fn forge_identity(repo: &git::raw::Repository, doc: &crate::identity::Doc) -> Oid {
     let (_, bytes) = doc.encode().unwrap();
     let blob = repo.blob(&bytes).unwrap();

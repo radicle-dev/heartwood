@@ -27,6 +27,7 @@ pub enum NotificationStatus {
 }
 
 impl NotificationStatus {
+    #[must_use]
     pub fn is_read(&self) -> bool {
         matches!(self, Self::ReadAt(_))
     }
@@ -109,10 +110,12 @@ impl TryFrom<&sql::Value> for NotificationStatus {
             sql::Value::Integer(i) => Ok(NotificationStatus::ReadAt(LocalTime::from_millis(
                 *i as u128,
             ))),
-            _ => Err(sql::Error {
-                code: None,
-                message: Some("sql: invalid type for notification status".to_owned()),
-            }),
+            sql::Value::Binary(_) | sql::Value::Float(_) | sql::Value::String(_) => {
+                Err(sql::Error {
+                    code: None,
+                    message: Some("sql: invalid type for notification status".to_owned()),
+                })
+            }
         }
     }
 }

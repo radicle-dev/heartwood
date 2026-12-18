@@ -140,11 +140,9 @@ where
                 // Skip any Op that do not match the manifest
                 match self.load(entry) {
                     Ok(entry) => entry.map(Ok).or_else(|| self.next()),
-                    Err(err) => match err {
-                        // This is a parent commit that is not an Op
-                        error::Ops::Manifest { source: _ } => self.next(),
-                        err => Some(Err(err)),
-                    },
+                    // This is a parent commit that is not an Op
+                    Err(error::Ops::Manifest { .. }) => self.next(),
+                    Err(err) => Some(Err(err)),
                 }
             }
             // Something was wrong with the commit

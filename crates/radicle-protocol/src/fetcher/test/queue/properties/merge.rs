@@ -31,7 +31,7 @@ fn same_rid_merges_anywhere_in_queue(max_size: MaxQueueSize, merge_index: usize)
     // Try to enqueue an item with same rid as one already in queue
     let target_index = merge_index % items.len();
     let same_rid_item = QueuedFetch {
-        rid: items[target_index].rid,
+        rid: items.get(target_index).unwrap().rid,
         refs: vec![arbitrary::r#gen(1)].into(),
         config: FetchConfig::default(),
     };

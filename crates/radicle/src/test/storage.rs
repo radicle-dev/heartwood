@@ -28,6 +28,7 @@ pub struct MockStorage {
 }
 
 impl MockStorage {
+    #[must_use]
     pub fn new(inventory: Vec<(RepoId, DocAt)>) -> Self {
         Self {
             path: PathBuf::default(),
@@ -61,6 +62,7 @@ impl MockStorage {
         self
     }
 
+    #[must_use]
     pub fn empty() -> Self {
         Self::new(Vec::new())
     }
@@ -138,6 +140,7 @@ pub struct MockRepository {
 }
 
 impl MockRepository {
+    #[must_use]
     pub fn new(id: RepoId, doc: Doc) -> Self {
         let (blob, _) = doc.encode().unwrap();
 

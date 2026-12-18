@@ -8,61 +8,73 @@ pub struct Label(Paint<String>);
 
 impl Label {
     /// Create a new label.
+    #[must_use]
     pub fn new(s: &str) -> Self {
         Self(Paint::new(cleanup(s)))
     }
 
     /// Create a blank label.
+    #[must_use]
     pub fn blank() -> Self {
         Self(Paint::default())
     }
 
     /// Is this label empty.
+    #[must_use]
     pub fn is_blank(&self) -> bool {
         self.content().is_empty()
     }
 
     /// Get unstyled content.
+    #[must_use]
     pub fn content(&self) -> &str {
         self.0.content()
     }
 
     /// Create a single space label
+    #[must_use]
     pub fn space() -> Self {
         Self(Paint::new(" ".to_owned()))
     }
 
     /// Box the label.
+    #[must_use]
     pub fn boxed(self) -> Box<dyn Element> {
         Box::new(self)
     }
 
     /// Color the label's foreground.
+    #[must_use]
     pub fn fg(self, color: Color) -> Self {
         Self(self.0.fg(color))
     }
 
     /// Color the label's background.
+    #[must_use]
     pub fn bg(self, color: Color) -> Self {
         Self(self.0.bg(color))
     }
 
     /// Style a label.
+    #[must_use]
     pub fn style(self, style: Style) -> Self {
         Self(self.0.with_style(style))
     }
 
     /// Get inner paint object.
+    #[must_use]
     pub fn paint(&self) -> &Paint<String> {
         &self.0
     }
 
     /// Return a filled cell from this label.
+    #[must_use]
     pub fn filled(self, color: Color) -> Filled<Self> {
         Filled { item: self, color }
     }
 
     /// Wrap into a line.
+    #[must_use]
     pub fn to_line(self) -> Line {
         Line::from(self)
     }

@@ -50,6 +50,7 @@ pub struct Paint<T> {
 
 impl Paint<&str> {
     /// Return plain content.
+    #[must_use]
     pub fn content(&self) -> &str {
         self.item
     }
@@ -57,6 +58,7 @@ impl Paint<&str> {
 
 impl Paint<String> {
     /// Return plain content.
+    #[must_use]
     pub fn content(&self) -> &str {
         self.item.as_str()
     }
@@ -308,11 +310,13 @@ impl Paint<()> {
     /// Returns `true` if any painting is enabled.
     ///
     /// This is equivalent to `is_styling_enabled()`.
+    #[must_use]
     pub fn is_enabled() -> bool {
         Self::is_styling_enabled()
     }
 
     /// Check 24-bit RGB color support.
+    #[must_use]
     pub fn truecolor() -> bool {
         static TRUECOLOR: LazyLock<bool> = LazyLock::new(anstyle_query::term_supports_color);
         *TRUECOLOR

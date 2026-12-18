@@ -149,11 +149,9 @@ where
 }
 
 fn handle_handshake_err(err: handshake::Error) -> HandshakeError {
-    match err {
-        handshake::Error::Transport(error) => match error {
-            gix_transport::client::Error::Io(error) => HandshakeError::Io(error),
-            err => HandshakeError::Gix(handshake::Error::Transport(err)),
-        },
-        err => HandshakeError::Gix(err),
+    if let handshake::Error::Transport(gix_transport::client::Error::Io(error)) = err {
+        HandshakeError::Io(error)
+    } else {
+        HandshakeError::Gix(err)
     }
 }

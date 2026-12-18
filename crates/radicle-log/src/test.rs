@@ -6,6 +6,7 @@ pub struct Logger {
 }
 
 impl Logger {
+    #[must_use]
     pub fn new(level: Level) -> Self {
         Self { level }
     }
@@ -52,7 +53,7 @@ impl Log for Logger {
                         log::Level::Error => {
                             println!("{}", s.red());
                         }
-                        _ => {
+                        log::Level::Info | log::Level::Debug | log::Level::Trace => {
                             println!("{}", s.dimmed());
                         }
                     }

@@ -31,3 +31,6 @@ git2 = { workspace = true }
 gix-hash = { workspace = true }
 qcheck = { workspace = true }
 qcheck-macros = { workspace = true }
+
+[lints]
+workspace = true

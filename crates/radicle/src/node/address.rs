@@ -7,7 +7,6 @@ use std::{hash, net};
 
 use cyphernet::addr::HostName;
 use localtime::LocalTime;
-use nonempty::NonEmpty;
 
 use crate::collections::RandomMap;
 use crate::node::{Address, Alias, Penalty, UserAgent};
@@ -25,6 +24,7 @@ pub struct AddressBook<K: hash::Hash + Eq, V> {
 
 impl<K: hash::Hash + Eq, V> AddressBook<K, V> {
     /// Create a new address book.
+    #[must_use]
     pub fn new(rng: fastrand::Rng) -> Self {
         Self {
             inner: RandomMap::with_hasher(rng.clone().into()),
@@ -39,19 +39,12 @@ impl<K: hash::Hash + Eq, V> AddressBook<K, V> {
 
     /// Pick a random value in the book matching a predicate.
     pub fn sample_with(&self, mut predicate: impl FnMut(&K, &V) -> bool) -> Option<(&K, &V)> {
-        if let Some(pairs) = NonEmpty::from_vec(
-            self.inner
-                .iter()
-                .filter(|(k, v)| predicate(*k, *v))
-                .collect(),
-        ) {
-            let ix = self.rng.borrow_mut().usize(..pairs.len());
-            let pair = pairs[ix]; // Can't fail.
-
-            Some(pair)
-        } else {
-            None
-        }
+        let pairs = self
+            .inner
+            .iter()
+            .filter(|(k, v)| predicate(*k, *v))
+            .collect::<Vec<_>>();
+        self.rng.borrow_mut().choice(pairs)
     }
 
     /// Return a new address book with the given RNG.
@@ -159,6 +152,7 @@ pub struct KnownAddress {
 
 impl KnownAddress {
     /// Create a new known address.
+    #[must_use]
     pub fn new(addr: Address, source: Source) -> Self {
         Self {
             addr,
@@ -246,6 +240,7 @@ impl TryFrom<u8> for AddressType {
     }
 }
 /// Check whether an IP address is globally routable.
+#[must_use]
 pub fn is_routable(addr: &net::IpAddr) -> bool {
     match addr {
         net::IpAddr::V4(addr) => ipv4_is_routable(addr),
@@ -254,6 +249,7 @@ pub fn is_routable(addr: &net::IpAddr) -> bool {
 }
 
 /// Check whether an IP address is locally routable.
+#[must_use]
 pub fn is_local(addr: &net::IpAddr) -> bool {
     match addr {
         net::IpAddr::V4(addr) => {

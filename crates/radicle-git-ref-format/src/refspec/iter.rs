@@ -12,6 +12,7 @@ pub enum Component<'a> {
 
 impl Component<'_> {
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }

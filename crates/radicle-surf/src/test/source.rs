@@ -103,7 +103,7 @@ fn repo_tree() {
 
     let entries = tree.entries();
     assert_eq!(entries.len(), 3);
-    let entry = &entries[0];
+    let entry = entries.first().unwrap();
     assert!(!entry.is_tree());
     assert_eq!(entry.name(), "Eval.hs");
     assert_eq!(

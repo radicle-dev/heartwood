@@ -495,9 +495,8 @@ impl<H: ReactionHandler> Runtime<H> {
                     .registry()
                     .register(&mut listener, token, Interest::READABLE)
                     .map_err(Error::Registration)?;
-                self.listeners.insert(token, listener);
-                self.service
-                    .listener_registered(token, &self.listeners[&token]);
+                let listener = self.listeners.entry(token).insert_entry(listener);
+                self.service.listener_registered(token, listener.get());
             }
             Action::RegisterTransport(token, mut transport) => {
                 log::debug!(target: "reactor", token=token.0; "Registering transport");
@@ -506,9 +505,8 @@ impl<H: ReactionHandler> Runtime<H> {
                     .registry()
                     .register(&mut transport, token, Interest::READABLE)
                     .map_err(Error::Registration)?;
-                self.transports.insert(token, transport);
-                self.service
-                    .transport_registered(token, &self.transports[&token]);
+                let transport = self.transports.entry(token).insert_entry(transport);
+                self.service.transport_registered(token, transport.get());
             }
             Action::UnregisterListener(token) => {
                 let Some(listener) = self.deregister_listener(token) else {

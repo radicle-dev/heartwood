@@ -65,7 +65,9 @@ impl Outbox {
     pub fn write(&mut self, remote: &Session, msg: Message) {
         let level = match &msg {
             Message::Ping(_) | Message::Pong { .. } => log::Level::Trace,
-            _ => log::Level::Debug,
+            Message::Subscribe(_) | Message::Announcement(_) | Message::Info(_) => {
+                log::Level::Debug
+            }
         };
         msg.log(level, &remote.id, Link::Outbound);
         trace!(target: "service", "Write {:?} to {}", msg, remote);
@@ -192,6 +194,7 @@ impl Outbox {
 
     /// Number of items in outbox.
     #[allow(clippy::len_without_is_empty)]
+    #[must_use]
     pub fn len(&self) -> usize {
         self.io.len()
     }

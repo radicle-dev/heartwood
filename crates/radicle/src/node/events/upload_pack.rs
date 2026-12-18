@@ -51,6 +51,7 @@ pub enum UploadPack {
 
 impl UploadPack {
     /// Construct a `UploadPack::PackProgress` event.
+    #[must_use]
     pub fn pack_progress(rid: RepoId, remote: NodeId, transmitted: usize) -> Self {
         Self::PackProgress {
             rid,
@@ -60,6 +61,7 @@ impl UploadPack {
     }
 
     /// Construct a `UploadPack::Write` event.
+    #[must_use]
     pub fn write(rid: RepoId, remote: NodeId, progress: Progress) -> Self {
         Self::Write {
             rid,
@@ -72,6 +74,7 @@ impl UploadPack {
     ///
     /// If `error` is `None` the process finished successfully; otherwise, it
     /// finished with an error.
+    #[must_use]
     pub fn done(rid: RepoId, remote: NodeId, status: ExitStatus) -> Self {
         Self::Done {
             rid,
@@ -80,6 +83,7 @@ impl UploadPack {
         }
     }
 
+    #[must_use]
     pub fn error(rid: RepoId, remote: NodeId, err: io::Error) -> Self {
         Self::Error {
             rid,

@@ -364,7 +364,12 @@ fn inventory_pruning() {
 
         // Tell Amy about the amazing projects available
         amy.connect_to(&bob);
-        for i in 0..ITERATIONS {
+        for (i, inventory) in projects
+            .as_chunks::<PROJECTS_PER_ITERATION>()
+            .0
+            .iter()
+            .enumerate()
+        {
             let peer = Peer::new_empty_storage("peer", (100 + i) as u8);
 
             amy.receive(*bob.nid(), peer.node_announcement());
@@ -372,11 +377,7 @@ fn inventory_pruning() {
                 *bob.nid(),
                 Message::inventory(
                     InventoryAnnouncement {
-                        inventory: projects
-                            [(i * PROJECTS_PER_ITERATION)..((i + 1) * PROJECTS_PER_ITERATION)]
-                            .to_owned()
-                            .try_into()
-                            .unwrap(),
+                        inventory: inventory.to_vec().try_into().unwrap(),
                         timestamp: bob.local_time().into(),
                     },
                     peer.secret_key(),
@@ -705,11 +706,12 @@ fn refs_announcement_relay_public() {
         let storage = fixtures::storage(tmp.path().join("bob"), &secret_key).unwrap();
         Peer::with_storage("bob", ID, storage)
     };
-    let bob_inv = bob.inventory().into_iter().collect::<Vec<_>>();
+    let mut inventory = bob.inventory().into_iter();
+    let bob_inv: [_; 3] = std::array::from_fn(|_| inventory.next().unwrap());
 
-    amy.seed(&bob_inv[0], policy::Scope::All).unwrap();
-    amy.seed(&bob_inv[1], policy::Scope::All).unwrap();
-    amy.seed(&bob_inv[2], policy::Scope::All).unwrap();
+    for rid in &bob_inv {
+        amy.seed(rid, policy::Scope::All).unwrap();
+    }
     amy.connect_to(&bob);
     amy.connect_to(&cid);
     amy.receive(*cid.nid(), Message::Subscribe(Subscribe::all()));
@@ -718,7 +720,7 @@ fn refs_announcement_relay_public() {
 
     // Pretend Amy cloned Bob's repos.
     let repos = r#gen::<[MockRepository; 3]>(1);
-    for (i, mut repo) in repos.into_iter().enumerate() {
+    for (rid, mut repo) in bob_inv.into_iter().zip(repos) {
         repo.doc.doc = repo
             .doc
             .doc
@@ -726,7 +728,7 @@ fn refs_announcement_relay_public() {
                 doc.visibility = Visibility::Public; // Public repos are always gossiped.
             })
             .unwrap();
-        amy.storage_mut().repos.insert(bob_inv[i], repo);
+        amy.storage_mut().repos.insert(rid, repo);
     }
     assert_matches!(
         amy.messages(*cid.nid()).next(),
@@ -775,10 +777,12 @@ fn refs_announcement_relay_private() {
 
         Peer::with_storage("bob", BOB, storage)
     };
-    let bob_inv = bob.inventory().into_iter().collect::<Vec<_>>();
+    let mut inventory = bob.inventory().into_iter();
+    let bob_inv: [_; 2] = std::array::from_fn(|_| inventory.next().unwrap());
 
-    amy.seed(&bob_inv[0], policy::Scope::All).unwrap();
-    amy.seed(&bob_inv[1], policy::Scope::All).unwrap();
+    for rid in &bob_inv {
+        amy.seed(rid, policy::Scope::All).unwrap();
+    }
     amy.connect_to(&bob);
     amy.connect_to(&cid);
     amy.receive(*cid.nid(), Message::Subscribe(Subscribe::all()));
@@ -1084,7 +1088,11 @@ fn refs_announcement_offline() {
                 message: AnnouncementMessage::Refs(ann),
                 ..
             }) if ann.rid == rid => Some(ann),
-            _ => None,
+            Message::Subscribe(_)
+            | Message::Announcement(_)
+            | Message::Info(_)
+            | Message::Ping(_)
+            | Message::Pong { .. } => None,
         })
         .collect::<Vec<_>>();
 
@@ -1328,7 +1336,7 @@ fn persistent_peer_reconnect_success() {
     amy.outbox()
         .find_map(|o| match o {
             Io::Connect(id, _) => Some(id),
-            _ => None,
+            Io::Write(..) | Io::Disconnect(..) | Io::Fetch { .. } | Io::Wakeup(_) => None,
         })
         .expect("Amy attempts a re-connection");
 
@@ -1377,7 +1385,7 @@ fn maintain_connections() {
             .outbox()
             .find_map(|o| match o {
                 Io::Connect(id, _) => Some(id),
-                _ => None,
+                Io::Write(..) | Io::Disconnect(..) | Io::Fetch { .. } | Io::Wakeup(_) => None,
             })
             .expect("Amy connects to a new peer");
         assert_ne!(id, *peer.nid());
@@ -2023,7 +2031,9 @@ fn prop_inventory_exchange_dense() {
                         .expect("The project is available locally");
                 } else {
                     for remote in &lookup.remote {
-                        peers[remote]
+                        peers
+                            .get(remote)
+                            .unwrap()
                             .get(*proj_id)
                             .expect("There are no errors querying storage")
                             .expect("The project is available remotely");

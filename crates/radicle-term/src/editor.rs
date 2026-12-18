@@ -46,6 +46,7 @@ impl Editor {
         })
     }
 
+    #[must_use]
     pub fn comment() -> Self {
         const COMMENT_FILE: &str = "RAD_COMMENT";
 
@@ -59,6 +60,7 @@ impl Editor {
     }
 
     /// Set the file extension.
+    #[must_use]
     pub fn extension(mut self, ext: &str) -> Self {
         let ext = ext.trim_start_matches('.');
 
@@ -67,12 +69,14 @@ impl Editor {
     }
 
     /// Truncate the file to length 0 when opening
+    #[must_use]
     pub fn truncate(mut self, truncate: bool) -> Self {
         self.truncate = truncate;
         self
     }
 
     /// Clean up the file after the [`Editor`] is dropped.
+    #[must_use]
     pub fn cleanup(mut self, cleanup: bool) -> Self {
         self.cleanup = cleanup;
         self

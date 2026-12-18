@@ -68,6 +68,7 @@ impl CobRange {
     ///
     /// The range will be from the root, given by the [`ObjectId`], to the
     /// reference tips of all remote namespaces.
+    #[must_use]
     pub fn new(typename: &TypeName, object_id: &ObjectId) -> Self {
         let glob = crate::storage::refs::cob(typename, object_id);
         Self {
@@ -102,6 +103,7 @@ pub struct Stream<'a, A> {
 impl<'a, A> Stream<'a, A> {
     /// Construct a new stream providing the underlying `repo`, a [`CobRange`],
     /// and the [`TypeName`] of the COB that is being streamed.
+    #[must_use]
     pub fn new(repo: &'a git::raw::Repository, range: CobRange, typename: TypeName) -> Self {
         Self {
             repo,
@@ -387,11 +389,8 @@ mod tests {
         let (x, y) = r#gen::<(usize, usize)>(1);
         let x = x.clamp(0, n);
         let y = y.clamp(0, n);
-        let (from, until) = if x <= y {
-            (ops[x].id, ops[y].id)
-        } else {
-            (ops[y].id, ops[x].id)
-        };
+        let from = ops.get(x.min(y)).unwrap().id;
+        let until = ops.get(x.max(y)).unwrap().id;
         let stream = Stream::<json::Value>::new(&repo, history, typename());
         prop_from_until(&stream, from, until)
     }

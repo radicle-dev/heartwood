@@ -188,7 +188,10 @@ impl Store for Database {
                 Err(err) => {
                     let value = match row.take("type") {
                         sqlite::Value::String(value) => value,
-                        value => format!("{value:?}"),
+                        value @ (sqlite::Value::Binary(_)
+                        | sqlite::Value::Float(_)
+                        | sqlite::Value::Integer(_)
+                        | sqlite::Value::Null) => format!("{value:?}"),
                     };
                     log::debug!("Failed to parse address type '{value}' for {node}: {err}");
                     continue;
@@ -199,7 +202,10 @@ impl Store for Database {
                 Err(err) => {
                     let value = match row.take("type") {
                         sqlite::Value::String(value) => value,
-                        value => format!("{value:?}"),
+                        value @ (sqlite::Value::Binary(_)
+                        | sqlite::Value::Float(_)
+                        | sqlite::Value::Integer(_)
+                        | sqlite::Value::Null) => format!("{value:?}"),
                     };
                     log::debug!("Failed to parse address '{value}' for {node}: {err}");
                     continue;
@@ -558,7 +564,10 @@ impl TryFrom<&sql::Value> for Source {
                 "imported" => Ok(Source::Imported),
                 _ => Err(err),
             },
-            _ => Err(err),
+            sql::Value::Binary(_)
+            | sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::Null => Err(err),
         }
     }
 }
@@ -592,7 +601,10 @@ impl TryFrom<&sql::Value> for AddressType {
                 "i2p" => Ok(AddressType::I2p),
                 _ => Err(err),
             },
-            _ => Err(err),
+            sql::Value::Binary(_)
+            | sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::Null => Err(err),
         }
     }
 }
@@ -1071,9 +1083,11 @@ mod test {
 
         // entries() must succeed and yield alice's good row.
         let entries = cache.entries().unwrap().collect::<Vec<_>>();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].node, alice);
-        assert_eq!(entries[0].address, good_ka);
+        let [entry] = entries.as_slice() else {
+            panic!("expected one address")
+        };
+        assert_eq!(entry.node, alice);
+        assert_eq!(entry.address, good_ka);
     }
 
     #[test]

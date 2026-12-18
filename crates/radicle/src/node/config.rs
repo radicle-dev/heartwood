@@ -204,26 +204,31 @@ impl fmt::Display for FetchPackSizeLimit {
 
 impl FetchPackSizeLimit {
     /// New `FetchPackSizeLimit` in bytes.
+    #[must_use]
     pub fn bytes(size: u64) -> Self {
         bytesize::ByteSize::b(size).into()
     }
 
     /// New `FetchPackSizeLimit` in kibibytes.
+    #[must_use]
     pub fn kibibytes(size: u64) -> Self {
         bytesize::ByteSize::kib(size).into()
     }
 
     /// New `FetchPackSizeLimit` in mebibytes.
+    #[must_use]
     pub fn mebibytes(size: u64) -> Self {
         bytesize::ByteSize::mib(size).into()
     }
 
     /// New `FetchPackSizeLimit` in gibibytes.
+    #[must_use]
     pub fn gibibytes(size: u64) -> Self {
         bytesize::ByteSize::gib(size).into()
     }
 
     /// Check if this limit is exceeded by the number of `bytes` provided.
+    #[must_use]
     pub fn exceeded_by(&self, bytes: usize) -> bool {
         bytes >= self.limit.as_u64() as usize
     }
@@ -451,11 +456,13 @@ pub struct Scope(Option<policy::Scope>);
 impl Scope {
     /// Construct the implicit scope, where the default value,
     /// [`policy::Scope::All`], is chosen for the final scope value.
+    #[must_use]
     pub fn implicit() -> Self {
         Self(None)
     }
 
     /// Construct the explicit scope, where the given [`policy::Scope`] is used.
+    #[must_use]
     pub fn explicit(scope: policy::Scope) -> Self {
         Self(Some(scope))
     }
@@ -463,12 +470,14 @@ impl Scope {
     /// Resolve this [`Scope`] to its [`policy::Scope`] value.
     ///
     /// If the scope is implicit, then [`policy::Scope::All`] is returned.
+    #[must_use]
     pub fn into_inner(self) -> policy::Scope {
         self.0.unwrap_or(policy::Scope::All)
     }
 
     /// Returns `true` when the scope is implicit, i.e. no [`policy::Scope`] was
     /// given.
+    #[must_use]
     pub fn is_implicit(&self) -> bool {
         self.0.is_none()
     }
@@ -488,11 +497,13 @@ impl Scope {
 
 impl DefaultSeedingPolicy {
     /// Is this an "allow" policy.
+    #[must_use]
     pub fn is_allow(&self) -> bool {
         matches!(self, Self::Allow { .. })
     }
 
     /// Seed everything from anyone.
+    #[must_use]
     pub fn permissive() -> Self {
         Self::Allow {
             scope: Scope::all(),
@@ -500,6 +511,7 @@ impl DefaultSeedingPolicy {
     }
 
     /// Seed only delegate changes.
+    #[must_use]
     pub fn followed() -> Self {
         Self::Allow {
             scope: Scope::followed(),
@@ -539,6 +551,7 @@ pub struct FeatureLevelConfig {
 }
 
 impl FeatureLevelConfig {
+    #[must_use]
     pub fn min(&self) -> FeatureLevel {
         self.min
     }
@@ -563,6 +576,7 @@ pub struct SignedReferencesConfig {
 }
 
 impl Fetch {
+    #[must_use]
     pub fn feature_level_min(&self) -> FeatureLevel {
         self.signed_references.feature_level.min()
     }
@@ -656,6 +670,7 @@ pub struct Config {
 }
 
 impl Config {
+    #[must_use]
     pub fn test(alias: Alias) -> Self {
         Self {
             network: Network::Test,
@@ -663,6 +678,7 @@ impl Config {
         }
     }
 
+    #[must_use]
     pub fn new(alias: Alias) -> Self {
         Self {
             alias,
@@ -689,6 +705,7 @@ impl Config {
         }
     }
 
+    #[must_use]
     pub fn peer(&self, id: &NodeId) -> Option<&Address> {
         self.connect
             .iter()
@@ -700,11 +717,13 @@ impl Config {
         self.connect.iter().map(|p| p.0.id)
     }
 
+    #[must_use]
     pub fn is_persistent(&self, id: &NodeId) -> bool {
         self.peer(id).is_some()
     }
 
     /// Are we a relay node? This determines what we do with gossip messages from other peers.
+    #[must_use]
     pub fn is_relay(&self) -> bool {
         match self.relay {
             // In "auto" mode, we only relay if we're a public seed node.
@@ -715,12 +734,14 @@ impl Config {
         }
     }
 
+    #[must_use]
     pub fn features(&self) -> node::Features {
         node::Features::SEED
     }
 
     /// Return the configured user agent, if set. Otherwise, fall back to the
     /// uninteresting value `"/radicle/"`.
+    #[must_use]
     pub fn user_agent(&self) -> UserAgent {
         match self.user_agent.as_ref() {
             Some(agent) => agent.clone(),

@@ -37,6 +37,7 @@ impl<'de> Deserialize<'de> for Timestamp {
 }
 
 impl Timestamp {
+    #[must_use]
     pub fn from_secs(secs: u64) -> Self {
         Self(LocalTime::from_secs(secs))
     }
@@ -139,10 +140,12 @@ impl Author {
         Self { id: id.into() }
     }
 
+    #[must_use]
     pub fn id(&self) -> &Did {
         &self.id
     }
 
+    #[must_use]
     pub fn public_key(&self) -> &PublicKey {
         self.id.as_key()
     }
@@ -201,6 +204,7 @@ impl Reaction {
     }
 
     /// Get the reaction emoji.
+    #[must_use]
     pub fn emoji(&self) -> char {
         self.emoji
     }
@@ -281,6 +285,7 @@ impl Label {
         Ok(Self(name))
     }
 
+    #[must_use]
     pub fn name(&self) -> &str {
         self.0.as_str()
     }
@@ -368,6 +373,7 @@ pub struct Uri(String);
 
 impl Uri {
     /// Get a string reference to the URI.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }

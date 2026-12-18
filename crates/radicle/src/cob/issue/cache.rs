@@ -236,6 +236,7 @@ where
 }
 
 impl<'a, Repo> Cache<'a, Repo, ReadOnly, StoreReader> {
+    #[must_use]
     pub fn reader(store: super::Issues<'a, Repo, ReadOnly>, cache: StoreReader) -> Self {
         Self { store, cache }
     }

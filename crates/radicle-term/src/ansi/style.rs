@@ -116,6 +116,7 @@ impl Style {
     /// Default style with the foreground set to `color` and no other set
     /// properties.
     #[inline]
+    #[must_use]
     pub const fn new(color: Color) -> Style {
         // Avoiding `Default::default` since unavailable as `const`
         Self {
@@ -128,6 +129,7 @@ impl Style {
 
     /// Sets the foreground to `color`.
     #[inline]
+    #[must_use]
     pub const fn fg(mut self, color: Color) -> Style {
         self.foreground = color;
         self
@@ -135,6 +137,7 @@ impl Style {
 
     /// Sets the background to `color`.
     #[inline]
+    #[must_use]
     pub const fn bg(mut self, color: Color) -> Style {
         self.background = color;
         self
@@ -142,6 +145,7 @@ impl Style {
 
     /// Merge styles with other. This is an additive process, so colors will only
     /// be changed if they aren't set on the receiver object.
+    #[must_use]
     pub fn merge(mut self, other: Style) -> Style {
         if self.foreground == Color::Unset {
             self.foreground = other.foreground;
@@ -165,36 +169,43 @@ impl Style {
     /// written out to a local buffer and examined. As a result, displaying a
     /// wrapped value is likely to result in a heap allocation and copy.
     #[inline]
+    #[must_use]
     pub const fn wrap(mut self) -> Style {
         self.wrap = true;
         self
     }
 
+    #[must_use]
     pub fn bold(mut self) -> Self {
         self.properties.set(Property::BOLD);
         self
     }
 
+    #[must_use]
     pub fn dim(mut self) -> Self {
         self.properties.set(Property::DIM);
         self
     }
 
+    #[must_use]
     pub fn italic(mut self) -> Self {
         self.properties.set(Property::ITALIC);
         self
     }
 
+    #[must_use]
     pub fn underline(mut self) -> Self {
         self.properties.set(Property::UNDERLINE);
         self
     }
 
+    #[must_use]
     pub fn invert(mut self) -> Self {
         self.properties.set(Property::INVERT);
         self
     }
 
+    #[must_use]
     pub fn strikethrough(mut self) -> Self {
         self.properties.set(Property::STRIKETHROUGH);
         self
@@ -209,18 +220,21 @@ impl Style {
 
     /// Returns the foreground color of `self`.
     #[inline]
+    #[must_use]
     pub const fn fg_color(&self) -> Color {
         self.foreground
     }
 
     /// Returns the foreground color of `self`.
     #[inline]
+    #[must_use]
     pub const fn bg_color(&self) -> Color {
         self.background
     }
 
     /// Returns `true` if `self` is wrapping.
     #[inline]
+    #[must_use]
     pub const fn is_wrapping(&self) -> bool {
         self.wrap
     }

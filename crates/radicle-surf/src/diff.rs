@@ -38,45 +38,62 @@ impl Diff {
     }
 
     /// Returns owned files in the diff.
+    #[must_use]
     pub fn into_files(self) -> Vec<FileDiff> {
         self.files
     }
 
     pub fn added(&self) -> impl Iterator<Item = &Added> {
-        self.files().filter_map(|x| match x {
-            FileDiff::Added(a) => Some(a),
-            _ => None,
+        self.files().filter_map(|x| {
+            if let FileDiff::Added(a) = x {
+                Some(a)
+            } else {
+                None
+            }
         })
     }
 
     pub fn deleted(&self) -> impl Iterator<Item = &Deleted> {
-        self.files().filter_map(|x| match x {
-            FileDiff::Deleted(a) => Some(a),
-            _ => None,
+        self.files().filter_map(|x| {
+            if let FileDiff::Deleted(a) = x {
+                Some(a)
+            } else {
+                None
+            }
         })
     }
 
     pub fn moved(&self) -> impl Iterator<Item = &Moved> {
-        self.files().filter_map(|x| match x {
-            FileDiff::Moved(a) => Some(a),
-            _ => None,
+        self.files().filter_map(|x| {
+            if let FileDiff::Moved(a) = x {
+                Some(a)
+            } else {
+                None
+            }
         })
     }
 
     pub fn modified(&self) -> impl Iterator<Item = &Modified> {
-        self.files().filter_map(|x| match x {
-            FileDiff::Modified(a) => Some(a),
-            _ => None,
+        self.files().filter_map(|x| {
+            if let FileDiff::Modified(a) = x {
+                Some(a)
+            } else {
+                None
+            }
         })
     }
 
     pub fn copied(&self) -> impl Iterator<Item = &Copied> {
-        self.files().filter_map(|x| match x {
-            FileDiff::Copied(a) => Some(a),
-            _ => None,
+        self.files().filter_map(|x| {
+            if let FileDiff::Copied(a) = x {
+                Some(a)
+            } else {
+                None
+            }
         })
     }
 
+    #[must_use]
     pub fn stats(&self) -> &Stats {
         &self.stats
     }
@@ -297,13 +314,15 @@ pub enum DiffContent {
 }
 
 impl DiffContent {
+    #[must_use]
     pub fn eof(&self) -> Option<EofNewLine> {
         match self {
             Self::Plain { eof, .. } => Some(eof.clone()),
-            _ => None,
+            Self::Binary | Self::Empty => None,
         }
     }
 
+    #[must_use]
     pub fn stats(&self) -> Option<&FileStats> {
         match &self {
             DiffContent::Plain { stats, .. } => Some(stats),
@@ -366,6 +385,7 @@ pub enum FileDiff {
 }
 
 impl FileDiff {
+    #[must_use]
     pub fn path(&self) -> &Path {
         match self {
             FileDiff::Added(x) => x.path.as_path(),
@@ -442,6 +462,7 @@ impl<T> From<Vec<Hunk<T>>> for Hunks<T> {
 pub struct Line(pub(crate) Vec<u8>);
 
 impl Line {
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.0.as_slice()
     }
@@ -450,6 +471,7 @@ impl Line {
         String::from_utf8(self.0)
     }
 
+    #[must_use]
     pub fn from_utf8_lossy<'a>(&'a self) -> Cow<'a, str> {
         String::from_utf8_lossy(&self.0)
     }

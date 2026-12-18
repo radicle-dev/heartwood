@@ -119,6 +119,7 @@ pub enum Update<'a> {
 }
 
 impl<'a> Update<'a> {
+    #[must_use]
     pub fn refname(&self) -> &Namespaced<'a> {
         match self {
             Update::Direct { name, .. } => name,
@@ -126,6 +127,7 @@ impl<'a> Update<'a> {
         }
     }
 
+    #[must_use]
     pub fn into_owned<'b>(self) -> Update<'b> {
         match self {
             Self::Direct {

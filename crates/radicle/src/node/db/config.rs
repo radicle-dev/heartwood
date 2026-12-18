@@ -47,10 +47,12 @@ pub mod serde {
     pub mod journal_mode {
         use super::*;
 
+        #[must_use]
         pub fn default() -> JournalMode {
             DEFAULT_JOURNAL_MODE
         }
 
+        #[must_use]
         pub fn is_default(journal_mode: &JournalMode) -> bool {
             matches!(journal_mode, &DEFAULT_JOURNAL_MODE)
         }
@@ -59,10 +61,12 @@ pub mod serde {
     pub mod synchronous {
         use super::*;
 
+        #[must_use]
         pub fn default() -> Synchronous {
             DEFAULT_SYNCHRONOUS
         }
 
+        #[must_use]
         pub fn is_default(synchronous: &Synchronous) -> bool {
             matches!(synchronous, &DEFAULT_SYNCHRONOUS)
         }
@@ -84,6 +88,17 @@ mod test {
 
     use super::*;
     use serde_json::json;
+
+    fn pragma(journal_mode: Option<&str>, synchronous: Option<&str>) -> serde_json::Value {
+        let mut values = serde_json::Map::new();
+        if let Some(mode) = journal_mode {
+            values.insert("journalMode".into(), json!(mode));
+        }
+        if let Some(sync) = synchronous {
+            values.insert("synchronous".into(), json!(sync));
+        }
+        values.into()
+    }
 
     #[test]
     fn database_config_valid_combinations() {
@@ -129,15 +144,11 @@ mod test {
         ];
 
         for (journal_mode, synchronous, expected_journal_mode, expected_synchronous) in cases {
-            let mut config = json!({});
-
-            if let Some(journal_mode) = journal_mode {
-                config["pragma"]["journalMode"] = json!(journal_mode);
-            }
-
-            if let Some(synchronous) = synchronous {
-                config["pragma"]["synchronous"] = json!(synchronous);
-            }
+            let config = if journal_mode.is_none() && synchronous.is_none() {
+                json!({})
+            } else {
+                json!({ "pragma": pragma(journal_mode, synchronous) })
+            };
 
             #[allow(clippy::unwrap_used)]
             let config: SqliteConfig = serde_json::from_value(config).unwrap();
@@ -162,16 +173,7 @@ mod test {
         ];
 
         for (journal_mode, synchronous, description) in invalid_cases {
-            let mut pragma = json!({});
-
-            if let Some(journal_mode) = journal_mode {
-                pragma["journalMode"] = json!(journal_mode);
-            }
-
-            if let Some(synchronous) = synchronous {
-                pragma["synchronous"] = json!(synchronous);
-            }
-
+            let pragma = pragma(journal_mode, synchronous);
             assert_matches!(
                 serde_json::from_value::<Pragma>(pragma),
                 Err(_),

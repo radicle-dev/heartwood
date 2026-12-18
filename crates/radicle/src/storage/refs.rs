@@ -48,11 +48,12 @@ pub enum Error {
 
 impl Error {
     /// Whether this error is caused by a reference not being found.
+    #[must_use]
     pub fn is_not_found(&self) -> bool {
         match self {
             Self::Git(e) => e.is_not_found(),
             Self::Read(sigrefs::read::error::Read::MissingSigrefs { .. }) => true,
-            _ => false,
+            Self::InvalidRef | Self::Ref(_) | Self::Read(_) | Self::Write(_) => false,
         }
     }
 }
@@ -64,6 +65,7 @@ impl Error {
 pub struct Refs(BTreeMap<git::fmt::RefString, Oid>);
 
 impl Refs {
+    #[must_use]
     pub fn new() -> Self {
         Self(BTreeMap::new())
     }
@@ -134,6 +136,7 @@ impl Refs {
     }
 
     /// Get a particular ref.
+    #[must_use]
     pub fn get(&self, name: &git::fmt::Qualified) -> Option<Oid> {
         self.0.get(name.to_ref_string().as_refstr()).copied()
     }
@@ -211,10 +214,12 @@ impl Refs {
         self.0.iter()
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -356,6 +361,7 @@ impl RefsAt {
         Ok(RefsAt { remote, at })
     }
 
+    #[must_use]
     pub fn path(&self) -> &git::fmt::Qualified<'_> {
         &SIGREFS_BRANCH
     }
@@ -395,22 +401,26 @@ pub struct SignedRefs {
 
 impl SignedRefs {
     /// Returns the [`NodeId`] of the [`SignedRefs`].
+    #[must_use]
     pub fn id(&self) -> NodeId {
         self.id
     }
 
     /// Returns the [`Refs`] of the [`SignedRefs`].
+    #[must_use]
     pub fn refs(&self) -> &Refs {
         &self.refs
     }
 
     /// Returns the [`FeatureLevel`] computed for the signed references.
+    #[must_use]
     pub fn feature_level(&self) -> FeatureLevel {
         self.level
     }
 
     /// The [`Oid`] of the parent commit, or [`None`] if these signed references
     /// were found at a root commit.
+    #[must_use]
     pub fn parent(&self) -> Option<&Oid> {
         self.parent.as_ref()
     }
@@ -733,8 +743,7 @@ mod tests {
             Err(Error::Read(sigrefs::read::error::Read::Verify(sigrefs::read::error::Verify::MismatchedIdentity {
                 expected,
                 found,
-                sigrefs_commit: _,
-                identity_commit: _,
+                ..
             })))
             if expected == london_rid && found == paris_rid
         );

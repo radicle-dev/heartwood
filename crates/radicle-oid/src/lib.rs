@@ -95,10 +95,12 @@ impl Oid {
     /// [`Oid::is_zero`] over checking equality with this constant.
     pub const ZERO_SHA1: Self = Self::Sha1([0u8; Self::LEN_SHA1]);
 
+    #[must_use]
     pub fn from_sha1(digest: [u8; Self::LEN_SHA1]) -> Self {
         Self::Sha1(digest)
     }
 
+    #[must_use]
     pub fn into_sha1(&self) -> Option<[u8; Self::LEN_SHA1]> {
         match self {
             Oid::Sha1(digest) => Some(*digest),
@@ -110,6 +112,7 @@ impl Oid {
 impl Oid {
     /// Test whether all bytes in this object identifier are zero.
     /// See also [`::git2::Oid::is_zero`].
+    #[must_use]
     pub fn is_zero(&self) -> bool {
         match self {
             Oid::Sha1(array) => array.iter().all(|b| *b == 0),
@@ -152,8 +155,8 @@ pub mod str {
             }
 
             let mut bytes = [0u8; Oid::LEN_SHA1];
-            for i in 0..Oid::LEN_SHA1 {
-                bytes[i] = u8::from_str_radix(&s[i * 2..=i * 2 + 1], 16)
+            for (i, byte) in bytes.iter_mut().enumerate() {
+                *byte = u8::from_str_radix(&s[i * 2..=i * 2 + 1], 16)
                     .map_err(|source| At { index: i, source })?;
             }
 

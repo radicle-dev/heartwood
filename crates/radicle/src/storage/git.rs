@@ -175,7 +175,7 @@ impl ReadStorage for Storage {
 
             let synced_at = match &refs {
                 SignedRefsInfo::Some(refs) => Some(node::SyncedAt::new(refs.at, &repo)?),
-                _ => None,
+                SignedRefsInfo::None | SignedRefsInfo::NeedsMigration => None,
             };
 
             repos.push(RepositoryInfo {
@@ -247,6 +247,7 @@ impl Storage {
         TempRepository::new(self.path(), rid, &self.info)
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         self.path.as_path()
     }
@@ -267,7 +268,7 @@ impl Storage {
 
             let synced_at = match &refs {
                 SignedRefsInfo::Some(refs) => Some(node::SyncedAt::new(refs.at, &repo)?),
-                _ => None,
+                SignedRefsInfo::None | SignedRefsInfo::NeedsMigration => None,
             };
 
             Ok(RepositoryInfo {

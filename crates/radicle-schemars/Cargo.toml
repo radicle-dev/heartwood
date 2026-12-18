@@ -16,3 +16,6 @@ path = "src/main.rs"
 radicle = { workspace = true, features = ["schemars"]}
 schemars = { workspace = true }
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

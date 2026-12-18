@@ -60,23 +60,13 @@ impl TryFrom<&OwnedTrailer> for CommitTrailer {
 
 impl From<CommitTrailer> for Trailer<'_> {
     fn from(t: CommitTrailer) -> Self {
-        match t {
-            #[allow(clippy::unwrap_used)]
-            CommitTrailer::Related(oid) => {
-                Trailer {
-                    // SAFETY: "Rad-Related" is a valid `Token`.
-                    token: Token::try_from("Rad-Related").unwrap(),
-                    value: oid.to_string().into(),
-                }
-            }
-            #[allow(clippy::unwrap_used)]
-            CommitTrailer::Resource(oid) => {
-                Trailer {
-                    // SAFETY: "Rad-Resource" is a valid `Token`.
-                    token: Token::try_from("Rad-Resource").unwrap(),
-                    value: oid.to_string().into(),
-                }
-            }
+        let (token, oid) = match t {
+            CommitTrailer::Related(oid) => ("Rad-Related", oid),
+            CommitTrailer::Resource(oid) => ("Rad-Resource", oid),
+        };
+        Trailer {
+            token: Token::try_from(token).expect("static trailer tokens are valid"),
+            value: oid.to_string().into(),
         }
     }
 }

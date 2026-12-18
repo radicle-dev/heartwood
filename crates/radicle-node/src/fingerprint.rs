@@ -80,6 +80,7 @@ impl Fingerprint {
     }
 
     /// Verify that the fingerprint of given public key matches self.
+    #[must_use]
     pub fn verify(&self, secret_key: &crypto::SigningKey) -> FingerprintVerification {
         let public_key = secret_key.public_key();
         if crypto::ssh::fmt::fingerprint(public_key) == self.0 {

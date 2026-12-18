@@ -44,11 +44,13 @@ pub struct RawCanonicalRefs {
 
 impl RawCanonicalRefs {
     /// Construct a new [`RawCanonicalRefs`] from a set of [`RawRules`].
+    #[must_use]
     pub fn new(rules: RawRules, symbolic: RawSymbolicRefs) -> Self {
         Self { rules, symbolic }
     }
 
     /// Return the [`RawRules`].
+    #[must_use]
     pub fn raw_rules(&self) -> &RawRules {
         &self.rules
     }
@@ -59,6 +61,7 @@ impl RawCanonicalRefs {
     }
 
     /// Return the [`RawSymbolicRefs`].
+    #[must_use]
     pub fn symbolic(&self) -> &RawSymbolicRefs {
         &self.symbolic
     }
@@ -128,11 +131,13 @@ impl CanonicalRefs {
     }
 
     /// Return the [`Rules`].
+    #[must_use]
     pub fn rules(&self) -> &Rules {
         &self.rules
     }
 
     /// Return the [`SymbolicRefs`].
+    #[must_use]
     pub fn symbolic(&self) -> &SymbolicRefs {
         &self.symbolic
     }

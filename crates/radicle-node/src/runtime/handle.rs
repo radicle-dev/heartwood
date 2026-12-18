@@ -86,6 +86,7 @@ pub struct Handle {
 
 impl Handle {
     /// Subscribe to events stream.
+    #[must_use]
     pub fn events(&self) -> Events {
         Events::from(self.emitter.subscribe())
     }
@@ -110,6 +111,7 @@ impl Clone for Handle {
 }
 
 impl Handle {
+    #[must_use]
     pub fn new(
         home: Home,
         socket: PathBuf,
@@ -183,14 +185,20 @@ impl radicle::node::Handle for Handle {
 
         events
             .wait(
-                |e| match e {
-                    Event::PeerConnected { nid } if nid == &node => Some(ConnectResult::Connected),
-                    Event::PeerDisconnected { nid, reason } if nid == &node => {
+                |e| {
+                    if let Event::PeerConnected { nid } = e
+                        && nid == &node
+                    {
+                        Some(ConnectResult::Connected)
+                    } else if let Event::PeerDisconnected { nid, reason } = e
+                        && nid == &node
+                    {
                         Some(ConnectResult::Disconnected {
                             reason: reason.clone(),
                         })
+                    } else {
+                        None
                     }
-                    _ => None,
                 },
                 timeout,
             )
@@ -202,10 +210,7 @@ impl radicle::node::Handle for Handle {
         self.command(service::Command::Disconnect(node))?;
         events
             .wait(
-                |e| match e {
-                    Event::PeerDisconnected { nid, .. } if nid == &node => Some(()),
-                    _ => None,
-                },
+                |e| matches!(e, Event::PeerDisconnected { nid, .. } if nid == &node).then_some(()),
                 time::Duration::MAX,
             )
             .map_err(Error::from)

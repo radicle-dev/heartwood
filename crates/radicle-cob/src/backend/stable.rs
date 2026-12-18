@@ -43,6 +43,7 @@ impl Add<i64> for Step {
 /// Panics if the key currently has its destructor running, and it may panic if
 /// the destructor has previously been run for this thread.
 #[allow(clippy::unwrap_used)]
+#[must_use]
 pub fn read_timestamp() -> i64 {
     STABLE_TIME.get()
 }

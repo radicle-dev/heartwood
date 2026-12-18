@@ -79,6 +79,7 @@ impl AsRef<RefString> for Symbolic {
 
 impl Target {
     /// Returns the underlying reference as a `&RefStr`.
+    #[must_use]
     pub fn as_refstr(&self) -> &RefStr {
         match self {
             Target::Direct(q) => q.as_ref().as_ref(),
@@ -175,6 +176,7 @@ impl SymbolicRefs {
     /// [`Target::Direct`] target is reached. Returns `None` if the
     /// name is not in the map or if the chain dangles (ends at a
     /// [`Target::Symbolic`] whose name is not a key).
+    #[must_use]
     pub fn resolve(&self, name: &RefString) -> Option<&Qualified<'static>> {
         let mut current = self.0.get(name)?;
         loop {
@@ -186,6 +188,7 @@ impl SymbolicRefs {
     }
 
     /// Returns `true` if the set of symbolic references is empty.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -195,6 +198,7 @@ impl SymbolicRefs {
 impl SymbolicRefs {
     /// Convenience method to get the resolved target of the `HEAD` reference.
     /// Returns the final [`Qualified`] reference after chasing the chain.
+    #[must_use]
     pub fn resolve_head(&self) -> Option<&Qualified<'static>> {
         self.resolve(Unprotected::head().as_ref())
     }

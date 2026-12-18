@@ -135,6 +135,7 @@ impl Store<Write> {
     }
 
     /// Get a read-only version of this store.
+    #[must_use]
     pub fn read_only(self) -> Store<Read> {
         Store {
             db: self.db,

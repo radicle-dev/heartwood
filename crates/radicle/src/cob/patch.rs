@@ -60,6 +60,7 @@ impl<'a> PatchStream<'a> {
 pub struct RevisionId(EntryId);
 
 impl RevisionId {
+    #[must_use]
     pub fn into_inner(self) -> EntryId {
         self.0
     }
@@ -102,6 +103,7 @@ impl std::borrow::Borrow<EntryId> for RevisionId {
 pub struct ReviewId(EntryId);
 
 impl ReviewId {
+    #[must_use]
     pub fn into_inner(self) -> EntryId {
         self.0
     }
@@ -386,7 +388,27 @@ impl CobAction for Action {
             Self::Merge { commit, .. } => {
                 vec![*commit]
             }
-            _ => vec![],
+            Self::Edit { .. }
+            | Self::Label { .. }
+            | Self::Lifecycle { .. }
+            | Self::Assign { .. }
+            | Self::Review { .. }
+            | Self::ReviewRedact { .. }
+            | Self::ReviewComment { .. }
+            | Self::ReviewCommentEdit { .. }
+            | Self::ReviewCommentRedact { .. }
+            | Self::ReviewCommentReact { .. }
+            | Self::ReviewCommentResolve { .. }
+            | Self::ReviewCommentUnresolve { .. }
+            | Self::ReviewReact { .. }
+            | Self::RevisionEdit { .. }
+            | Self::RevisionReact { .. }
+            | Self::RevisionRedact { .. }
+            | Self::RevisionComment { .. }
+            | Self::RevisionCommentEdit { .. }
+            | Self::RevisionCommentRedact { .. }
+            | Self::RevisionCommentReact { .. }
+            | Self::ReviewEdit(_) => vec![],
         }
     }
 
@@ -514,11 +536,13 @@ impl TargetBranch {
     }
 
     /// Return the [`str`] representation of the [`TargetBranch`].
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
 
     /// Return the fully qualified branch reference.
+    #[must_use]
     pub fn into_qualified(self) -> git::fmt::Qualified<'static> {
         self.0
     }
@@ -589,6 +613,7 @@ pub struct Patch {
 
 impl Patch {
     /// Construct a new patch object from a revision.
+    #[must_use]
     pub fn new(
         title: cob::Title,
         target: MergeTarget,
@@ -609,16 +634,19 @@ impl Patch {
     }
 
     /// Title of the patch.
+    #[must_use]
     pub fn title(&self) -> &str {
         self.title.as_ref()
     }
 
     /// Current state of the patch.
+    #[must_use]
     pub fn state(&self) -> &State {
         &self.state
     }
 
     /// Target this patch is meant to be merged in.
+    #[must_use]
     pub fn target(&self) -> &MergeTarget {
         &self.target
     }
@@ -655,6 +683,7 @@ impl Patch {
     }
 
     /// Timestamp of the first revision of the patch.
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         self.updates()
             .next()
@@ -669,23 +698,27 @@ impl Patch {
     }
 
     /// Patch description.
+    #[must_use]
     pub fn description(&self) -> &str {
         let (_, r) = self.root();
         r.description()
     }
 
     /// Patch embeds.
+    #[must_use]
     pub fn embeds(&self) -> &[Embed<Uri>] {
         let (_, r) = self.root();
         r.embeds()
     }
 
     /// Author of the first revision of the patch.
+    #[must_use]
     pub fn author(&self) -> &Author {
         &self.author
     }
 
     /// All revision authors.
+    #[must_use]
     pub fn authors(&self) -> BTreeSet<&Author> {
         self.revisions
             .values()
@@ -697,6 +730,7 @@ impl Patch {
     /// Get the `Revision` by its `RevisionId`.
     ///
     /// None is returned if the `Revision` has been redacted (deleted).
+    #[must_use]
     pub fn revision(&self, id: &RevisionId) -> Option<&Revision> {
         self.revisions.get(id).and_then(|o| o.as_ref())
     }
@@ -752,12 +786,14 @@ impl Patch {
     }
 
     /// Reference to the Git object containing the code on the latest revision.
+    #[must_use]
     pub fn head(&self) -> &git::Oid {
         &self.latest().1.oid
     }
 
     /// Get the commit of the target branch on which this patch is based.
     /// This can change via a patch update.
+    #[must_use]
     pub fn base(&self) -> &git::Oid {
         &self.latest().1.base
     }
@@ -776,6 +812,7 @@ impl Patch {
     }
 
     /// Index of latest revision in the revisions list.
+    #[must_use]
     pub fn version(&self) -> RevisionIx {
         self.revisions
             .len()
@@ -786,6 +823,7 @@ impl Patch {
     /// Root revision.
     ///
     /// This is the revision that was created with the patch.
+    #[must_use]
     pub fn root(&self) -> (RevisionId, &Revision) {
         self.updates()
             .next()
@@ -793,37 +831,44 @@ impl Patch {
     }
 
     /// Latest revision by the patch author.
+    #[must_use]
     pub fn latest(&self) -> (RevisionId, &Revision) {
         self.latest_by(self.author().public_key())
             .expect("Patch::latest: there is always at least one revision")
     }
 
     /// Latest revision by the given author.
+    #[must_use]
     pub fn latest_by<'a>(&'a self, author: &'a PublicKey) -> Option<(RevisionId, &'a Revision)> {
         self.revisions_by(author).next_back()
     }
 
     /// Time of last update.
+    #[must_use]
     pub fn updated_at(&self) -> Timestamp {
         self.latest().1.timestamp()
     }
 
     /// Check if the patch is merged.
+    #[must_use]
     pub fn is_merged(&self) -> bool {
         matches!(self.state(), State::Merged { .. })
     }
 
     /// Check if the patch is open.
+    #[must_use]
     pub fn is_open(&self) -> bool {
         matches!(self.state(), State::Open { .. })
     }
 
     /// Check if the patch is archived.
+    #[must_use]
     pub fn is_archived(&self) -> bool {
         matches!(self.state(), State::Archived)
     }
 
     /// Check if the patch is a draft.
+    #[must_use]
     pub fn is_draft(&self) -> bool {
         matches!(self.state(), State::Draft)
     }
@@ -1633,6 +1678,7 @@ pub struct Revision {
 }
 
 impl Revision {
+    #[must_use]
     pub fn new(
         id: RevisionId,
         author: Author,
@@ -1658,10 +1704,12 @@ impl Revision {
         }
     }
 
+    #[must_use]
     pub fn id(&self) -> RevisionId {
         self.id
     }
 
+    #[must_use]
     pub fn description(&self) -> &str {
         self.description.last().body.as_str()
     }
@@ -1670,45 +1718,54 @@ impl Revision {
         self.description.iter()
     }
 
+    #[must_use]
     pub fn embeds(&self) -> &[Embed<Uri>] {
         &self.description.last().embeds
     }
 
+    #[must_use]
     pub fn reactions(&self) -> &BTreeMap<Option<CodeLocation>, BTreeSet<(PublicKey, Reaction)>> {
         &self.reactions
     }
 
     /// Author of the revision.
+    #[must_use]
     pub fn author(&self) -> &Author {
         &self.author
     }
 
     /// Base branch commit, used as a merge base.
+    #[must_use]
     pub fn base(&self) -> &git::Oid {
         &self.base
     }
 
     /// Reference to the Git object containing the code (revision head).
+    #[must_use]
     pub fn head(&self) -> git::Oid {
         self.oid
     }
 
     /// Get the commit range of this revision.
+    #[must_use]
     pub fn range(&self) -> (git::Oid, git::Oid) {
         (self.base, self.oid)
     }
 
     /// When this revision was created.
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         self.timestamp
     }
 
     /// Discussion around this revision.
+    #[must_use]
     pub fn discussion(&self) -> &Thread<Comment<CodeLocation>> {
         &self.discussion
     }
 
     /// Review comments resolved by this revision.
+    #[must_use]
     pub fn resolves(&self) -> &BTreeSet<(EntryId, CommentId)> {
         &self.resolves
     }
@@ -1724,6 +1781,7 @@ impl Revision {
     }
 
     /// Get a review by author.
+    #[must_use]
     pub fn review_by(&self, author: &ActorId) -> Option<&Review> {
         self.reviews.get(author)
     }
@@ -1873,6 +1931,7 @@ pub struct Review {
 }
 
 impl Review {
+    #[must_use]
     pub fn new(
         id: ReviewId,
         author: Author,
@@ -1896,16 +1955,19 @@ impl Review {
     }
 
     /// Review identifier.
+    #[must_use]
     pub fn id(&self) -> ReviewId {
         self.id
     }
 
     /// Review author.
+    #[must_use]
     pub fn author(&self) -> &Author {
         &self.author
     }
 
     /// Review verdict.
+    #[must_use]
     pub fn verdict(&self) -> Option<Verdict> {
         self.verdict
     }
@@ -1921,16 +1983,19 @@ impl Review {
     }
 
     /// Review general comment.
+    #[must_use]
     pub fn summary(&self) -> &str {
         self.summary.last().body.as_str()
     }
 
     /// Review embeds.
+    #[must_use]
     pub fn embeds(&self) -> &[Embed<Uri>] {
         &self.summary.last().embeds
     }
 
     /// Review reactions.
+    #[must_use]
     pub fn reactions(&self) -> &Reactions {
         &self.reactions
     }
@@ -1941,6 +2006,7 @@ impl Review {
     }
 
     /// Review timestamp.
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         self.timestamp
     }
@@ -2259,6 +2325,7 @@ where
         }
     }
 
+    #[must_use]
     pub fn id(&self) -> &ObjectId {
         &self.id
     }
@@ -2617,6 +2684,7 @@ pub struct PatchCounts {
 
 impl PatchCounts {
     /// Total count.
+    #[must_use]
     pub fn total(&self) -> usize {
         self.open + self.draft + self.archived + self.merged
     }
@@ -2876,6 +2944,7 @@ impl RangeDiff {
     const COMMAND: &str = "git";
     const SUBCOMMAND: &str = "range-diff";
 
+    #[must_use]
     pub fn new(old: &Revision, new: &Revision) -> Self {
         Self {
             old: old.range(),
@@ -2883,6 +2952,7 @@ impl RangeDiff {
         }
     }
 
+    #[must_use]
     pub fn to_command(&self) -> String {
         let range = if self.has_same_base() {
             format!("{} {} {}", self.old.0, self.old.1, self.new.1)

@@ -33,6 +33,7 @@ pub enum FetchError {
 
 impl FetchError {
     /// Check if it's a timeout error.
+    #[must_use]
     pub fn is_timeout(&self) -> bool {
         matches!(self, FetchError::Io(e) if e.kind() == io::ErrorKind::TimedOut)
     }
@@ -51,6 +52,7 @@ pub enum UploadError {
 
 impl UploadError {
     /// Check if it's an end-of-file error.
+    #[must_use]
     pub fn is_eof(&self) -> bool {
         matches!(self, UploadError::UploadPack(e) if e.kind() == io::ErrorKind::UnexpectedEof)
     }
@@ -96,6 +98,7 @@ pub enum FetchRequest {
 }
 
 impl FetchRequest {
+    #[must_use]
     pub fn remote(&self) -> NodeId {
         match self {
             Self::Initiator { remote, .. } | Self::Responder { remote, .. } => *remote,

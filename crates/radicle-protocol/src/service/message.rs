@@ -37,6 +37,7 @@ pub struct Subscribe {
 }
 
 impl Subscribe {
+    #[must_use]
     pub fn all() -> Self {
         Self {
             filter: Filter::default(),
@@ -79,6 +80,7 @@ impl NodeAnnouncement {
     /// For instance, an output of `7` is *four* times more work than an output of `5`.
     ///
     /// [`Encode::encode_to_vec`]: crate::wire::Encode::encode_to_vec
+    #[must_use]
     pub fn work(&self) -> u32 {
         let (n, r, p) = Announcement::POW_PARAMS;
         let params = scrypt::Params::new(n, r, p, 32).expect("proof-of-work parameters are valid");
@@ -105,6 +107,7 @@ impl NodeAnnouncement {
     ///
     /// If the given difficulty target is too high, there may not be a result. In that case, `None`
     /// is returned.
+    #[must_use]
     pub fn solve(mut self, target: u32) -> Option<Self> {
         if target == 0 {
             return Some(self);
@@ -264,6 +267,7 @@ pub enum AnnouncementMessage {
 
 impl AnnouncementMessage {
     /// Sign this announcement message.
+    #[must_use]
     pub fn signed(self, secret_key: &crypto::SigningKey) -> Announcement {
         use crypto::signature::Signer as _;
 
@@ -278,6 +282,7 @@ impl AnnouncementMessage {
         }
     }
 
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         match self {
             Self::Inventory(InventoryAnnouncement { timestamp, .. }) => *timestamp,
@@ -286,6 +291,7 @@ impl AnnouncementMessage {
         }
     }
 
+    #[must_use]
     pub fn is_node_announcement(&self) -> bool {
         matches!(self, Self::Node(_))
     }
@@ -367,6 +373,7 @@ impl Announcement {
     pub const POW_SALT: &'static [u8] = b"rad";
 
     /// Verify this announcement's signature.
+    #[must_use]
     pub fn verify(&self) -> bool {
         use crypto::signature::Verifier as _;
 
@@ -379,6 +386,7 @@ impl Announcement {
         verifier.verify(&msg, &self.signature).is_ok()
     }
 
+    #[must_use]
     pub fn matches(&self, filter: &Filter) -> bool {
         match &self.message {
             AnnouncementMessage::Inventory(_) => true,
@@ -388,11 +396,13 @@ impl Announcement {
     }
 
     /// Check whether this announcement is of the same variant as another.
+    #[must_use]
     pub fn variant_eq(&self, other: &Self) -> bool {
         std::mem::discriminant(&self.message) == std::mem::discriminant(&other.message)
     }
 
     /// Get the announcement timestamp.
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         self.message.timestamp()
     }
@@ -456,14 +466,17 @@ impl Message {
         .into()
     }
 
+    #[must_use]
     pub fn node(message: NodeAnnouncement, secret_key: &crypto::SigningKey) -> Self {
         AnnouncementMessage::from(message).signed(secret_key).into()
     }
 
+    #[must_use]
     pub fn inventory(message: InventoryAnnouncement, secret_key: &crypto::SigningKey) -> Self {
         AnnouncementMessage::from(message).signed(secret_key).into()
     }
 
+    #[must_use]
     pub fn subscribe(filter: Filter, since: Timestamp, until: Timestamp) -> Self {
         Self::Subscribe(Subscribe {
             filter,
@@ -587,14 +600,17 @@ impl fmt::Debug for Message {
 pub struct ZeroBytes(wire::Size);
 
 impl ZeroBytes {
+    #[must_use]
     pub fn new(size: wire::Size) -> Self {
         ZeroBytes(size)
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0 == 0
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.0.into()
     }

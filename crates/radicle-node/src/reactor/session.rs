@@ -239,7 +239,12 @@ mod impl_socks5 {
             match self {
                 Socks5::Initial(addr, false) if !addr.requires_proxy() => Some(addr.clone()),
                 Socks5::Active(addr) => Some(addr.clone()),
-                _ => None,
+                Socks5::Initial(..)
+                | Socks5::Connected(_)
+                | Socks5::Awaiting
+                | Socks5::Reading(..)
+                | Socks5::Rejected(..)
+                | Socks5::Failed(_) => None,
             }
         }
     }

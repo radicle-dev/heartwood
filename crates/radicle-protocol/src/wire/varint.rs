@@ -45,6 +45,7 @@ impl VarInt {
         }
     }
 
+    #[must_use]
     pub fn new_unchecked(x: u64) -> Self {
         Self(x)
     }

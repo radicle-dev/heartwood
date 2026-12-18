@@ -34,6 +34,7 @@ impl<const B: usize, D> TryFrom<Vec<u8>> for Deserializer<B, D> {
 
 impl<const B: usize, D: wire::Decode> Deserializer<B, D> {
     /// Create a new stream decoder.
+    #[must_use]
     pub fn new(capacity: usize) -> Self {
         Self {
             unparsed: BoundedVec::with_capacity(capacity)
@@ -80,11 +81,13 @@ impl<const B: usize, D: wire::Decode> Deserializer<B, D> {
     }
 
     /// Return whether there are unparsed bytes.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.unparsed.is_empty()
     }
 
     /// Return the size of the unparsed data.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.unparsed.len()
     }
@@ -183,8 +186,6 @@ mod test {
         }
 
         assert_eq!(decoder.unparsed.len(), 0);
-        assert_eq!(msgs.len(), 2);
-        assert_eq!(msgs[0], String::from("hello"));
-        assert_eq!(msgs[1], String::from("bye"));
+        assert_eq!(msgs, ["hello", "bye"]);
     }
 }

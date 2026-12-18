@@ -100,6 +100,7 @@ pub mod setup {
     }
 
     impl Node {
+        #[must_use]
         pub fn new(tmp: TempDir, signer: SigningKey, alias: &str) -> Self {
             let signer = signer;
             let root = tmp.path().to_path_buf();
@@ -131,6 +132,7 @@ pub mod setup {
             rad::fork(rid, &self.signer, &self.storage).unwrap();
         }
 
+        #[must_use]
         pub fn project(&self) -> NodeRepo {
             let (id, _, checkout, _) =
                 fixtures::project(self.root.join("working"), &self.storage, &self.signer).unwrap();

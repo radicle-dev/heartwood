@@ -49,11 +49,13 @@ impl<T> Glob<T> {
 
 impl Glob<Namespace> {
     /// Creates the `Glob` that matches all `refs/namespaces`.
+    #[must_use]
     pub fn all_namespaces() -> Self {
         Self::namespaces(pattern!("*"))
     }
 
     /// Creates a `Glob` for `refs/namespaces`, starting with `glob`.
+    #[must_use]
     pub fn namespaces(glob: PatternString) -> Self {
         let globs = vec![Self::qualify(glob)];
         Self {
@@ -63,6 +65,7 @@ impl Glob<Namespace> {
     }
 
     /// Adds a `refs/namespaces` pattern to this `Glob`.
+    #[must_use]
     pub fn insert(mut self, glob: PatternString) -> Self {
         self.globs.push(Self::qualify(glob));
         self
@@ -99,11 +102,13 @@ impl Extend<PatternString> for Glob<Namespace> {
 
 impl Glob<Tag> {
     /// Creates a `Glob` that matches all `refs/tags`.
+    #[must_use]
     pub fn all_tags() -> Self {
         Self::tags(pattern!("*"))
     }
 
     /// Creates a `Glob` for `refs/tags`, starting with `glob`.
+    #[must_use]
     pub fn tags(glob: PatternString) -> Self {
         let globs = vec![Self::qualify(glob)];
         Self {
@@ -113,6 +118,7 @@ impl Glob<Tag> {
     }
 
     /// Adds a `refs/tags` pattern to this `Glob`.
+    #[must_use]
     pub fn insert(mut self, glob: PatternString) -> Self {
         self.globs.push(Self::qualify(glob));
         self
@@ -148,11 +154,13 @@ impl Extend<PatternString> for Glob<Tag> {
 
 impl Glob<Local> {
     /// Creates the `Glob` that matches all `refs/heads`.
+    #[must_use]
     pub fn all_heads() -> Self {
         Self::heads(pattern!("*"))
     }
 
     /// Creates a `Glob` for `refs/heads`, starting with `glob`.
+    #[must_use]
     pub fn heads(glob: PatternString) -> Self {
         let globs = vec![Self::qualify_heads(glob)];
         Self {
@@ -162,6 +170,7 @@ impl Glob<Local> {
     }
 
     /// Adds a `refs/heads` pattern to this `Glob`.
+    #[must_use]
     pub fn insert(mut self, glob: PatternString) -> Self {
         self.globs.push(Self::qualify_heads(glob));
         self
@@ -178,6 +187,7 @@ impl Glob<Local> {
     ///     .branches()
     ///     .and(Glob::remotes(pattern!("origin/features/*")))
     /// ```
+    #[must_use]
     pub fn branches(self) -> Glob<Branch> {
         self.into()
     }
@@ -222,11 +232,13 @@ impl From<Glob<Local>> for Glob<Branch> {
 
 impl Glob<Remote> {
     /// Creates the `Glob` that matches all `refs/remotes`.
+    #[must_use]
     pub fn all_remotes() -> Self {
         Self::remotes(pattern!("*"))
     }
 
     /// Creates a `Glob` for `refs/remotes`, starting with `glob`.
+    #[must_use]
     pub fn remotes(glob: PatternString) -> Self {
         let globs = vec![Self::qualify_remotes(glob)];
         Self {
@@ -236,6 +248,7 @@ impl Glob<Remote> {
     }
 
     /// Adds a `refs/remotes` pattern to this `Glob`.
+    #[must_use]
     pub fn insert(mut self, glob: PatternString) -> Self {
         self.globs.push(Self::qualify_remotes(glob));
         self
@@ -252,6 +265,7 @@ impl Glob<Remote> {
     ///     .branches()
     ///     .and(Glob::heads(pattern!("features/*")))
     /// ```
+    #[must_use]
     pub fn branches(self) -> Glob<Branch> {
         self.into()
     }

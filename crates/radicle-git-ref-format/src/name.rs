@@ -77,11 +77,13 @@ impl RefStr {
     }
 
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self
     }
 
     #[inline]
+    #[must_use]
     pub fn to_ref_string(&self) -> RefString {
         self.to_owned()
     }
@@ -129,15 +131,18 @@ impl RefStr {
     }
 
     #[inline]
+    #[must_use]
     pub fn qualified<'a>(&'a self) -> Option<Qualified<'a>> {
         Qualified::from_refstr(self)
     }
 
     #[inline]
+    #[must_use]
     pub fn to_namespaced<'a>(&'a self) -> Option<Namespaced<'a>> {
         self.into()
     }
 
+    #[must_use]
     pub fn iter<'a>(&'a self) -> Iter<'a> {
         self.0.split('/')
     }
@@ -146,11 +151,13 @@ impl RefStr {
         Components::from(self)
     }
 
+    #[must_use]
     pub fn head<'a>(&'a self) -> Component<'a> {
         self.components().next().expect("`RefStr` cannot be empty")
     }
 
     #[cfg(feature = "percent-encoding")]
+    #[must_use]
     pub fn percent_encode(&self) -> PercentEncode<'_> {
         /// https://url.spec.whatwg.org/#fragment-percent-encode-set
         const FRAGMENT_PERCENT_ENCODE_SET: &percent_encoding::AsciiSet =
@@ -173,6 +180,7 @@ impl RefStr {
 
     #[cfg(feature = "bstr")]
     #[inline]
+    #[must_use]
     pub fn as_bstr(&self) -> &bstr::BStr {
         self.as_ref()
     }
@@ -242,6 +250,7 @@ pub struct RefString(String);
 
 impl RefString {
     #[inline]
+    #[must_use]
     pub fn as_refstr(&self) -> &RefStr {
         self
     }
@@ -299,6 +308,7 @@ impl RefString {
     }
 
     #[inline]
+    #[must_use]
     pub fn into_qualified<'a>(self) -> Option<Qualified<'a>> {
         Qualified::from_refstr(self)
     }
@@ -315,12 +325,14 @@ impl RefString {
 
     #[cfg(feature = "bstr")]
     #[inline]
+    #[must_use]
     pub fn into_bstring(self) -> bstr::BString {
         self.into()
     }
 
     #[cfg(feature = "bstr")]
     #[inline]
+    #[must_use]
     pub fn as_bstr(&self) -> &bstr::BStr {
         self.as_ref()
     }

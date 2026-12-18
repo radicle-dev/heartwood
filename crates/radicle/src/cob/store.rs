@@ -248,6 +248,7 @@ where
         self.repo
     }
 
+    #[must_use]
     pub fn transaction(
         &self,
         actions: Vec<T::Action>,
@@ -445,6 +446,7 @@ impl<T, R> Transaction<T, R>
 where
     T: Cob + cob::Evaluate<R>,
 {
+    #[must_use]
     pub fn new(type_name: TypeName, actions: Vec<T::Action>, embeds: Vec<Embed<Uri>>) -> Self {
         Self {
             actions,
@@ -498,7 +500,11 @@ where
         if action.produces_identifier() {
             if let Some(index) = self.produces_identifier {
                 return Err(Error::ClashingIdentifiers(
-                    serde_json::to_string(&self.actions[index])?,
+                    serde_json::to_string(
+                        self.actions
+                            .get(index)
+                            .expect("identifier index points to a previous action"),
+                    )?,
                     serde_json::to_string(&action)?,
                 ));
             } else {

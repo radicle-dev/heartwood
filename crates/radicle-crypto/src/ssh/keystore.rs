@@ -33,6 +33,7 @@ pub enum Error {
 
 impl Error {
     /// Check if it's a decryption error.
+    #[must_use]
     pub fn is_crypto_err(&self) -> bool {
         matches!(self, Self::Ssh(ssh_key::Error::Crypto))
     }
@@ -72,11 +73,13 @@ impl Keystore {
     }
 
     /// Get the path to the secret key backing the keystore.
+    #[must_use]
     pub fn secret_key_path(&self) -> &Path {
         self.path_secret.as_path()
     }
 
     /// Get the path to the public key backing the keystore, if present.
+    #[must_use]
     pub fn public_key_path(&self) -> Option<&Path> {
         self.path_public.as_deref()
     }
@@ -181,10 +184,10 @@ impl Keystore {
             return Ok(None);
         }
 
-        match KeyData::from(SshPublicKey::read_openssh_file(path_public)?) {
-            Ed25519(key) => Ok(Some(PublicKey::from(key))),
-            _ => Err(Error::InvalidKeyType),
-        }
+        let Ed25519(key) = KeyData::from(SshPublicKey::read_openssh_file(path_public)?) else {
+            return Err(Error::InvalidKeyType);
+        };
+        Ok(Some(PublicKey::from(key)))
     }
 
     /// Load the secret key from the store, decrypting it with the given passphrase.
@@ -207,10 +210,10 @@ impl Keystore {
         } else {
             secret
         };
-        match secret.key_data() {
-            Ed25519(pair) => Ok(Some(SigningKey::try_from(pair.to_bytes())?)),
-            _ => Err(Error::InvalidKeyType),
-        }
+        let Ed25519(pair) = secret.key_data() else {
+            return Err(Error::InvalidKeyType);
+        };
+        Ok(Some(SigningKey::try_from(pair.to_bytes())?))
     }
 
     /// Check that the passphrase is valid.

@@ -14,6 +14,7 @@ use crate::{ObjectId, TypeName};
 pub struct Objects(Vec<Reference>);
 
 impl Objects {
+    #[must_use]
     pub fn new(reference: Reference) -> Self {
         Self(vec![reference])
     }

@@ -67,6 +67,7 @@ impl<'a> Blob<BlobRef<'a>> {
     }
 
     /// Converts into a `Blob` with owned content bytes.
+    #[must_use]
     pub fn to_owned(&self) -> Blob<Vec<u8>> {
         Blob {
             id: self.id,
@@ -83,6 +84,7 @@ pub struct BlobRef<'a> {
 }
 
 impl BlobRef<'_> {
+    #[must_use]
     pub fn id(&self) -> Oid {
         self.inner.id().into()
     }

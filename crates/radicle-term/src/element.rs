@@ -29,6 +29,7 @@ impl Constraint {
     };
 
     /// Create a new constraint.
+    #[must_use]
     pub fn new(min: Size, max: Size) -> Self {
         assert!(min.cols <= max.cols && min.rows <= max.rows);
 
@@ -36,6 +37,7 @@ impl Constraint {
     }
 
     /// A constraint with only a maximum size.
+    #[must_use]
     pub fn max(max: Size) -> Self {
         Self {
             min: Size::MIN,
@@ -45,6 +47,7 @@ impl Constraint {
 
     /// A constraint that can only be satisfied by a single column size.
     /// The rows are unconstrained.
+    #[must_use]
     pub fn tight(cols: usize) -> Self {
         Self {
             min: Size::new(cols, 1),
@@ -54,6 +57,7 @@ impl Constraint {
 
     /// Create a constraint from the terminal environment.
     /// Returns [`None`] if the output device is not a terminal.
+    #[must_use]
     pub fn from_env() -> Option<Self> {
         if io::stdout().is_terminal() {
             Some(Self::max(viewport().unwrap_or(Size::MAX)))
@@ -168,11 +172,13 @@ impl Line {
     }
 
     /// Create a blank line.
+    #[must_use]
     pub fn blank() -> Self {
         Self { items: vec![] }
     }
 
     /// Return a styled line by styling all its labels.
+    #[must_use]
     pub fn style(self, style: Style) -> Line {
         Self {
             items: self
@@ -262,17 +268,20 @@ impl Line {
     }
 
     /// Create a line that contains a single space.
+    #[must_use]
     pub fn space(mut self) -> Self {
         self.items.push(Label::space());
         self
     }
 
     /// Box this line as an [`Element`].
+    #[must_use]
     pub fn boxed(self) -> Box<dyn Element> {
         Box::new(self)
     }
 
     /// Return a filled line.
+    #[must_use]
     pub fn filled(self, color: Color) -> Filled<Self> {
         Filled { item: self, color }
     }
@@ -360,11 +369,13 @@ impl Size {
     };
 
     /// Create a new [`Size`].
+    #[must_use]
     pub fn new(cols: usize, rows: usize) -> Self {
         Self { cols, rows }
     }
 
     /// Constrain size.
+    #[must_use]
     pub fn constrain(self, c: Constraint) -> Self {
         Self {
             cols: self.cols.clamp(c.min.cols, c.max.cols),

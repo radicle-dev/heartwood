@@ -48,16 +48,19 @@ impl From<git2::Time> for Time {
 }
 
 impl Time {
+    #[must_use]
     pub fn new(epoch_seconds: i64, offset_minutes: i32) -> Self {
         git2::Time::new(epoch_seconds, offset_minutes).into()
     }
 
     /// Returns the seconds since UNIX epoch.
+    #[must_use]
     pub fn seconds(&self) -> i64 {
         self.inner.seconds()
     }
 
     /// Returns the timezone offset in minutes.
+    #[must_use]
     pub fn offset_minutes(&self) -> i32 {
         self.inner.offset_minutes()
     }

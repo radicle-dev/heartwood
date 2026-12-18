@@ -362,7 +362,7 @@ fn set_canonical_refs(
                 let name = name.to_namespaced()?;
                 Some(name.strip_namespace())
             }
-            _ => None,
+            RefUpdate::Deleted { .. } | RefUpdate::Skipped { .. } => None,
         })
         .collect::<BTreeSet<_>>();
 

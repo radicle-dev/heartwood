@@ -21,3 +21,6 @@ log = { workspace = true, features = ["std"] }
 nonempty = { workspace = true }
 radicle = { workspace = true, features = ["bstr", "gix"] }
 thiserror = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

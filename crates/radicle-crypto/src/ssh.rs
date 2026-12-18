@@ -41,17 +41,14 @@ impl crate::ExtendedSignature {
     pub fn from_pem(pem: impl AsRef<[u8]>) -> Result<Self, ExtendedSignaturePemError> {
         let sig = ssh_key::SshSig::from_pem(pem)?;
 
-        let key = match sig.public_key() {
-            ssh_key::public::KeyData::Ed25519(key) => key.0,
-            key_data => {
-                return Err(ExtendedSignaturePemError::UnsupportedAlgorithm {
-                    algorithm: key_data.algorithm(),
-                });
-            }
+        let ssh_key::public::KeyData::Ed25519(key) = sig.public_key() else {
+            return Err(ExtendedSignaturePemError::UnsupportedAlgorithm {
+                algorithm: sig.public_key().algorithm(),
+            });
         };
 
         Ok(Self {
-            key: crate::PublicKey(key),
+            key: crate::PublicKey(key.0),
             sig: crate::Signature::try_from(sig.signature().as_bytes())?,
         })
     }
@@ -63,12 +60,14 @@ pub mod fmt {
 
     /// Get the SSH long key from a public key.
     /// This is the output of `ssh-add -L`.
+    #[must_use]
     pub fn key(key: &PublicKey) -> String {
         ssh_key::PublicKey::from(ssh_key::public::Ed25519PublicKey(key.0)).to_string()
     }
 
     /// Get the SSH key fingerprint from a public key.
     /// This is the output of `ssh-add -l`.
+    #[must_use]
     pub fn fingerprint(key: &PublicKey) -> String {
         ssh_key::PublicKey::from(ssh_key::public::Ed25519PublicKey(key.0))
             .fingerprint(Default::default())

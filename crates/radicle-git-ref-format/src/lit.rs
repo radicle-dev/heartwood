@@ -44,6 +44,7 @@ pub enum KnownLit {
 
 impl KnownLit {
     #[inline]
+    #[must_use]
     pub fn from_component(c: &name::Component) -> Option<Self> {
         let c: &RefStr = c.as_ref();
         if c == Refs::NAME {
@@ -85,6 +86,7 @@ pub enum SomeLit<'a> {
 }
 
 impl SomeLit<'_> {
+    #[must_use]
     pub fn known(self) -> Option<KnownLit> {
         match self {
             Self::Known(k) => Some(k),

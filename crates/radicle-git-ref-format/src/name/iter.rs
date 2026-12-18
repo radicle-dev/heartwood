@@ -68,11 +68,13 @@ impl<'a> Component<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn as_lit<T: lit::Lit>(&self) -> Option<T> {
         T::from_component(self)
     }
 
     #[inline]
+    #[must_use]
     pub fn into_inner(self) -> Cow<'a, RefStr> {
         self.0
     }

@@ -6,6 +6,7 @@ use radicle::node::PROTOCOL_VERSION;
 
 pub use store::{AnnouncementId, Error, RelayStatus, Store};
 
+#[must_use]
 pub fn node(config: &Config, timestamp: Timestamp) -> NodeAnnouncement {
     let features = config.features();
     let alias = config.alias.clone();

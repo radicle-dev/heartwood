@@ -152,6 +152,7 @@ pub struct Config {
 
 impl Config {
     /// Create a new, default configuration.
+    #[must_use]
     pub fn new(alias: Alias) -> Self {
         let node = node::Config::new(alias);
 
@@ -211,6 +212,7 @@ impl Config {
     }
 
     /// Get the user alias.
+    #[must_use]
     pub fn alias(&self) -> &Alias {
         &self.node.alias
     }
@@ -379,7 +381,11 @@ impl RawConfig {
         for key in config_path.iter() {
             current = match current {
                 json::Value::Object(map) => map.entry(key).or_insert_with(|| json::json!({})),
-                _ => {
+                json::Value::Null
+                | json::Value::Bool(_)
+                | json::Value::Number(_)
+                | json::Value::String(_)
+                | json::Value::Array(_) => {
                     return Err(ModifyError::Upsert {
                         key: key.to_owned(),
                     });
@@ -452,11 +458,7 @@ impl From<ConfigValue> for json::Value {
         match value {
             ConfigValue(RawConfigValue::Bool(v)) => json::Value::Bool(v),
             ConfigValue(RawConfigValue::Integer(v)) => json::Value::Number(v.into()),
-            ConfigValue(RawConfigValue::Float(v)) => {
-                // SAFETY: ConfigValue ensures the Float won't be Infinite or NaN.
-                #[allow(clippy::unwrap_used)]
-                json::Value::Number(json::Number::from_f64(v).unwrap())
-            }
+            ConfigValue(RawConfigValue::Float(v)) => v.into(),
             ConfigValue(RawConfigValue::String(v)) => json::Value::String(v),
         }
     }

@@ -106,7 +106,9 @@ where
                     Ok(0) => break,
                     Ok(n) => {
                         let mut lock = reporter.lock().expect("FATAL: upload_pack poisoned lock");
-                        if let Err(e) = lock.write_all(&buffer[..n]) {
+                        if let Err(e) =
+                            lock.write_all(buffer.get(..n).expect("read length fits the buffer"))
+                        {
                             log::debug!(target: "worker", "Failed to write buffer to upload-pack reporter: {e}");
                             emitter.emit(events::UploadPack::error(header.repo, remote, e).into());
                             break;
@@ -128,7 +130,9 @@ where
                 match recv.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(n) => {
-                        if let Err(e) = stdin.write_all(&buffer[..n]) {
+                        if let Err(e) =
+                            stdin.write_all(buffer.get(..n).expect("read length fits the buffer"))
+                        {
                             log::debug!(target: "worker", "Failed to write to upload-pack stdin: {e}");
                             break;
                         }

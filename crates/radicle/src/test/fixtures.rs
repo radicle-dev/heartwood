@@ -21,6 +21,7 @@ const USER_NAME: &str = "anonymous";
 const USER_EMAIL: &str = "anonymous@radicle.xyz";
 
 /// Create a new user info object.
+#[must_use]
 pub fn user() -> git::UserInfo {
     git::UserInfo {
         alias: Alias::new("Radcliff"),
@@ -164,6 +165,7 @@ fn repository_with<P: AsRef<Path>>(
 }
 
 /// Create an empty commit on the current branch.
+#[must_use]
 pub fn commit(msg: &str, parents: &[git::raw::Oid], repo: &git::raw::Repository) -> git::Oid {
     let head = repo.head().unwrap();
     let sig = git::raw::Signature::new(
@@ -185,6 +187,7 @@ pub fn commit(msg: &str, parents: &[git::raw::Oid], repo: &git::raw::Repository)
 }
 
 /// Create an (annotated) tag of the given commit.
+#[must_use]
 pub fn tag(
     name: &str,
     message: &str,
@@ -206,6 +209,7 @@ pub fn tag(
 }
 
 /// Populate a repository with commits, branches and blobs.
+#[must_use]
 pub fn populate(repo: &git::raw::Repository, scale: usize) -> Vec<git::fmt::Qualified<'_>> {
     assert!(
         scale <= 8,
@@ -264,6 +268,7 @@ pub mod r#gen {
     }
 
     /// Generate a random email.
+    #[must_use]
     pub fn email() -> String {
         format!("{}@{}.xyz", string(6), string(6))
     }

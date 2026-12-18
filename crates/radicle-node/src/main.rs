@@ -172,7 +172,7 @@ fn parse_options() -> Result<Options, lexopt::Error> {
                 let _ = VERSION.write(&mut io::stdout());
                 exit(0);
             }
-            _ => {
+            Short(_) | Long(_) | Value(_) => {
                 return Err(arg.unexpected());
             }
         }

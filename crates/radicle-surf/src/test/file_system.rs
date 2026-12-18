@@ -61,30 +61,28 @@ pub mod directory {
         assert!(root.find_file(&Path::new("src/memory.rs"), &repo).is_ok());
 
         let root_contents: Vec<Entry> = root.entries(&repo).unwrap().collect();
-        assert_eq!(root_contents.len(), 7);
-        assert!(root_contents[0].is_file());
-        assert!(root_contents[1].is_file());
-        assert!(root_contents[2].is_file());
-        assert_eq!(root_contents[0].name(), ".i-am-well-hidden");
-        assert_eq!(root_contents[1].name(), ".i-too-am-hidden");
-        assert_eq!(root_contents[2].name(), "README.md");
-
-        assert!(root_contents[3].is_directory());
-        assert!(root_contents[4].is_directory());
-        assert!(root_contents[5].is_directory());
-        assert!(root_contents[6].is_directory());
-        assert_eq!(root_contents[3].name(), "bin");
-        assert_eq!(root_contents[4].name(), "src");
-        assert_eq!(root_contents[5].name(), "text");
-        assert_eq!(root_contents[6].name(), "this");
+        assert_eq!(
+            root_contents.iter().map(Entry::name).collect::<Vec<_>>(),
+            [
+                ".i-am-well-hidden",
+                ".i-too-am-hidden",
+                "README.md",
+                "bin",
+                "src",
+                "text",
+                "this"
+            ]
+        );
+        assert!(root_contents.iter().take(3).all(Entry::is_file));
+        assert!(root_contents.iter().skip(3).all(Entry::is_directory));
 
         let src = root.find_directory(&Path::new("src"), &repo).unwrap();
         assert_eq!(src.path(), Path::new("src").to_path_buf());
         let src_contents: Vec<Entry> = src.entries(&repo).unwrap().collect();
-        assert_eq!(src_contents.len(), 3);
-        assert_eq!(src_contents[0].name(), "Eval.hs");
-        assert_eq!(src_contents[1].name(), "Folder.svelte");
-        assert_eq!(src_contents[2].name(), "memory.rs");
+        assert_eq!(
+            src_contents.iter().map(Entry::name).collect::<Vec<_>>(),
+            ["Eval.hs", "Folder.svelte", "memory.rs"]
+        );
     }
 
     #[test]

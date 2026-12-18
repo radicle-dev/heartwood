@@ -108,6 +108,7 @@ impl Store<Write> {
     }
 
     /// Get a read-only version of this store.
+    #[must_use]
     pub fn read_only(self) -> StoreReader {
         Store {
             db: self.db,
@@ -498,9 +499,9 @@ mod test {
             assert!(db.follow(id, None).unwrap());
         }
         let mut entries = db.follow_policies().unwrap();
-        assert_matches!(entries.next(), Some(Ok(FollowPolicy { nid, .. })) if nid == ids[0]);
-        assert_matches!(entries.next(), Some(Ok(FollowPolicy { nid, .. })) if nid == ids[1]);
-        assert_matches!(entries.next(), Some(Ok(FollowPolicy { nid, .. })) if nid == ids[2]);
+        for id in ids {
+            assert_matches!(entries.next(), Some(Ok(FollowPolicy { nid, .. })) if nid == id);
+        }
     }
 
     #[test]
@@ -512,9 +513,9 @@ mod test {
             assert!(db.seed(id, Scope::All).unwrap());
         }
         let mut entries = db.seed_policies().unwrap();
-        assert_matches!(entries.next(), Some(Ok(SeedPolicy { rid, .. })) if rid == ids[0]);
-        assert_matches!(entries.next(), Some(Ok(SeedPolicy { rid, .. })) if rid == ids[1]);
-        assert_matches!(entries.next(), Some(Ok(SeedPolicy { rid, .. })) if rid == ids[2]);
+        for id in ids {
+            assert_matches!(entries.next(), Some(Ok(SeedPolicy { rid, .. })) if rid == id);
+        }
     }
 
     #[test]

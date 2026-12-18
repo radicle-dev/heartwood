@@ -53,18 +53,21 @@ pub enum ParseIdentifierError {
 impl TypedId {
     /// Returns `true` is the [`TypedId::type_name`] is for an
     /// [`issue::Issue`].
+    #[must_use]
     pub fn is_issue(&self) -> bool {
         self.type_name == *issue::TYPENAME
     }
 
     /// Returns `true` is the [`TypedId::type_name`] is for an
     /// [`patch::Patch`].
+    #[must_use]
     pub fn is_patch(&self) -> bool {
         self.type_name == *patch::TYPENAME
     }
 
     /// Returns `true` is the [`TypedId::type_name`] is for an
     /// [`identity::Identity`].
+    #[must_use]
     pub fn is_identity(&self) -> bool {
         self.type_name == *identity::TYPENAME
     }

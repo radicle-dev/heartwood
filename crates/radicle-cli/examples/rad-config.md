@@ -390,13 +390,13 @@ $ rad config schema
           "description": "Proxy connections to this address type.",
           "type": "object",
           "properties": {
-            "address": {
-              "description": "Proxy address.",
-              "type": "string"
-            },
             "mode": {
               "type": "string",
               "const": "proxy"
+            },
+            "address": {
+              "description": "Proxy address.",
+              "type": "string"
             }
           },
           "required": [

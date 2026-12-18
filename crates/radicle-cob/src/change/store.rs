@@ -167,6 +167,7 @@ pub struct Manifest {
 
 impl Manifest {
     /// Create a new manifest.
+    #[must_use]
     pub fn new(type_name: TypeName, version: Version) -> Self {
         Self { type_name, version }
     }
@@ -230,6 +231,7 @@ impl<T: From<Oid>> Embed<T> {
 #[cfg(feature = "git2")]
 impl Embed<Vec<u8>> {
     /// Get the object id of the embedded content.
+    #[must_use]
     pub fn oid(&self) -> Oid {
         // SAFETY: This should not fail since we are using a valid object type.
         git2::Oid::hash_object(git2::ObjectType::Blob, &self.content)
@@ -238,6 +240,7 @@ impl Embed<Vec<u8>> {
     }
 
     /// Return an embed where the content is replaced by a content hash.
+    #[must_use]
     pub fn hashed<T: From<Oid>>(&self) -> Embed<T> {
         Embed {
             name: self.name.clone(),
@@ -248,6 +251,7 @@ impl Embed<Vec<u8>> {
 
 impl Embed<Oid> {
     /// Get the object id of the embedded content.
+    #[must_use]
     pub fn oid(&self) -> Oid {
         self.content
     }

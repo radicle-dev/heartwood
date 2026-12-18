@@ -63,6 +63,7 @@ impl<T> fmt::Debug for Config<T> {
 
 impl<T> Config<T> {
     /// Create a new policy configuration.
+    #[must_use]
     pub fn new(policy: SeedingPolicy, store: Store<T>) -> Self {
         Self { policy, store }
     }

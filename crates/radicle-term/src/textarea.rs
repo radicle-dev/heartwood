@@ -24,6 +24,7 @@ impl TextArea {
     }
 
     /// Set wrap width.
+    #[must_use]
     pub fn wrap(mut self, cols: usize) -> Self {
         self.wrap = cols;
         self
@@ -67,6 +68,7 @@ impl TextArea {
     }
 
     /// Box the text area.
+    #[must_use]
     pub fn boxed(self) -> Box<dyn Element> {
         Box::new(self)
     }

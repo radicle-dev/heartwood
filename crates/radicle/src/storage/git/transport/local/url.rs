@@ -48,6 +48,7 @@ impl Url {
     pub const SCHEME: &'static str = "rad";
 
     /// Return this URL with the given namespace added.
+    #[must_use]
     pub fn with_namespace(mut self, namespace: Namespace) -> Self {
         self.namespace = Some(namespace);
         self

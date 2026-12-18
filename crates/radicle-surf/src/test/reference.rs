@@ -28,7 +28,7 @@ fn tag_snapshot() {
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     assert_eq!(tags.len(), 6);
-    let root_dir = repo.root_dir(&tags[0]).unwrap();
+    let root_dir = repo.root_dir(tags.first().unwrap()).unwrap();
     assert_eq!(root_dir.entries(&repo).unwrap().entries().count(), 1);
 }
 

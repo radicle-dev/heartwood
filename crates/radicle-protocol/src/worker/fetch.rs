@@ -21,6 +21,7 @@ pub struct FetchResult {
 }
 
 impl FetchResult {
+    #[must_use]
     pub fn new(doc: DocAt) -> Self {
         Self {
             updated: vec![],

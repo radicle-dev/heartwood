@@ -86,6 +86,7 @@ pub enum Namespaces {
 }
 
 impl Namespaces {
+    #[must_use]
     pub fn to_refspecs(&self) -> Vec<Refspec<PatternString, PatternString>> {
         match self {
             Namespaces::All => vec![Refspec {
@@ -126,6 +127,7 @@ pub struct SetHead {
 
 impl SetHead {
     /// Check if the head was updated.
+    #[must_use]
     pub fn is_updated(&self) -> bool {
         self.old != Some(self.new)
     }
@@ -190,11 +192,21 @@ impl From<refs::Error> for RepositoryError {
 }
 
 impl RepositoryError {
+    #[must_use]
     pub fn is_not_found(&self) -> bool {
         match self {
             Self::Storage(e) => e.is_not_found(),
             Self::Git(e) => e.is_not_found(),
-            _ => false,
+            Self::Store(_)
+            | Self::Doc(_)
+            | Self::Payload(_)
+            | Self::Quorum(_)
+            | Self::Refs(_)
+            | Self::MissingBranchRule
+            | Self::DefaultBranchRule(_)
+            | Self::CanonicalRefs(_)
+            | Self::FindObjects(_)
+            | Self::IdentityDoc(_) => false,
         }
     }
 }
@@ -220,12 +232,19 @@ pub enum Error {
 
 impl Error {
     /// Whether this error is caused by something not being found.
+    #[must_use]
     pub fn is_not_found(&self) -> bool {
         match self {
             Self::Io(e) if e.kind() == io::ErrorKind::NotFound => true,
             Self::Git(e) if e.is_not_found() => true,
             Self::Doc(e) if e.is_not_found() => true,
-            _ => false,
+            Self::InvalidRef
+            | Self::Doc(_)
+            | Self::Ref(_)
+            | Self::Refs(_)
+            | Self::Git(_)
+            | Self::InvalidId(_)
+            | Self::Io(_) => false,
         }
     }
 }
@@ -306,6 +325,7 @@ impl RefUpdate {
     }
 
     /// Get the old OID, if any.
+    #[must_use]
     pub fn old(&self) -> Option<Oid> {
         match self {
             RefUpdate::Updated { old, .. } => Some(*old),
@@ -317,6 +337,7 @@ impl RefUpdate {
 
     /// Get the new OID, if any.
     #[allow(clippy::new_ret_no_self)]
+    #[must_use]
     pub fn new(&self) -> Option<Oid> {
         match self {
             RefUpdate::Updated { new, .. } => Some(*new),
@@ -327,6 +348,7 @@ impl RefUpdate {
     }
 
     /// Get the ref name.
+    #[must_use]
     pub fn name(&self) -> &RefStr {
         match self {
             RefUpdate::Updated { name, .. } => name.as_refstr(),
@@ -337,16 +359,19 @@ impl RefUpdate {
     }
 
     /// Is it an update.
+    #[must_use]
     pub fn is_updated(&self) -> bool {
         matches!(self, RefUpdate::Updated { .. })
     }
 
     /// Is it a create.
+    #[must_use]
     pub fn is_created(&self) -> bool {
         matches!(self, RefUpdate::Created { .. })
     }
 
     /// Is it a skip.
+    #[must_use]
     pub fn is_skipped(&self) -> bool {
         matches!(self, RefUpdate::Skipped { .. })
     }
@@ -390,6 +415,7 @@ impl Deref for Remotes {
 }
 
 impl Remotes {
+    #[must_use]
     pub fn new(remotes: RandomMap<RemoteId, Remote>) -> Self {
         Self(remotes)
     }
@@ -429,6 +455,7 @@ impl Remote {
         Self { refs: refs.into() }
     }
 
+    #[must_use]
     pub fn to_refspecs(&self) -> Vec<Refspec<PatternString, PatternString>> {
         let ns = self.id().to_namespace();
         // Nb. the references in Refs are expected to be Qualified

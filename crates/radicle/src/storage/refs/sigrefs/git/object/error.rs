@@ -70,6 +70,7 @@ pub struct NotBlob {
 }
 
 impl ReadBlob {
+    #[must_use]
     pub fn commit_not_found_error(oid: Oid) -> Self {
         Self::CommitNotFound(CommitNotFound { oid })
     }

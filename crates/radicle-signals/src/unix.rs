@@ -55,9 +55,12 @@ pub fn install(notify: mpsc::SyncSender<Signal>) -> io::Result<()> {
         }
     }
 
-    SignalsChannel::install_with_outside_channel(ChanSender(notify)).map_err(|e| match e {
-        InstallError::AlreadyInstalled { unused_notify: _ } => already_installed(),
-        _ => io::Error::other(e), // The error type is non-exhaustive.
+    SignalsChannel::install_with_outside_channel(ChanSender(notify)).map_err(|e| {
+        if let InstallError::AlreadyInstalled { .. } = e {
+            already_installed()
+        } else {
+            io::Error::other(e)
+        }
     })
 }
 

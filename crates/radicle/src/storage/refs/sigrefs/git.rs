@@ -37,6 +37,7 @@ impl Committer {
     /// In test code, [`Committer::stable`] is returned.
     ///
     /// [`GIT_COMMITTER_DATE`]: crate::profile::env::GIT_COMMITTER_DATE
+    #[must_use]
     pub fn from_env_or_now(public_key: &PublicKey) -> Self {
         #[cfg(any(test, feature = "test"))]
         return Self::stable(public_key);
@@ -84,15 +85,18 @@ impl Committer {
     /// other tests. These values are set via the `RAD_LOCAL_TIME` environment
     /// variable.
     #[cfg(any(test, feature = "test"))]
+    #[must_use]
     pub fn stable(public_key: &PublicKey) -> Self {
         Self::from_key_and_time(public_key, 1671125284)
     }
 
     /// Construct a [`Committer`] with the provided [`Author`].
+    #[must_use]
     pub fn new(author: Author) -> Self {
         Self { author }
     }
 
+    #[must_use]
     pub fn into_inner(self) -> Author {
         self.author
     }

@@ -68,10 +68,11 @@ pub struct ThresholdError(usize, &'static str);
 
 impl DocError {
     /// Whether this error is caused by the document not being found.
+    #[must_use]
     pub fn is_not_found(&self) -> bool {
         match self {
             Self::Git(e) => e.is_not_found(),
-            _ => false,
+            Self::Json(_) | Self::Delegates(_) | Self::Threshold(_) | Self::Missing => false,
         }
     }
 }
@@ -119,11 +120,13 @@ impl Version {
     }
 
     /// Return the underlying [`NonZeroU32`] number of the `Version`.
+    #[must_use]
     pub fn number(&self) -> NonZeroU32 {
         self.0
     }
 
     /// Check if the provided version is part of the set of accepted versions.
+    #[must_use]
     pub fn is_valid_version(v: &u32) -> bool {
         0 < *v && *v <= IDENTITY_VERSION.into()
     }
@@ -163,6 +166,7 @@ impl VersionError {
     ///
     /// This will give a user more information on how to upgrade to a newer
     /// version of an identity document, if there is one.
+    #[must_use]
     pub fn verbose(&self) -> String {
         const UNKNOWN_VERSION_ERROR: &str = r#"
 Perhaps a new version of the identity document is released which is not supported by the current client.
@@ -230,10 +234,12 @@ static CANONICAL_REFS: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new("xy
 static PROJECT: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new("xyz.radicle.project"));
 
 impl PayloadId {
+    #[must_use]
     pub fn canonical_refs() -> &'static Self {
         &CANONICAL_REFS
     }
 
+    #[must_use]
     pub fn project() -> &'static Self {
         &PROJECT
     }
@@ -267,6 +273,7 @@ impl Payload {
         self.value.as_object_mut()
     }
 
+    #[must_use]
     pub fn into_inner(self) -> serde_json::Value {
         self.value
     }
@@ -386,11 +393,13 @@ impl FromStr for Visibility {
 
 impl Visibility {
     /// Check whether the visibility is public.
+    #[must_use]
     pub fn is_public(&self) -> bool {
         matches!(self, Self::Public)
     }
 
     /// Check whether the visibility is private.
+    #[must_use]
     pub fn is_private(&self) -> bool {
         matches!(self, Self::Private { .. })
     }
@@ -441,6 +450,7 @@ impl RawDoc {
     /// Construct a new [`RawDoc`] with an initial [`RawDoc::payload`]
     /// containing the provided [`Project`], and the given `delegates`,
     /// `threshold`, and `visibility`.
+    #[must_use]
     pub fn new(
         project: Project,
         delegates: Vec<Did>,
@@ -460,11 +470,13 @@ impl RawDoc {
     }
 
     /// Get the version of the document.
+    #[must_use]
     pub fn version(&self) -> &Version {
         &self.version
     }
 
     /// Check if the given `did` is in the set of [`RawDoc::delegates`].
+    #[must_use]
     pub fn is_delegate(&self, did: &Did) -> bool {
         self.delegates.contains(did)
     }
@@ -577,6 +589,7 @@ impl Delegates {
     }
 
     /// Get the first delegate in the set.
+    #[must_use]
     pub fn first(&self) -> &Did {
         self.0.first()
     }
@@ -587,21 +600,25 @@ impl Delegates {
     }
 
     /// Check if the set contains the given `did`.
+    #[must_use]
     pub fn contains(&self, did: &Did) -> bool {
         self.0.contains(did)
     }
 
     /// Check if the `did` is the only delegate of the repository.
+    #[must_use]
     pub fn is_only(&self, did: &Did) -> bool {
         self.0.tail.is_empty() && &self.0.head == did
     }
 
     /// Get the number of delegates in the set.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
     /// Check if the set is empty. Note that this always returns `false`.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         false
     }
@@ -706,6 +723,7 @@ impl Doc {
     /// It will begin with the provided `project` in the [`Doc::payload`], the
     /// `delegate` as the sole delegate, a threshold of 1, and the given
     /// `visibility`.
+    #[must_use]
     pub fn initial(project: Project, delegate: Did, visibility: Visibility) -> Self {
         let project =
             serde_json::to_value(project).expect("Doc::initial: payload must be serializable");
@@ -726,6 +744,7 @@ impl Doc {
 
     /// Convert the [`Doc`] into a [`RawDoc`] for changing the field values and
     /// re-verifying.
+    #[must_use]
     pub fn edit(self) -> RawDoc {
         let Doc {
             version,
@@ -755,11 +774,13 @@ impl Doc {
     }
 
     /// Get the version of the document.
+    #[must_use]
     pub fn version(&self) -> &Version {
         &self.version
     }
 
     /// Return the associated payloads for this [`Doc`].
+    #[must_use]
     pub fn payload(&self) -> &BTreeMap<PayloadId, Payload> {
         &self.payload
     }
@@ -924,42 +945,50 @@ impl Doc {
     }
 
     /// Return the associated [`Visibility`] of this document.
+    #[must_use]
     pub fn visibility(&self) -> &Visibility {
         &self.visibility
     }
 
     /// Check whether the visibility of the document is public.
+    #[must_use]
     pub fn is_public(&self) -> bool {
         self.visibility.is_public()
     }
 
     /// Check whether the visibility of the document is private.
+    #[must_use]
     pub fn is_private(&self) -> bool {
         self.visibility.is_private()
     }
 
     /// Return the associated threshold of this document.
+    #[must_use]
     pub fn threshold(&self) -> usize {
         self.threshold.into()
     }
 
     /// Return the associated threshold of this document in its non-zero format.
+    #[must_use]
     pub fn threshold_nonzero(&self) -> &NonZeroUsize {
         &self.threshold.0
     }
 
     /// Return the associated delegates of this document.
+    #[must_use]
     pub fn delegates(&self) -> &Delegates {
         &self.delegates
     }
 
     /// Check if the `did` is part of the [`Doc::delegates`] set.
+    #[must_use]
     pub fn is_delegate(&self, did: &Did) -> bool {
         self.delegates.contains(did)
     }
 
     /// Check whether this document and the associated repository is visible to
     /// the given peer.
+    #[must_use]
     pub fn is_visible_to(&self, did: &Did) -> bool {
         match &self.visibility {
             Visibility::Public => true,
@@ -988,11 +1017,13 @@ impl Doc {
     }
 
     /// Check the provided `votes` passes the [`Doc::majority`].
+    #[must_use]
     pub fn is_majority(&self, votes: usize) -> bool {
         votes >= self.majority()
     }
 
     /// Return the majority number based on the size of the delegates set.
+    #[must_use]
     pub fn majority(&self) -> usize {
         self.delegates.len() / 2 + 1
     }
@@ -1157,7 +1188,7 @@ mod test {
         // A document with max delegates will be fine
         let doc = RawDoc::new(
             r#gen::<Project>(1),
-            delegates[0..MAX_DELEGATES].into(),
+            delegates.get(..MAX_DELEGATES).unwrap().into(),
             1,
             Visibility::Public,
         );

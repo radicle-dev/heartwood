@@ -33,6 +33,7 @@ impl From<Cancel> for Command {
 }
 
 impl Command {
+    #[must_use]
     pub fn fetch(from: NodeId, rid: RepoId, refs: RefsToFetch, config: FetchConfig) -> Self {
         Self::from(Fetch {
             from,
@@ -42,10 +43,12 @@ impl Command {
         })
     }
 
+    #[must_use]
     pub fn fetched(from: NodeId, rid: RepoId) -> Self {
         Self::from(Fetched { from, rid })
     }
 
+    #[must_use]
     pub fn cancel(from: NodeId) -> Self {
         Self::from(Cancel { from })
     }

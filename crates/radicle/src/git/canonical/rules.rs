@@ -285,6 +285,7 @@ impl RawRules {
     }
 
     /// Check to see if there is an exact match for `refname` in the rules.
+    #[must_use]
     pub fn exact_match(&self, refname: &Qualified) -> bool {
         let refname = refname.as_str();
         self.rules
@@ -465,6 +466,7 @@ impl From<Rules> for RawRules {
 
 impl Rules {
     /// Returns `true` is the set of rules is empty.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }

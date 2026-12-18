@@ -237,6 +237,7 @@ impl<T: Clone> Emitter<T> {
     }
 
     /// Subscribe to events stream.
+    #[must_use]
     pub fn subscribe(&self) -> mpsc::Receiver<T> {
         let (sender, receiver) = mpsc::sync_channel(MAX_PENDING_EVENTS);
         // SAFETY: We deliberately propagate panics from other threads holding the lock.
@@ -248,6 +249,7 @@ impl<T: Clone> Emitter<T> {
     }
 
     /// Number of subscribers.
+    #[must_use]
     pub fn subscriptions(&self) -> usize {
         // SAFETY: We deliberately propagate panics from other threads holding the lock.
         #[allow(clippy::unwrap_used)]

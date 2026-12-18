@@ -70,6 +70,7 @@ impl Extend<PublicKey> for BlockList {
 }
 
 impl BlockList {
+    #[must_use]
     pub fn is_blocked(&self, key: &PublicKey) -> bool {
         self.0.contains(key)
     }

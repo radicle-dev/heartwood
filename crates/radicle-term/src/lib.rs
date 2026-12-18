@@ -45,10 +45,12 @@ impl Interactive {
         Self::from(term.is_terminal())
     }
 
+    #[must_use]
     pub fn yes(&self) -> bool {
         (*self).into()
     }
 
+    #[must_use]
     pub fn no(&self) -> bool {
         !self.yes()
     }

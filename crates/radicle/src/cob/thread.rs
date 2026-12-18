@@ -69,6 +69,7 @@ pub struct Edit {
 
 impl Edit {
     /// Create a new edit.
+    #[must_use]
     pub fn new(
         author: ActorId,
         body: String,
@@ -137,6 +138,7 @@ impl<T: Serialize> Serialize for Comment<T> {
 
 impl<L> Comment<L> {
     /// Create a new comment.
+    #[must_use]
     pub fn new(
         author: ActorId,
         body: String,
@@ -318,30 +320,37 @@ impl<T> Thread<T> {
         }
     }
 
+    #[must_use]
     pub fn is_initialized(&self) -> bool {
         !self.comments.is_empty()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.comments.len()
     }
 
+    #[must_use]
     pub fn comment(&self, id: &CommentId) -> Option<&T> {
         self.comments.get(id).and_then(|o| o.as_ref())
     }
 
+    #[must_use]
     pub fn root(&self) -> Option<(&CommentId, &T)> {
         self.first()
     }
 
+    #[must_use]
     pub fn first(&self) -> Option<(&CommentId, &T)> {
         self.comments().next()
     }
 
+    #[must_use]
     pub fn last(&self) -> Option<(&CommentId, &T)> {
         self.comments().next_back()
     }
@@ -359,6 +368,7 @@ impl<T> Thread<T> {
         self.timeline.iter()
     }
 
+    #[must_use]
     pub fn get_comment(&self, id: &CommentId) -> Option<&Option<T>> {
         self.comments.get(id)
     }
@@ -700,11 +710,13 @@ mod tests {
         let t1 = Thread::from_ops([c0.clone(), c1, c2], &repo).unwrap();
 
         let comment = t1.comment(&c0.id());
-        let edits = comment.unwrap().edits().collect::<Vec<_>>();
+        let edits = comment
+            .unwrap()
+            .edits()
+            .map(|edit| edit.body.as_str())
+            .collect::<Vec<_>>();
 
-        assert_eq!(edits[0].body.as_str(), "Hello world!");
-        assert_eq!(edits[1].body.as_str(), "Goodbye world.");
-        assert_eq!(edits[2].body.as_str(), "Goodbye world!");
+        assert_eq!(edits, ["Hello world!", "Goodbye world.", "Goodbye world!"]);
         assert_eq!(t1.comment(&c0.id()).unwrap().body(), "Goodbye world!");
     }
 

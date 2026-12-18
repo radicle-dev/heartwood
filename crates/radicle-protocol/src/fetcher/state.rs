@@ -39,6 +39,7 @@ pub struct FetchConfig {
 
 impl FetchConfig {
     /// Construct the default [`FetchConfig`].
+    #[must_use]
     pub fn new() -> Self {
         Self {
             timeout: FETCH_TIMEOUT,
@@ -47,12 +48,14 @@ impl FetchConfig {
     }
 
     /// Set the [`FetchConfig::timeout`] to the given [`time::Duration`].
+    #[must_use]
     pub fn with_timeout(mut self, timeout: time::Duration) -> Self {
         self.timeout = timeout;
         self
     }
 
     /// Set the [`FetchConfig::fetch_config`] to the given [`radicle_fetch::Config`].
+    #[must_use]
     pub fn with_fetch_config(mut self, config: radicle_fetch::Config) -> Self {
         self.protocol = config;
         self
@@ -60,17 +63,20 @@ impl FetchConfig {
 
     /// Set the minimum feature level, within the [`FetchConfig::fetch_config`],
     /// to the given [`FeatureLevel`].
+    #[must_use]
     pub fn with_minimum_feature_level(mut self, feature_level: FeatureLevel) -> Self {
         self.protocol.level_min = feature_level;
         self
     }
 
     /// Return the timeout duration configured for this fetch.
+    #[must_use]
     pub fn timeout(&self) -> time::Duration {
         self.timeout
     }
 
     /// Return the [`radicle_fetch::Config`] configured for this fetch.
+    #[must_use]
     pub fn fetch_config(&self) -> radicle_fetch::Config {
         self.protocol
     }
@@ -135,6 +141,7 @@ impl Default for FetcherState {
 
 impl FetcherState {
     /// Initialize the [`FetcherState`] with the given [`Config`].
+    #[must_use]
     pub fn new(config: Config) -> Self {
         Self {
             active: BTreeMap::new(),
@@ -295,17 +302,20 @@ impl FetcherState {
 
 impl FetcherState {
     /// Get the set of queued fetches.
+    #[must_use]
     pub fn queued_fetches(&self) -> &BTreeMap<NodeId, Queue> {
         &self.queues
     }
 
     /// Get the set of active fetches.
+    #[must_use]
     pub fn active_fetches(&self) -> &BTreeMap<RepoId, ActiveFetch> {
         &self.active
     }
 
     /// Get the [`ActiveFetch`] for the provided [`RepoId`], returning `None` if
     /// it does not exist.
+    #[must_use]
     pub fn get_active_fetch(&self, rid: &RepoId) -> Option<&ActiveFetch> {
         self.active.get(rid)
     }
@@ -331,17 +341,20 @@ pub struct Config {
 }
 
 impl Config {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Maximum fetching queue size for a single node.
+    #[must_use]
     pub fn with_max_capacity(mut self, capacity: MaxQueueSize) -> Self {
         self.maximum_queue_size = capacity;
         self
     }
 
     /// Maximum number of concurrent fetches per peer connection.
+    #[must_use]
     pub fn with_max_concurrency(mut self, concurrency: NonZeroUsize) -> Self {
         self.maximum_concurrency = concurrency;
         self
@@ -366,11 +379,13 @@ pub struct ActiveFetch {
 
 impl ActiveFetch {
     /// The node from which the repository is being fetched.
+    #[must_use]
     pub fn from(&self) -> &NodeId {
         &self.from
     }
 
     /// The set of references that fetch is being performed for.
+    #[must_use]
     pub fn refs(&self) -> &RefsToFetch {
         &self.refs
     }
@@ -406,10 +421,12 @@ impl MaxQueueSize {
     pub const MIN: Self = MaxQueueSize(1);
 
     /// Create a queue size, that must be larger than `0`.
+    #[must_use]
     pub fn new(size: NonZeroUsize) -> Self {
         Self(size.into())
     }
 
+    #[must_use]
     pub fn as_usize(&self) -> usize {
         self.0
     }
@@ -495,6 +512,7 @@ impl Queue {
     }
 
     /// Return an iterator over the queued fetches.
+    #[must_use]
     pub fn iter<'a>(&'a self) -> QueueIter<'a> {
         QueueIter {
             inner: self.queue.iter(),

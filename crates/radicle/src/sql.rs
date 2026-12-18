@@ -39,13 +39,15 @@ impl TryFrom<&Value> for node::Features {
     fn try_from(value: &Value) -> Result<Self, Self::Error> {
         match value {
             Value::Integer(bits) => Ok(node::Features::from(*bits as u64)),
-            _ => Err(sql::Error {
-                code: None,
-                message: Some(format!(
-                    "sql: invalid type `{:?}` for node features",
-                    value.kind()
-                )),
-            }),
+            Value::Binary(_) | Value::Float(_) | Value::String(_) | Value::Null => {
+                Err(sql::Error {
+                    code: None,
+                    message: Some(format!(
+                        "sql: invalid type `{:?}` for node features",
+                        value.kind()
+                    )),
+                })
+            }
         }
     }
 }
@@ -59,7 +61,10 @@ impl TryFrom<&sql::Value> for Address {
                 code: None,
                 message: Some(e.to_string()),
             }),
-            _ => Err(sql::Error {
+            sql::Value::Binary(_)
+            | sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some(format!(
                     "sql: invalid type `{:?}` for address",
@@ -85,13 +90,15 @@ impl TryFrom<&Value> for UserAgent {
                 code: None,
                 message: Some(e.to_string()),
             }),
-            _ => Err(sql::Error {
-                code: None,
-                message: Some(format!(
-                    "sql: invalid type `{:?}` for user-agent",
-                    value.kind()
-                )),
-            }),
+            Value::Binary(_) | Value::Float(_) | Value::Integer(_) | Value::Null => {
+                Err(sql::Error {
+                    code: None,
+                    message: Some(format!(
+                        "sql: invalid type `{:?}` for user-agent",
+                        value.kind()
+                    )),
+                })
+            }
         }
     }
 }

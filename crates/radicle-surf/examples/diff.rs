@@ -72,26 +72,22 @@ enum HeadRevision {
 }
 
 impl Options {
-    fn parse(args: Args) -> Result<Self, String> {
-        let args: Vec<String> = args.collect();
-        if args.len() != 4 {
+    fn parse(mut args: Args) -> Result<Self, String> {
+        let program = args.next().unwrap_or_default();
+        let Ok([path_to_repo, base_revision, head]) =
+            <[String; 3]>::try_from(args.collect::<Vec<_>>())
+        else {
             return Err(format!(
-                "Usage: {} <path-to-repo> <base-revision> <head-revision>\n\
+                "Usage: {program} <path-to-repo> <base-revision> <head-revision>\n\
                 \tpath-to-repo: Path to the directory containing .git subdirectory\n\
                 \tbase-revision: Git commit ID of the base revision (one that will be considered less recent)\n\
-                \thead-revision: Git commit ID of the head revision (one that will be considered more recent) or 'HEAD' to use current git HEAD\n",
-                args[0]
+                \thead-revision: Git commit ID of the head revision (one that will be considered more recent) or 'HEAD' to use current git HEAD\n"
             ));
-        }
-
-        let path_to_repo = args[1].clone();
-        let base_revision = args[2].clone();
-        let head_revision = {
-            if args[3].eq_ignore_ascii_case("HEAD") {
-                HeadRevision::Head
-            } else {
-                HeadRevision::Commit(args[3].clone())
-            }
+        };
+        let head_revision = if head.eq_ignore_ascii_case("HEAD") {
+            HeadRevision::Head
+        } else {
+            HeadRevision::Commit(head)
         };
 
         Ok(Options {

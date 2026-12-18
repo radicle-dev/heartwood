@@ -38,6 +38,7 @@ impl<'a> History<'a> {
     }
 
     /// Returns the first commit (i.e. the head) in the history.
+    #[must_use]
     pub fn head(&self) -> &Commit {
         &self.head
     }

@@ -55,8 +55,9 @@ fn interleaved_operations(ops: Vec<bool>) -> bool {
             // Dequeue
             match queue.dequeue() {
                 Some(item) => {
-                    if dequeue_index >= expected_order.len()
-                        || item.rid != expected_order[dequeue_index].rid
+                    if expected_order
+                        .get(dequeue_index)
+                        .is_none_or(|next| item.rid != next.rid)
                     {
                         return false;
                     }

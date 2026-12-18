@@ -26,6 +26,7 @@ pub struct FetcherService<S> {
 
 impl<S> FetcherService<S> {
     /// Initialize the [`FetcherService`] with the give [`Config`].
+    #[must_use]
     pub fn new(config: Config) -> Self {
         Self {
             state: FetcherState::new(config),
@@ -34,6 +35,7 @@ impl<S> FetcherService<S> {
     }
 
     /// Provide a reference handle to the [`FetcherState`].
+    #[must_use]
     pub fn state(&self) -> &FetcherState {
         &self.state
     }
@@ -99,7 +101,9 @@ impl<S> FetcherService<S> {
 
         let rejected = match &event {
             event::Fetch::QueueAtCapacity { .. } => subscriber,
-            _ => {
+            event::Fetch::Started { .. }
+            | event::Fetch::AlreadyFetching { .. }
+            | event::Fetch::Queued { .. } => {
                 if let Some(r) = subscriber {
                     self.subscribers.entry(key).or_default().push(r);
                 }
@@ -229,14 +233,10 @@ mod tests {
         assert_eq!(completed.subscribers, vec![1]);
 
         // subscriber 2 should still be waiting
-        assert!(service.subscribers.contains_key(&FetchKey::new(
-            repo,
-            node,
-            refs_all.clone().into()
-        )));
-
-        let remaining = &service.subscribers[&FetchKey::new(repo, node, refs_all.into())];
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0], 2);
+        let remaining = service
+            .subscribers
+            .get(&FetchKey::new(repo, node, refs_all.into()))
+            .unwrap();
+        assert_eq!(remaining, &[2]);
     }
 }

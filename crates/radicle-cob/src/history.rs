@@ -24,6 +24,7 @@ impl Eq for History {}
 
 impl History {
     /// Create a new history from a DAG. Panics if the root is not part of the graph.
+    #[must_use]
     pub fn new(root: EntryId, graph: Dag<EntryId, Entry>) -> Self {
         assert!(
             graph.contains(&root),
@@ -33,6 +34,7 @@ impl History {
     }
 
     /// Create a new history from a root entry.
+    #[must_use]
     pub fn new_from_root(root: Entry) -> Self {
         let id = *root.id();
 
@@ -40,6 +42,7 @@ impl History {
     }
 
     /// Get all the tips of the graph.
+    #[must_use]
     pub fn tips(&self) -> BTreeSet<Oid> {
         self.graph.tips().map(|(_, entry)| *entry.id()).collect()
     }
@@ -87,21 +90,25 @@ impl History {
     }
 
     /// Get the number of history entries.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.graph.len()
     }
 
     /// Check if the graph is empty.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.graph.is_empty()
     }
 
     /// Get the underlying graph
+    #[must_use]
     pub fn graph(&self) -> &Dag<EntryId, Entry> {
         &self.graph
     }
 
     /// Get the root entry.
+    #[must_use]
     pub fn root(&self) -> &Entry {
         // SAFETY: We don't allow construction of histories without a root.
         self.graph
@@ -110,6 +117,7 @@ impl History {
     }
 
     /// Get the children of the given entry.
+    #[must_use]
     pub fn children_of(&self, id: &EntryId) -> Vec<EntryId> {
         self.graph
             .get(id)

@@ -992,12 +992,14 @@ mod historical_delegates {
         alice.handle.announce_refs_for(rid, namespaces).unwrap();
         events
             .wait(
-                |e| match e {
-                    Event::RefsFetched { updated, .. } => updated
+                |e| {
+                    let Event::RefsFetched { updated, .. } = e else {
+                        return None;
+                    };
+                    updated
                         .iter()
                         .any(|update| update.new() == Some(removed))
-                        .then_some(()),
-                    _ => None,
+                        .then_some(())
                 },
                 DEFAULT_TIMEOUT,
             )
@@ -1328,7 +1330,7 @@ fn large_fetch() {
     let bob = Node::init(tmp.path(), config::relay("bob"), 37);
 
     let (repo, _) = fixtures::repository(tmp.path());
-    fixtures::populate(&repo, scale.max(3));
+    let _ = fixtures::populate(&repo, scale.max(3));
 
     let rid = alice.project_from("acme", "", &repo);
 
@@ -1391,7 +1393,7 @@ fn concurrent_fetches() {
         // Create a repo for Alice.
         let tmp = tempfile::tempdir().unwrap();
         let (repo, _) = fixtures::repository(tmp.path());
-        fixtures::populate(&repo, scale);
+        let _ = fixtures::populate(&repo, scale);
 
         let rid = alice.project_from(&format!("alice-{i}"), "", &repo);
         alice_repos.insert(rid);
@@ -1399,7 +1401,7 @@ fn concurrent_fetches() {
         // Create a repo for Bob.
         let tmp = tempfile::tempdir().unwrap();
         let (repo, _) = fixtures::repository(tmp.path());
-        fixtures::populate(&repo, scale);
+        let _ = fixtures::populate(&repo, scale);
 
         let rid = bob.project_from(&format!("bob-{i}"), "", &repo);
         bob_repos.insert(rid);
@@ -1424,26 +1426,24 @@ fn concurrent_fetches() {
     alice.connect(&bob);
 
     while !bob_repos.is_empty() {
-        match alice_events.recv().unwrap() {
-            // We're looking for a `RefsFetched` event, which signals a completed fetch.
-            // We also ensure that `updated` is not empty, meaning data was actually received.
-            Event::RefsFetched { rid, updated, .. } if !updated.is_empty() => {
-                // Once a repo is fetched, remove it from our tracking set.
-                bob_repos.remove(&rid);
-                log::debug!(target: "test", "{} fetched {rid} ({} left)",alice.id, bob_repos.len());
-            }
-            _ => {}
+        // We're looking for a `RefsFetched` event, which signals a completed fetch.
+        // We also ensure that `updated` is not empty, meaning data was actually received.
+        if let Event::RefsFetched { rid, updated, .. } = alice_events.recv().unwrap()
+            && !updated.is_empty()
+        {
+            // Once a repo is fetched, remove it from our tracking set.
+            bob_repos.remove(&rid);
+            log::debug!(target: "test", "{} fetched {rid} ({} left)",alice.id, bob_repos.len());
         }
     }
 
     while !alice_repos.is_empty() {
-        match bob_events.recv().unwrap() {
-            Event::RefsFetched { rid, updated, .. } if !updated.is_empty() => {
-                // Once a repo is fetched, remove it from our tracking set.
-                alice_repos.remove(&rid);
-                log::debug!(target: "test", "{} fetched {rid} ({} left)", bob.id, alice_repos.len());
-            }
-            _ => {}
+        if let Event::RefsFetched { rid, updated, .. } = bob_events.recv().unwrap()
+            && !updated.is_empty()
+        {
+            // Once a repo is fetched, remove it from our tracking set.
+            alice_repos.remove(&rid);
+            log::debug!(target: "test", "{} fetched {rid} ({} left)", bob.id, alice_repos.len());
         }
     }
 
@@ -1602,7 +1602,9 @@ fn non_fast_forward_sigrefs() {
     let old_bob = match up {
         RefUpdate::Created { oid, .. } => oid,
         RefUpdate::Skipped { oid, .. } => oid,
-        _ => panic!("rad/sigrefs should have been created or skipped: {up:?}"),
+        RefUpdate::Updated { .. } | RefUpdate::Deleted { .. } => {
+            panic!("rad/sigrefs should have been created or skipped: {up:?}")
+        }
     };
     assert_eq!(bob_sigrefs, old_bob);
 
@@ -1648,7 +1650,9 @@ fn non_fast_forward_sigrefs() {
         RefUpdate::Updated { new, .. } => new,
         // FIXME: Really it shouldn't be skipped but let's see what happens
         RefUpdate::Skipped { oid, .. } => oid,
-        _ => panic!("rad/sigrefs should have been updated {up:?}"),
+        RefUpdate::Created { .. } | RefUpdate::Deleted { .. } => {
+            panic!("rad/sigrefs should have been updated {up:?}")
+        }
     };
     assert_eq!(bob_sigrefs, new_bob);
 
@@ -2289,7 +2293,7 @@ fn fetch_emits_canonical_ref_update() {
     let bob = Node::init(tmp.path(), config::relay("bob"), 37);
 
     let (repo, _) = fixtures::repository(tmp.path());
-    fixtures::populate(&repo, scale.max(3));
+    let _ = fixtures::populate(&repo, scale.max(3));
 
     let rid = alice.project_from("acme", "", &repo);
 

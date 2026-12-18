@@ -131,10 +131,12 @@ pub type PublicKeyBytes = [u8; dalek::ed::PUBLIC_KEY_LENGTH];
 pub struct PublicKey(PublicKeyBytes);
 
 impl PublicKey {
+    #[must_use]
     pub const fn from_bytes(bytes: PublicKeyBytes) -> Self {
         Self(bytes)
     }
 
+    #[must_use]
     pub fn into_inner(self) -> PublicKeyBytes {
         self.0
     }
@@ -210,6 +212,7 @@ impl PublicKey {
     /// `MULTIBASE(base58-btc, MULTICODEC(public-key-type, raw-public-key-bytes))`
     ///
     #[cfg(all(feature = "alloc", feature = "multibase"))]
+    #[must_use]
     pub fn to_human(&self) -> String {
         let mut buf = [0; 2 + dalek::ed::PUBLIC_KEY_LENGTH];
         buf[..2].copy_from_slice(&MULTICODEC_TYPE);
@@ -229,6 +232,7 @@ impl PublicKey {
         feature = "alloc",
         feature = "multibase"
     ))]
+    #[must_use]
     pub fn to_namespace(&self) -> radicle_git_ref_format::RefString {
         use alloc::borrow::ToOwned as _;
         use radicle_git_ref_format::name::{NAMESPACES, REFS};
@@ -242,6 +246,7 @@ impl PublicKey {
         feature = "alloc",
         feature = "multibase"
     ))]
+    #[must_use]
     pub fn to_component(&self) -> radicle_git_ref_format::Component<'_> {
         radicle_git_ref_format::Component::from(self)
     }
@@ -275,17 +280,15 @@ impl alloc::str::FromStr for PublicKey {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (_, bytes) = multibase::decode(s).map_err(PublicKeyError::Multibase)?;
 
-        if bytes.len() < 2 {
-            return Err(PublicKeyError::InvalidLength(bytes.len()));
-        }
-
-        if bytes[..MULTICODEC_TYPE.len()] != MULTICODEC_TYPE {
+        let (codec, key) = bytes
+            .split_at_checked(MULTICODEC_TYPE.len())
+            .ok_or(PublicKeyError::InvalidLength(bytes.len()))?;
+        if codec != MULTICODEC_TYPE {
             return Err(PublicKeyError::Multicodec(MULTICODEC_TYPE));
         }
 
         Ok(PublicKey(
-            bytes[MULTICODEC_TYPE.len()..]
-                .try_into()
+            key.try_into()
                 .map_err(|_| PublicKeyError::InvalidLength(bytes.len()))?,
         ))
     }
@@ -317,7 +320,10 @@ impl TryFrom<&sqlite::Value> for PublicKey {
                 code: None,
                 message: Some(e.to_string()),
             }),
-            _ => Err(sqlite::Error {
+            sqlite::Value::Binary(_)
+            | sqlite::Value::Float(_)
+            | sqlite::Value::Integer(_)
+            | sqlite::Value::Null => Err(sqlite::Error {
                 code: None,
                 message: Some(String::from("sql: invalid type for public key")),
             }),
@@ -355,12 +361,14 @@ impl cyphernet::display::MultiDisplay<cyphernet::display::Encoding> for PublicKe
     type Display = String;
 
     fn display_fmt(&self, encoding: &cyphernet::display::Encoding) -> Self::Display {
-        match encoding {
-            cyphernet::display::Encoding::Base58
-            | cyphernet::display::Encoding::Multibase(multibase::Base::Base58Btc) => {
-                self.to_string()
-            }
-            _ => unimplemented!(),
+        use cyphernet::display::Encoding;
+        if matches!(
+            encoding,
+            Encoding::Base58 | Encoding::Multibase(multibase::Base::Base58Btc)
+        ) {
+            self.to_string()
+        } else {
+            unimplemented!()
         }
     }
 }
@@ -417,6 +425,7 @@ impl TryFrom<&PublicKey> for VerifyingKey {
 }
 
 impl<'a> VerifyingKey {
+    #[must_use]
     pub fn public_key(&'a self) -> &'a PublicKey {
         self.0.as_bytes().into()
     }
@@ -537,22 +546,26 @@ impl SigningKey {
     /// See also `secret_expand` in [RFC 8032, Sec. 6].
     ///
     /// [RFC 8032, Sec. 6]: https://datatracker.ietf.org/doc/html/rfc8032#section-6
+    #[must_use]
     pub fn from_seed(seed: Seed) -> Self {
         Self(dalek::ed::SigningKey::from_bytes(seed.as_ref()))
     }
 
     #[cfg(any(test, all(feature = "test", feature = "alloc")))]
+    #[must_use]
     pub fn mock(id: usize) -> Self {
         Self::from_seed(Seed::mock(id))
     }
 
     /// Convert this [`SigningKey`] to a 64-byte keypair.
+    #[must_use]
     pub fn to_keypair_bytes(&self) -> [u8; dalek::ed::KEYPAIR_LENGTH] {
         self.0.to_keypair_bytes()
     }
 
     /// Convert this [`SigningKey`] into a reference to its 32-byte
     /// representation.
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8; dalek::ed::SECRET_KEY_LENGTH] {
         self.0.as_bytes()
     }
@@ -596,6 +609,7 @@ impl SigningKey {
 
     /// Elliptic-curve Diffie-Hellman.
     #[cfg(feature = "diffie-hellman")]
+    #[must_use]
     pub fn diffie_hellman(&self, their_public: &VerifyingKey) -> Option<SharedSecret> {
         let scalar = self.0.to_scalar();
 

@@ -130,6 +130,7 @@ impl std::fmt::Display for State {
 }
 
 impl State {
+    #[must_use]
     pub fn lifecycle_message(self) -> String {
         match self {
             Self::Open => "Open issue".to_owned(),
@@ -250,6 +251,7 @@ impl<R: ReadRepository> cob::Evaluate<R> for Issue {
 
 impl Issue {
     /// Construct a new issue.
+    #[must_use]
     pub fn new(thread: Thread) -> Self {
         Self {
             assignees: BTreeSet::default(),
@@ -264,10 +266,12 @@ impl Issue {
         self.assignees.iter()
     }
 
+    #[must_use]
     pub fn title(&self) -> &str {
         self.title.as_str()
     }
 
+    #[must_use]
     pub fn state(&self) -> &State {
         &self.state
     }
@@ -276,6 +280,7 @@ impl Issue {
         self.labels.iter()
     }
 
+    #[must_use]
     pub fn timestamp(&self) -> Timestamp {
         self.thread
             .comments()
@@ -285,6 +290,7 @@ impl Issue {
             .timestamp()
     }
 
+    #[must_use]
     pub fn author(&self) -> Author {
         self.thread
             .comments()
@@ -293,6 +299,7 @@ impl Issue {
             .expect("Issue::author: at least one comment is present")
     }
 
+    #[must_use]
     pub fn root(&self) -> (&CommentId, &Comment) {
         self.thread
             .comments()
@@ -300,6 +307,7 @@ impl Issue {
             .expect("Issue::root: at least one comment is present")
     }
 
+    #[must_use]
     pub fn description(&self) -> &str {
         self.thread
             .comments()
@@ -308,6 +316,7 @@ impl Issue {
             .expect("Issue::description: at least one comment is present")
     }
 
+    #[must_use]
     pub fn thread(&self) -> &Thread {
         &self.thread
     }
@@ -613,6 +622,7 @@ where
     }
 
     /// Get the issue id.
+    #[must_use]
     pub fn id(&self) -> &ObjectId {
         &self.id
     }
@@ -748,6 +758,7 @@ pub struct IssueCounts {
 
 impl IssueCounts {
     /// Total count.
+    #[must_use]
     pub fn total(&self) -> usize {
         self.open + self.closed
     }
@@ -1742,7 +1753,7 @@ mod test {
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].0, id);
+        assert_eq!(listed.first().unwrap().0, id);
     }
 
     #[test]
@@ -1869,9 +1880,10 @@ mod test {
         let (_, c0) = issue.thread().comments().next().unwrap();
         let (_, c1) = issue.thread().comments().next_back().unwrap();
 
-        let e1 = &c0.embeds()[0];
-        let e2 = &c0.embeds()[1];
-        let e3 = &c1.embeds()[0];
+        let [e1, e2] = c0.embeds() else {
+            panic!("expected two embeds")
+        };
+        let e3 = c1.embeds().first().unwrap();
 
         let b1 = Oid::try_from(&e1.content).unwrap();
         let b2 = Oid::try_from(&e2.content).unwrap();
@@ -1923,7 +1935,7 @@ mod test {
 
         assert_eq!(c0.embeds().len(), 1);
 
-        let e1 = &c0.embeds()[0];
+        let e1 = c0.embeds().first().unwrap();
         let b1 = Oid::try_from(&e1.content).unwrap();
 
         assert_eq!(e1.content, embed1_edited.content);

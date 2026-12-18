@@ -214,11 +214,13 @@ pub struct Success {
 
 impl CommandResult<Success> {
     /// Create an "updated" response.
+    #[must_use]
     pub fn updated(updated: bool) -> Self {
         Self::Okay(Success { updated })
     }
 
     /// Create an "ok" response.
+    #[must_use]
     pub fn ok() -> Self {
         Self::Okay(Success { updated: false })
     }

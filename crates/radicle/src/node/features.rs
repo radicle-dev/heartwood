@@ -27,6 +27,7 @@ impl Features {
     }
 
     /// Check whether [`Features`] are included.
+    #[must_use]
     pub fn has(self, flags: Features) -> bool {
         (self.0 | flags.0) == self.0
     }

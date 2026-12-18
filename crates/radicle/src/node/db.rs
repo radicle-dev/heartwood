@@ -282,7 +282,7 @@ mod test {
         }
 
         fn run_migration(db: &Database) {
-            db.execute(MIGRATIONS[7]).unwrap();
+            db.execute(MIGRATIONS.get(7).unwrap()).unwrap();
         }
 
         fn address_count(db: &Database, node: &str, address_type: &str, value: &str) -> i64 {
@@ -465,7 +465,7 @@ mod test {
         }
 
         fn run_migration(db: &Database) {
-            db.execute(MIGRATIONS[8]).unwrap();
+            db.execute(MIGRATIONS.get(8).unwrap()).unwrap();
         }
 
         fn address_count(db: &Database, address_type: &str, value: &str) -> i64 {

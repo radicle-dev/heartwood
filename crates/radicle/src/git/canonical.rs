@@ -142,6 +142,7 @@ where
     R: effects::Ancestry + effects::FindMergeBase + effects::FindObjects,
 {
     /// Adds the check for convergence before finding the quorum.
+    #[must_use]
     pub fn with_convergence(
         self,
         candidate: Did,
@@ -185,6 +186,7 @@ where
     /// If there are [`Missing`] objects, these may be reported by the caller,
     /// and if further objects are found, then these can be marked using
     /// [`Canonical::found_objects`].
+    #[must_use]
     pub fn missing(&self) -> &Missing {
         &self.missing
     }
@@ -352,6 +354,7 @@ pub struct MergeBase {
 impl MergeBase {
     /// The merge base of the same commit is the commit itself.
     #[cfg(test)]
+    #[must_use]
     pub fn trivial(oid: Oid) -> Self {
         Self {
             a: oid,
@@ -361,6 +364,7 @@ impl MergeBase {
     }
 
     /// The result of a merge base computation is trivial.
+    #[must_use]
     pub fn is_trivial(&self) -> bool {
         if self.a == self.b {
             // By definition, the merge base of a commit and itself is itself.
@@ -376,6 +380,7 @@ impl MergeBase {
 
     /// Collapses a non-trivial and linear result of a merge base computation
     /// into a single commit, if possible.
+    #[must_use]
     pub fn linear(self) -> Option<Oid> {
         if self.is_trivial() || (self.a != self.base && self.b != self.base) {
             None
@@ -393,6 +398,7 @@ pub enum Object {
 }
 
 impl Object {
+    #[must_use]
     pub fn new(obj: &crate::git::raw::Object) -> Option<Self> {
         obj.kind().and_then(|kind| match kind {
             crate::git::raw::ObjectType::Commit => Some(Self::Commit {
@@ -401,11 +407,14 @@ impl Object {
             crate::git::raw::ObjectType::Tag => Some(Self::Tag {
                 id: obj.id().into(),
             }),
-            _ => None,
+            crate::git::raw::ObjectType::Any
+            | crate::git::raw::ObjectType::Tree
+            | crate::git::raw::ObjectType::Blob => None,
         })
     }
 
     /// The [`Oid`] of the [`Object`]
+    #[must_use]
     pub fn id(&self) -> Oid {
         match self {
             Object::Commit { id } => *id,
@@ -414,16 +423,19 @@ impl Object {
     }
 
     /// Checks if the object is a Git commit.
+    #[must_use]
     pub fn is_commit(&self) -> bool {
         matches!(self, Self::Commit { .. })
     }
 
     /// Checks if the object is a Git tag.
+    #[must_use]
     pub fn is_tag(&self) -> bool {
         matches!(self, Self::Commit { .. })
     }
 
     /// Returns the [`ObjectType`] of the [`Object`].
+    #[must_use]
     pub fn object_type(&self) -> ObjectType {
         match self {
             Object::Commit { .. } => ObjectType::Commit,
@@ -467,6 +479,7 @@ impl GraphAheadBehind {
     ///  1. One commit is ahead and not behind of the other.
     ///  2. One commit is behind and not ahead of the other.
     ///  3. One commit can be "fast-forwarded" to the other.
+    #[must_use]
     pub fn is_linear(&self) -> bool {
         self.ahead * self.behind == 0
     }
@@ -578,8 +591,7 @@ mod tests {
             let mut heads = Vec::new();
 
             for _ in 0..count {
-                let ix = rng.usize(0..choices.len());
-                heads.push(choices[ix]);
+                heads.push(*rng.choice(&choices).unwrap());
             }
             rng.shuffle(&mut heads);
 

@@ -147,6 +147,7 @@ impl FetchResult {
         }
     }
 
+    #[must_use]
     pub fn is_success(&self) -> bool {
         std::matches!(self, Self::Success { .. })
     }

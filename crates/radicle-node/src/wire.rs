@@ -1283,12 +1283,17 @@ mod logger {
 
     pub fn establish_connection(addr: &Address, err: &std::io::Error) {
         use std::io::ErrorKind::*;
-        match err.kind() {
-            ConnectionRefused | ConnectionReset | HostUnreachable | ConnectionAborted
-            | NotConnected => {
-                log::info!(target: "wire", "Could not establish connection to {addr}: {err}")
-            }
-            _ => log::warn!(target: "wire", "Failed to establish connection to {addr}: {err}"),
+        if matches!(
+            err.kind(),
+            ConnectionRefused
+                | ConnectionReset
+                | HostUnreachable
+                | ConnectionAborted
+                | NotConnected
+        ) {
+            log::info!(target: "wire", "Could not establish connection to {addr}: {err}")
+        } else {
+            log::warn!(target: "wire", "Failed to establish connection to {addr}: {err}")
         }
     }
 }

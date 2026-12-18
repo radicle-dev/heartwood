@@ -53,6 +53,7 @@ pub struct MigrateProgress<'a> {
 
 impl MigrateProgress<'_> {
     /// If we're done with the migration.
+    #[must_use]
     pub fn is_done(&self) -> bool {
         self.migration.current() == self.migration.total()
             && self.rows.current() == self.rows.total()
@@ -198,6 +199,7 @@ impl Store<Write> {
     }
 
     /// Turn this handle into a read-only handle.
+    #[must_use]
     pub fn read_only(self) -> Store<Read> {
         Store {
             db: self.db,
@@ -405,11 +407,13 @@ pub struct Progress {
 
 impl Progress {
     /// Create a new progress tracker with the given `total` amount.
+    #[must_use]
     pub fn new(total: usize) -> Self {
         Self { current: 0, total }
     }
 
     /// Create a new progress tracker that is "done".
+    #[must_use]
     pub fn done(total: usize) -> Self {
         Self {
             current: total,
@@ -423,16 +427,19 @@ impl Progress {
     }
 
     /// Return the `total` amount.
+    #[must_use]
     pub fn total(&self) -> usize {
         self.total
     }
 
     /// Return the `current` amount.
+    #[must_use]
     pub fn current(&self) -> usize {
         self.current
     }
 
     /// Return the percentage of the progress made.
+    #[must_use]
     pub fn percentage(&self) -> f32 {
         if self.total == 0 {
             100.

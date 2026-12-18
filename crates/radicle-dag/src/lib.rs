@@ -57,6 +57,7 @@ pub struct Dag<K, V> {
 
 impl<K: Ord + Copy, V> Dag<K, V> {
     /// Create a new empty DAG.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             graph: BTreeMap::new(),
@@ -75,11 +76,13 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     }
 
     /// Check whether there are any nodes in the graph.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.graph.is_empty()
     }
 
     /// Return the number of nodes in the graph.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.graph.len()
     }
@@ -274,7 +277,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         let mut skip = BTreeSet::new();
 
         assert!(
-            roots.windows(2).all(|w| w[0] < w[1]),
+            roots.is_sorted_by(|a, b| a < b),
             "The roots must be sorted in ascending order"
         );
 
@@ -425,6 +428,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
 impl<K: Ord + Copy + fmt::Display, V> Dag<K, V> {
     /// Return the graph in "dot" format.
+    #[must_use]
     pub fn to_dot(&self) -> String {
         let mut output = String::new();
 

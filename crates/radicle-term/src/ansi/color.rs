@@ -41,6 +41,7 @@ impl Color {
     /// Constructs a new `Style` structure with the foreground color set to the
     /// color `self`.
     #[inline]
+    #[must_use]
     pub const fn style(self) -> Style {
         Style::new(self)
     }

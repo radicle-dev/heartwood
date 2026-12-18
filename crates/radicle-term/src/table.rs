@@ -45,6 +45,7 @@ impl Default for TableOptions {
 }
 
 impl TableOptions {
+    #[must_use]
     pub fn bordered() -> Self {
         Self {
             border: Some(term::colors::FAINT),
@@ -81,12 +82,7 @@ impl<const W: usize, T> Default for Table<W, T> {
 impl<const W: usize, T: Cell> FromIterator<[T; W]> for Table<W, T> {
     fn from_iter<I: IntoIterator<Item = [T; W]>>(iter: I) -> Self {
         let mut table = Self::default();
-        table.rows.extend(iter.into_iter().map(|row| {
-            for (i, cell) in row.iter().enumerate() {
-                table.widths[i] = table.widths[i].max(cell.width());
-            }
-            Row::Data(row)
-        }));
+        table.extend(iter);
         table
     }
 }
@@ -127,11 +123,11 @@ where
                     if let Some(color) = border {
                         line.push(Paint::new("│ ").fg(color));
                     }
-                    for (i, cell) in cells.iter().enumerate() {
+                    for (i, (cell, width)) in cells.iter().zip(&self.widths).enumerate() {
                         let pad = if i == cells.len() - 1 {
                             0
                         } else {
-                            self.widths[i] + self.opts.spacing
+                            width + self.opts.spacing
                         };
                         line = line.extend(
                             cell.pad(pad)
@@ -174,6 +170,7 @@ where
 }
 
 impl<const W: usize, T: Cell> Table<W, T> {
+    #[must_use]
     pub fn new(opts: TableOptions) -> Self {
         Self {
             rows: Vec::new(),
@@ -182,11 +179,13 @@ impl<const W: usize, T: Cell> Table<W, T> {
         }
     }
 
+    #[must_use]
     pub fn with_opts(mut self, opts: TableOptions) -> Self {
         self.opts = opts;
         self
     }
 
+    #[must_use]
     pub fn size(&self, parent: Constraint) -> Size {
         self.outer(parent)
     }
@@ -195,20 +194,23 @@ impl<const W: usize, T: Cell> Table<W, T> {
         self.rows.push(Row::Divider);
     }
 
-    pub fn push(&mut self, row: [T; W]) {
-        for (i, cell) in row.iter().enumerate() {
-            self.widths[i] = self.widths[i].max(cell.width());
+    fn update_widths(&mut self, row: &[T; W]) {
+        for (width, cell) in self.widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.width());
         }
+    }
+
+    pub fn push(&mut self, row: [T; W]) {
+        self.update_widths(&row);
         self.rows.push(Row::Data(row));
     }
 
     pub fn header(&mut self, row: [T; W]) {
-        for (i, cell) in row.iter().enumerate() {
-            self.widths[i] = self.widths[i].max(cell.width());
-        }
+        self.update_widths(&row);
         self.rows.push(Row::Header(row));
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.rows.iter().any(|r| matches!(r, Row::Data { .. }))
     }
@@ -242,12 +244,11 @@ impl<const W: usize, T: Cell> Extend<[T; W]> for Table<W, T> {
     where
         I: IntoIterator<Item = [T; W]>,
     {
-        self.rows.extend(iter.into_iter().map(|row| {
-            for (i, cell) in row.iter().enumerate() {
-                self.widths[i] = self.widths[i].max(cell.width());
-            }
-            Row::Data(row)
-        }));
+        let iter = iter.into_iter();
+        self.rows.reserve(iter.size_hint().0);
+        for row in iter {
+            self.push(row);
+        }
     }
 }
 

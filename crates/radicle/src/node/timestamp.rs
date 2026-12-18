@@ -41,6 +41,7 @@ impl Timestamp {
     pub const MAX: Self = Self(9223372036854775807);
 
     /// Convert to local time.
+    #[must_use]
     pub fn to_local_time(&self) -> LocalTime {
         (*self).into()
     }
@@ -100,7 +101,10 @@ impl TryFrom<&sql::Value> for Timestamp {
                     message: Some(format!("sql: invalid integer `{i}` for timestamp: {e}")),
                 }),
             },
-            _ => Err(sql::Error {
+            sql::Value::Binary(_)
+            | sql::Value::Float(_)
+            | sql::Value::String(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some("sql: invalid type for timestamp".to_owned()),
             }),

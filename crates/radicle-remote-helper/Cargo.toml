@@ -22,3 +22,6 @@ radicle-cli = { workspace = true }
 radicle-log = { workspace = true }
 radicle-term = { workspace = true }
 thiserror = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

@@ -56,17 +56,20 @@ impl<'a> VStack<'a> {
     }
 
     /// Add a blank line to the stack.
+    #[must_use]
     pub fn blank(self) -> Self {
         self.child(Label::blank())
     }
 
     /// Add a horizontal divider.
+    #[must_use]
     pub fn divider(mut self) -> Self {
         self.rows.push(Row::Divider);
         self
     }
 
     /// Check if this stack is empty.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
@@ -82,6 +85,7 @@ impl<'a> VStack<'a> {
     }
 
     /// Merge with another `VStack`.
+    #[must_use]
     pub fn merge(mut self, other: Self) -> Self {
         for row in other.rows {
             self.rows.push(row);
@@ -90,12 +94,14 @@ impl<'a> VStack<'a> {
     }
 
     /// Set or unset the outer border.
+    #[must_use]
     pub fn border(mut self, color: Option<Color>) -> Self {
         self.opts.border = color;
         self
     }
 
     /// Set horizontal padding.
+    #[must_use]
     pub fn padding(mut self, cols: usize) -> Self {
         self.opts.padding = cols;
         self
@@ -107,6 +113,7 @@ impl<'a> VStack<'a> {
     }
 
     /// Box this element.
+    #[must_use]
     pub fn boxed(self) -> Box<dyn Element + 'a> {
         Box::new(self)
     }

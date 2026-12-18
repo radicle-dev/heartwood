@@ -61,6 +61,7 @@ impl Message {
     pub const MAX_SIZE: wire::Size =
         wire::Size::MAX - (mem::size_of::<MessageType>() as wire::Size);
 
+    #[must_use]
     pub fn type_id(&self) -> u16 {
         match self {
             Self::Subscribe { .. } => MessageType::Subscribe,

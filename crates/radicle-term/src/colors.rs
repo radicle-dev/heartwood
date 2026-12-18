@@ -27,6 +27,7 @@ pub mod rgb {
     pub const GREY_LIGHT: Color = Color::RGB(0xc9, 0xd1, 0xd9);
 
     /// Get a color using the color name.
+    #[must_use]
     pub fn theme(name: &'static str) -> Option<Color> {
         match name {
             "negative" => Some(NEGATIVE),
@@ -61,6 +62,7 @@ pub mod fixed {
     pub const DIM: Color = Color::Fixed(239);
 
     /// Get a color using the color name.
+    #[must_use]
     pub fn theme(name: &'static str) -> Option<Color> {
         match name {
             "negative" => Some(Color::Red),

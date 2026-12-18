@@ -304,7 +304,12 @@ impl<S: Session> Transport<S> {
                 }
                 Ok(0) => {}
                 Ok(len) => {
-                    events.push(SessionEvent::Data(self.read_buffer[..len].to_vec()));
+                    events.push(SessionEvent::Data(
+                        self.read_buffer
+                            .get(..len)
+                            .expect("read length fits the buffer")
+                            .to_vec(),
+                    ));
                     continue;
                 }
                 Err(err) if err.kind() == Interrupted => continue,

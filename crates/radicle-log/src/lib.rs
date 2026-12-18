@@ -15,6 +15,7 @@ use log::{Level, Log, Metadata, Record};
 pub struct Logger;
 
 impl Logger {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -66,6 +67,7 @@ impl Log for Logger {
 pub struct StderrLogger;
 
 impl StderrLogger {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -99,6 +101,7 @@ impl Log for StderrLogger {
 
 /// Get the level set by the environment variable `RUST_LOG`, if
 /// present.
+#[must_use]
 pub fn env_level() -> Option<Level> {
     let level = std::env::var("RUST_LOG").ok()?;
     level.parse().ok()

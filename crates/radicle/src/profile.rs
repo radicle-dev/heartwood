@@ -79,16 +79,19 @@ pub mod env {
     }
 
     /// Whether debug mode is on.
+    #[must_use]
     pub fn debug() -> bool {
         var(RAD_DEBUG).is_ok()
     }
 
     /// Whether or not to show hints.
+    #[must_use]
     pub fn hints() -> bool {
         var(RAD_HINT).is_ok()
     }
 
     /// Get the configured pager program from the environment.
+    #[must_use]
     pub fn pager() -> Option<String> {
         // On Windows, custom pagers configured via Git are not supported,
         // because of the complexity surrounding how the pager command is
@@ -106,6 +109,7 @@ pub mod env {
     }
 
     /// Get the Radicle passphrase from the environment.
+    #[must_use]
     pub fn passphrase() -> Option<super::Passphrase> {
         let Ok(passphrase) = var(RAD_PASSPHRASE) else {
             return None;
@@ -120,6 +124,7 @@ pub mod env {
     }
 
     /// Get a random number generator from the environment.
+    #[must_use]
     pub fn rng() -> fastrand::Rng {
         if let Ok(seed) = var(RAD_RNG_SEED) {
             let Ok(seed) = seed.parse() else {
@@ -138,6 +143,7 @@ pub mod env {
     ///
     /// If the environment value [`RAD_KEYGEN_SEED`] is set but malformed,
     /// i.e., not Unicode, not hexadecimal, or not 32 bytes long.
+    #[must_use]
     pub fn seed() -> Option<Seed> {
         match var(RAD_KEYGEN_SEED) {
             Err(VarError::NotPresent) => None,
@@ -299,10 +305,12 @@ impl Profile {
         })
     }
 
+    #[must_use]
     pub fn id(&self) -> &PublicKey {
         &self.public_key
     }
 
+    #[must_use]
     pub fn info(&self) -> git::UserInfo {
         git::UserInfo {
             alias: self.config.alias().clone(),
@@ -310,6 +318,7 @@ impl Profile {
         }
     }
 
+    #[must_use]
     pub fn hints(&self) -> bool {
         if env::hints() {
             return true;
@@ -317,6 +326,7 @@ impl Profile {
         self.config.cli.hints
     }
 
+    #[must_use]
     pub fn did(&self) -> Did {
         Did::from(self.public_key)
     }
@@ -360,6 +370,7 @@ impl Profile {
     }
 
     /// Get Radicle home.
+    #[must_use]
     pub fn home(&self) -> &Home {
         &self.home
     }
@@ -375,6 +386,7 @@ impl Profile {
     }
 
     /// Return a multi-source store for aliases.
+    #[must_use]
     pub fn aliases(&self) -> Aliases {
         let policies = self.home.policies().ok();
         let db = self.home.database(self.config.node.database).ok();
@@ -655,31 +667,37 @@ impl Home {
         [self.storage(), self.keys(), self.node(), self.cobs()]
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         self.path.as_path()
     }
 
     /// The `/storage` directory under [`Home::path`].
+    #[must_use]
     pub fn storage(&self) -> PathBuf {
         self.path.join("storage")
     }
 
     /// The `config.json` file path under [`Home::path`].
+    #[must_use]
     pub fn config(&self) -> PathBuf {
         self.path.join("config.json")
     }
 
     /// The `/keys` directory under [`Home::path`].
+    #[must_use]
     pub fn keys(&self) -> PathBuf {
         self.path.join("keys")
     }
 
     /// The `/node` directory under [`Home::path`].
+    #[must_use]
     pub fn node(&self) -> PathBuf {
         self.path.join("node")
     }
 
     /// The `/cobs` directory under [`Home::path`].
+    #[must_use]
     pub fn cobs(&self) -> PathBuf {
         self.path.join("cobs")
     }
@@ -700,6 +718,7 @@ impl Home {
     /// any environment variables.
     ///
     /// See also [`Self::socket_from_env`].
+    #[must_use]
     pub fn socket_default(&self) -> PathBuf {
         const DEFAULT_SOCKET_NAME: &str = "control.sock";
         self.node().join(DEFAULT_SOCKET_NAME)

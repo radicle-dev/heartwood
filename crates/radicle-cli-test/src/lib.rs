@@ -172,6 +172,7 @@ pub struct TestFormula {
 }
 
 impl TestFormula {
+    #[must_use]
     pub fn new(cwd: PathBuf) -> Self {
         Self {
             cwd: cwd.clone(),
@@ -623,8 +624,6 @@ fn bins(cwd: PathBuf) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    use pretty_assertions::assert_eq;
 
     #[test]
     fn parse() {

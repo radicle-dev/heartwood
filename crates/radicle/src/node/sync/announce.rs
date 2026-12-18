@@ -127,6 +127,7 @@ impl Announcer {
     /// If the target for the [`Announcer`] has been reached, then the result
     /// will be [`AnnouncerResult::Success`]; otherwise, it will be
     /// [`AnnouncerResult::TimedOut`].
+    #[must_use]
     pub fn timed_out(self) -> AnnouncerResult {
         match self.is_target_reached() {
             None => TimedOut {
@@ -162,6 +163,7 @@ impl Announcer {
     }
 
     /// Get all the nodes to be synchronized with.
+    #[must_use]
     pub fn to_sync(&self) -> BTreeSet<NodeId> {
         self.to_sync
             .iter()
@@ -171,11 +173,13 @@ impl Announcer {
     }
 
     /// Get the [`Target`] of the [`Announcer`].
+    #[must_use]
     pub fn target(&self) -> &Target {
         &self.target
     }
 
     /// Get the [`Progress`] of the [`Announcer`].
+    #[must_use]
     pub fn progress(&self) -> Progress {
         let SuccessCounts { preferred, synced } = self.success_counts();
         let unsynced = self.to_sync.len();
@@ -279,6 +283,7 @@ impl AnnouncerConfig {
     ///
     /// `local` is the [`NodeId`] of the local node, to ensure it is
     /// excluded from the [`Announcer`] process.
+    #[must_use]
     pub fn private(local: NodeId, replicas: ReplicationFactor, network: PrivateNetwork) -> Self {
         AnnouncerConfig {
             local_node: local,
@@ -304,6 +309,7 @@ impl AnnouncerConfig {
     ///
     /// `local` is the [`NodeId`] of the local node, to ensure it is
     /// excluded from the [`Announcer`] process.
+    #[must_use]
     pub fn public(
         local: NodeId,
         replicas: ReplicationFactor,
@@ -339,6 +345,7 @@ pub enum AnnouncerResult {
 
 impl AnnouncerResult {
     /// Get the synchronized nodes, regardless of the result.
+    #[must_use]
     pub fn synced(&self) -> &BTreeMap<NodeId, SyncStatus> {
         match self {
             AnnouncerResult::Success(Success { synced, .. }) => synced,
@@ -348,6 +355,7 @@ impl AnnouncerResult {
     }
 
     /// Check if a given node is synchronized with.
+    #[must_use]
     pub fn is_synced(&self, node: &NodeId) -> bool {
         let synced = self.synced();
         synced.contains_key(node)
@@ -379,6 +387,7 @@ pub struct NoNodes {
 
 impl NoNodes {
     /// Get the set of synchronized nodes
+    #[must_use]
     pub fn synced(&self) -> &BTreeMap<NodeId, SyncStatus> {
         &self.synced
     }
@@ -392,11 +401,13 @@ pub struct TimedOut {
 
 impl TimedOut {
     /// Get the set of synchronized nodes
+    #[must_use]
     pub fn synced(&self) -> &BTreeMap<NodeId, SyncStatus> {
         &self.synced
     }
 
     /// Get the set of timed out nodes
+    #[must_use]
     pub fn timed_out(&self) -> &BTreeSet<NodeId> {
         &self.timed_out
     }
@@ -410,11 +421,13 @@ pub struct Success {
 
 impl Success {
     /// Get the [`SuccessfulOutcome`] of the success.
+    #[must_use]
     pub fn outcome(&self) -> SuccessfulOutcome {
         self.outcome
     }
 
     /// Get the set of synchronized nodes.
+    #[must_use]
     pub fn synced(&self) -> &BTreeMap<NodeId, SyncStatus> {
         &self.synced
     }
@@ -467,11 +480,13 @@ pub struct AlreadySynced {
 
 impl AlreadySynced {
     /// Get the number of preferred nodes that are already synchronized.
+    #[must_use]
     pub fn preferred(&self) -> usize {
         self.preferred
     }
 
     /// Get the total number of nodes that are already synchronized.
+    #[must_use]
     pub fn synced(&self) -> usize {
         self.synced
     }
@@ -498,16 +513,19 @@ pub struct Progress {
 
 impl Progress {
     /// The number of preferred seeds that are synchronized.
+    #[must_use]
     pub fn preferred(&self) -> usize {
         self.preferred
     }
 
     /// The number of seeds that are synchronized.
+    #[must_use]
     pub fn synced(&self) -> usize {
         self.synced
     }
 
     /// The number of seeds that are un-synchronized.
+    #[must_use]
     pub fn unsynced(&self) -> usize {
         self.unsynced
     }
@@ -541,21 +559,25 @@ impl Target {
     }
 
     /// Get the set of preferred seeds that are trying to be synchronized with.
+    #[must_use]
     pub fn preferred_seeds(&self) -> &BTreeSet<NodeId> {
         &self.preferred_seeds
     }
 
     /// Get the number of replicas that is trying to be reached.
+    #[must_use]
     pub fn replicas(&self) -> &ReplicationFactor {
         &self.replicas
     }
 
     /// Check if the target has preferred seeds
+    #[must_use]
     pub fn has_preferred_seeds(&self) -> bool {
         !self.preferred_seeds.is_empty()
     }
 
     /// Check that lower bound of the replication is greater than `0`
+    #[must_use]
     pub fn has_replication_factor(&self) -> bool {
         self.replicas.lower_bound() != 0
     }
@@ -1122,7 +1144,7 @@ mod test {
 
         // Check that the duration was updated to the latest one
         assert_eq!(
-            announcer.synced[&target_node],
+            *announcer.synced.get(&target_node).unwrap(),
             SyncStatus::Synced {
                 duration: duration2
             },
@@ -1178,7 +1200,9 @@ mod test {
                     "Should return success outcome even when called via timed_out"
                 );
             }
-            other => panic!("Expected Success via timed_out, got: {other:?}"),
+            other @ (AnnouncerResult::TimedOut(_) | AnnouncerResult::NoNodes(_)) => {
+                panic!("Expected Success via timed_out, got: {other:?}")
+            }
         }
     }
 

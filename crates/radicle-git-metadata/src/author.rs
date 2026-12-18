@@ -30,16 +30,19 @@ pub struct Time {
 }
 
 impl Time {
+    #[must_use]
     pub fn new(seconds: i64, offset: i32) -> Self {
         Self { seconds, offset }
     }
 
     /// Return the time, in seconds, since the epoch.
+    #[must_use]
     pub fn seconds(&self) -> i64 {
         self.seconds
     }
 
     /// Return the timezone offset, in minutes.
+    #[must_use]
     pub fn offset(&self) -> i32 {
         self.offset
     }

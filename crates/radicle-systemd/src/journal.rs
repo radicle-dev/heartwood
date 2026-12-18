@@ -15,6 +15,7 @@ where
     ))
 }
 
+#[must_use]
 pub fn connected() -> bool {
     connected_to_journal()
 }

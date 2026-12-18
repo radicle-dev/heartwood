@@ -49,11 +49,13 @@ impl Tree {
         }
     }
 
+    #[must_use]
     pub fn object_id(&self) -> Oid {
         self.id
     }
 
     /// Returns the commit for which this [`Tree`] was constructed from.
+    #[must_use]
     pub fn commit(&self) -> &Commit {
         &self.commit
     }
@@ -65,6 +67,7 @@ impl Tree {
     }
 
     /// Returns the entries of the tree.
+    #[must_use]
     pub fn entries(&self) -> &Vec<Entry> {
         &self.entries
     }
@@ -168,27 +171,33 @@ impl Entry {
         }
     }
 
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// The full path to this entry from the root of the Git repository
+    #[must_use]
     pub fn path(&self) -> &PathBuf {
         &self.path
     }
 
+    #[must_use]
     pub fn entry(&self) -> &EntryKind {
         &self.entry
     }
 
+    #[must_use]
     pub fn is_tree(&self) -> bool {
         matches!(self.entry, EntryKind::Tree(_))
     }
 
+    #[must_use]
     pub fn commit(&self) -> &Commit {
         &self.commit
     }
 
+    #[must_use]
     pub fn object_id(&self) -> Oid {
         match self.entry {
             EntryKind::Blob(id) => id,

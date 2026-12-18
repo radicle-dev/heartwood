@@ -201,6 +201,12 @@ impl Harness {
         cob::stable::with_advanced_timestamp(|| action(&mut identity))
     }
 
+    fn revision_at(&self, index: usize) -> Option<RevisionId> {
+        self.revisions
+            .get(index.checked_rem(self.revisions.len())?)
+            .copied()
+    }
+
     fn apply(&mut self, op: &TestOp) {
         match &op.action {
             OpAction::Update { toggle_delegate } => {
@@ -249,10 +255,9 @@ impl Harness {
                 toggle_delegate,
                 parent_idx,
             } => {
-                if self.revisions.is_empty() {
+                let Some(parent_rev) = self.revision_at(*parent_idx) else {
                     return;
-                }
-                let parent_rev = self.revisions[*parent_idx % self.revisions.len()];
+                };
 
                 if self.identity_for(&op.actor).revision(&parent_rev).is_none() {
                     return;
@@ -298,10 +303,9 @@ impl Harness {
                 }
             }
             OpAction::Accept(idx) => {
-                if self.revisions.is_empty() {
+                let Some(rev) = self.revision_at(*idx) else {
                     return;
-                }
-                let rev = self.revisions[*idx % self.revisions.len()];
+                };
                 let identity = self.identity_for(&op.actor);
                 let Some(revision) = identity.revision(&rev) else {
                     return;
@@ -341,10 +345,9 @@ impl Harness {
                 }
             }
             OpAction::Reject(idx) => {
-                if self.revisions.is_empty() {
+                let Some(rev) = self.revision_at(*idx) else {
                     return;
-                }
-                let rev = self.revisions[*idx % self.revisions.len()];
+                };
                 let identity = self.identity_for(&op.actor);
                 let Some(revision) = identity.revision(&rev) else {
                     return;
@@ -380,10 +383,9 @@ impl Harness {
                 }
             }
             OpAction::Redact(idx) => {
-                if self.revisions.is_empty() {
+                let Some(rev) = self.revision_at(*idx) else {
                     return;
-                }
-                let rev = self.revisions[*idx % self.revisions.len()];
+                };
                 let identity = self.identity_for(&op.actor);
                 let Some(revision) = identity.revision(&rev) else {
                     return;
@@ -918,7 +920,7 @@ impl Harness {
                         "Parent {parent_id} must be redacted",
                     );
                 }
-                _ => {}
+                State::Active | State::Accepted | State::Rejected(_) | State::Redacted(_) => {}
             }
         }
     }

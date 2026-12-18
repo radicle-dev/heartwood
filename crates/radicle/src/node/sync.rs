@@ -22,6 +22,7 @@ pub struct PrivateNetwork {
 }
 
 impl PrivateNetwork {
+    #[must_use]
     pub fn private_repo(doc: &Doc) -> Option<Self> {
         match doc.visibility() {
             Visibility::Public => None,
@@ -83,6 +84,7 @@ impl ReplicationFactor {
     ///
     /// If `lower >= upper`, then [`ReplicationFactor::MustReach`] is constructed instead of
     /// `ReplicationFactor::Range`.
+    #[must_use]
     pub fn range(lower: usize, upper: usize) -> Self {
         if lower >= upper {
             Self::MustReach(lower)
@@ -92,11 +94,13 @@ impl ReplicationFactor {
     }
 
     /// Construct a replication factor where the `factor` must be reached.
+    #[must_use]
     pub fn must_reach(factor: usize) -> Self {
         Self::MustReach(factor)
     }
 
     /// Get the lower bound of the replication factor.
+    #[must_use]
     pub fn lower_bound(&self) -> usize {
         match self {
             Self::MustReach(lower) => *lower,
@@ -106,6 +110,7 @@ impl ReplicationFactor {
 
     /// Get the upper bound of the replication factor, if the replication factor
     /// is a range.
+    #[must_use]
     pub fn upper_bound(&self) -> Option<usize> {
         match self {
             Self::MustReach(_) => None,
@@ -123,6 +128,7 @@ impl ReplicationFactor {
     ///
     /// If `self` was originally a [`ReplicationFactor::Range`], and `min >= max`, then
     /// the returned value will be [`ReplicationFactor::MustReach`].
+    #[must_use]
     pub fn min(self, new: usize) -> Self {
         match self {
             Self::MustReach(min) => Self::MustReach(min.min(new)),

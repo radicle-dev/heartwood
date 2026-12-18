@@ -60,6 +60,7 @@ impl<'a> Qualified<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }
@@ -80,6 +81,7 @@ impl<'a> Qualified<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_namespaced(&'a self) -> Option<Namespaced<'a>> {
         self.0.as_ref().into()
     }
@@ -88,6 +90,7 @@ impl<'a> Qualified<'a> {
     ///
     /// Creates a new [`Namespaced`] by prefxing `self` with
     /// `refs/namespaces/<ns>`.
+    #[must_use]
     pub fn with_namespace<'b>(&self, ns: Component<'b>) -> Namespaced<'a> {
         Namespaced(Cow::Owned(
             IntoIterator::into_iter([lit::Refs.into(), lit::Namespaces.into(), ns])
@@ -97,6 +100,7 @@ impl<'a> Qualified<'a> {
     }
 
     /// Like [`Self::non_empty_components`], but with string slices.
+    #[must_use]
     pub fn non_empty_iter(&'a self) -> (&'a str, &'a str, &'a str, name::Iter<'a>) {
         let mut iter = self.iter();
         (
@@ -131,16 +135,19 @@ impl<'a> Qualified<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_owned<'b>(&self) -> Qualified<'b> {
         Qualified(Cow::Owned(self.0.clone().into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_owned<'b>(self) -> Qualified<'b> {
         Qualified(Cow::Owned(self.0.into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_refstring(self) -> RefString {
         self.into()
     }
@@ -295,10 +302,12 @@ impl Display for Qualified<'_> {
 pub struct Namespaced<'a>(Cow<'a, RefStr>);
 
 impl<'a> Namespaced<'a> {
+    #[must_use]
     pub fn namespace(&'a self) -> Component<'a> {
         self.components().nth(2).unwrap()
     }
 
+    #[must_use]
     pub fn strip_namespace<'b>(&self) -> Qualified<'b> {
         const REFS_NAMESPACES: &RefStr = RefStr::from_str("refs/namespaces");
 
@@ -311,6 +320,7 @@ impl<'a> Namespaced<'a> {
         ))
     }
 
+    #[must_use]
     pub fn strip_namespace_recursive<'b>(&self) -> Qualified<'b> {
         let mut strip = self.strip_namespace();
         while let Some(ns) = strip.to_namespaced() {
@@ -320,16 +330,19 @@ impl<'a> Namespaced<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_owned<'b>(&self) -> Namespaced<'b> {
         Namespaced(Cow::Owned(self.0.clone().into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_owned<'b>(self) -> Namespaced<'b> {
         Namespaced(Cow::Owned(self.0.into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_qualified(self) -> Qualified<'a> {
         self.into()
     }

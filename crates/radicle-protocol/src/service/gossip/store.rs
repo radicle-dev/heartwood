@@ -211,7 +211,10 @@ impl TryFrom<&sql::Value> for NodeAnnouncement {
                 let mut reader = io::Cursor::new(bytes);
                 NodeAnnouncement::decode(&mut reader).map_err(wire::Error::into)
             }
-            _ => Err(sql::Error {
+            sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::String(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some("sql: invalid type for node announcement".to_owned()),
             }),
@@ -228,7 +231,10 @@ impl TryFrom<&sql::Value> for RefsAnnouncement {
                 let mut reader = io::Cursor::new(bytes);
                 RefsAnnouncement::decode(&mut reader).map_err(wire::Error::into)
             }
-            _ => Err(sql::Error {
+            sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::String(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some("sql: invalid type for refs announcement".to_owned()),
             }),
@@ -245,7 +251,10 @@ impl TryFrom<&sql::Value> for InventoryAnnouncement {
                 let mut reader = io::Cursor::new(bytes);
                 InventoryAnnouncement::decode(&mut reader).map_err(wire::Error::into)
             }
-            _ => Err(sql::Error {
+            sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::String(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some("sql: invalid type for inventory announcement".to_owned()),
             }),
@@ -318,7 +327,10 @@ impl TryFrom<&sql::Value> for GossipType {
                     message: Some(format!("unknown gossip type '{other}'")),
                 }),
             },
-            _ => Err(sql::Error {
+            sql::Value::Binary(_)
+            | sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::Null => Err(sql::Error {
                 code: None,
                 message: Some("sql: invalid type for gossip type".to_owned()),
             }),
@@ -355,7 +367,10 @@ mod parse {
                     message: Some(format!("invalid signature: {source}")),
                 })?
             }
-            value => {
+            value @ (sql::Value::Float(_)
+            | sql::Value::Integer(_)
+            | sql::Value::String(_)
+            | sql::Value::Null) => {
                 return Err(sql::Error {
                     code: None,
                     message: Some(format!(

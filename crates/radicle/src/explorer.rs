@@ -54,6 +54,7 @@ pub struct ExplorerUrl {
 
 impl ExplorerUrl {
     /// Set a resource on for this URL.
+    #[must_use]
     pub fn resource(mut self, resource: ExplorerResource) -> Self {
         self.resource = Some(resource);
         self

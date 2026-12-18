@@ -31,6 +31,7 @@ impl PatternStr {
     }
 
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self
     }
@@ -42,6 +43,7 @@ impl PatternStr {
         self._join(&other.as_ref())
     }
 
+    #[must_use]
     pub fn join_pattern(&self, other: &PatternStr) -> PatternString {
         self._join(&other)
     }
@@ -53,16 +55,19 @@ impl PatternStr {
     }
 
     #[inline]
+    #[must_use]
     pub fn qualified<'a>(&'a self) -> Option<QualifiedPattern<'a>> {
         QualifiedPattern::from_patternstr(self)
     }
 
     #[inline]
+    #[must_use]
     pub fn to_namespaced<'a>(&'a self) -> Option<NamespacedPattern<'a>> {
         self.into()
     }
 
     #[inline]
+    #[must_use]
     pub fn iter<'a>(&'a self) -> Iter<'a> {
         self.0.split('/')
     }
@@ -135,11 +140,13 @@ pub struct PatternString(pub(crate) String);
 
 impl PatternString {
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }
 
     #[inline]
+    #[must_use]
     pub fn as_pattern_str(&self) -> &PatternStr {
         self.as_ref()
     }
@@ -324,6 +331,7 @@ impl<'a> QualifiedPattern<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }
@@ -337,6 +345,7 @@ impl<'a> QualifiedPattern<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_namespaced(&'a self) -> Option<NamespacedPattern<'a>> {
         self.0.as_ref().into()
     }
@@ -357,6 +366,7 @@ impl<'a> QualifiedPattern<'a> {
     }
 
     /// Like [`Self::non_empty_components`], but with string slices.
+    #[must_use]
     pub fn non_empty_iter(&'a self) -> (&'a str, &'a str, &'a str, Iter<'a>) {
         let mut iter = self.iter();
         (
@@ -386,16 +396,19 @@ impl<'a> QualifiedPattern<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_owned<'b>(&self) -> QualifiedPattern<'b> {
         QualifiedPattern(Cow::Owned(self.0.clone().into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_owned<'b>(self) -> QualifiedPattern<'b> {
         QualifiedPattern(Cow::Owned(self.0.into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_patternstring(self) -> PatternString {
         self.into()
     }
@@ -487,15 +500,18 @@ impl From<QualifiedPattern<'_>> for PatternString {
 pub struct NamespacedPattern<'a>(Cow<'a, PatternStr>);
 
 impl<'a> NamespacedPattern<'a> {
+    #[must_use]
     pub fn namespace(&'a self) -> Component<'a> {
         self.components().nth(2).unwrap()
     }
 
+    #[must_use]
     pub fn strip_namespace(&self) -> PatternString {
         PatternString::from_components(self.components().skip(3))
             .expect("BUG: NamespacedPattern was constructed with a duplicate glob")
     }
 
+    #[must_use]
     pub fn strip_namespace_recursive(&self) -> PatternString {
         let mut strip = self.strip_namespace();
         while let Some(ns) = strip.to_namespaced() {
@@ -505,16 +521,19 @@ impl<'a> NamespacedPattern<'a> {
     }
 
     #[inline]
+    #[must_use]
     pub fn to_owned<'b>(&self) -> NamespacedPattern<'b> {
         NamespacedPattern(Cow::Owned(self.0.clone().into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_owned<'b>(self) -> NamespacedPattern<'b> {
         NamespacedPattern(Cow::Owned(self.0.into_owned()))
     }
 
     #[inline]
+    #[must_use]
     pub fn into_qualified(self) -> QualifiedPattern<'a> {
         self.into()
     }

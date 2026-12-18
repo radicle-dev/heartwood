@@ -38,3 +38,6 @@ radicle-crypto = { workspace = true, features = ["test", "radicle-git-ref-format
 radicle-git-ref-format = { workspace = true, features = ["macro"] }
 radicle-oid = { workspace = true, features = ["qcheck"] }
 tempfile = { workspace = true }
+
+[lints]
+workspace = true

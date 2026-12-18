@@ -38,7 +38,8 @@ impl git::raw::transport::SmartSubtransport for MockTransport {
                         "git-receive-pack is not supported with the mock transport",
                     ));
                 }
-                _ => {}
+                git::raw::transport::Service::UploadPackLs
+                | git::raw::transport::Service::UploadPack => {}
             }
             storage
         } else {

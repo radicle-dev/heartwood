@@ -1,5 +1,6 @@
 pub mod bool {
     /// Function that always returns `true`, for use in `serde(default)` attributes.
+    #[must_use]
     pub fn yes() -> bool {
         true
     }

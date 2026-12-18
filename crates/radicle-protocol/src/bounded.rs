@@ -17,6 +17,7 @@ pub struct BoundedVec<T, const N: usize> {
 
 impl<T, const N: usize> BoundedVec<T, N> {
     /// Create a new empty `BoundedVec<T,N>`.
+    #[must_use]
     pub fn new() -> Self {
         BoundedVec {
             v: Vec::with_capacity(N),
@@ -54,6 +55,7 @@ impl<T, const N: usize> BoundedVec<T, N> {
     /// let bounded = bounded::BoundedVec::<_, 2>::truncate(vec);
     /// assert_eq!(bounded.len(), 2);
     /// ```
+    #[must_use]
     pub fn truncate(mut v: Vec<T>) -> Self {
         v.truncate(N);
         BoundedVec { v }
@@ -100,17 +102,20 @@ impl<T, const N: usize> BoundedVec<T, N> {
     /// assert_eq!(Inventory::max(), 10);
     /// ```
     #[inline]
+    #[must_use]
     pub fn max() -> usize {
         N
     }
 
     /// Extracts a slice containing the entire bounded vector.
     #[inline]
+    #[must_use]
     pub fn as_slice(&self) -> &[T] {
         self.v.as_slice()
     }
 
     /// Returns the number of elements the bounded vector can hold without reallocating.
+    #[must_use]
     pub fn capacity(&self) -> usize {
         self.v.capacity()
     }
@@ -155,6 +160,7 @@ impl<T, const N: usize> BoundedVec<T, N> {
     /// vec.push(4);
     /// assert_eq!(vec.len(), 4);
     /// ```
+    #[must_use]
     pub fn unbound(self) -> Vec<T> {
         self.v
     }

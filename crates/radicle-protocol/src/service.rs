@@ -813,7 +813,10 @@ where
                         ConnectError::SessionExists { nid } => {
                             self.emitter.emit(Event::PeerConnected { nid });
                         }
-                        e => {
+                        e @ (ConnectError::SelfConnection
+                        | ConnectError::LimitReached { .. }
+                        | ConnectError::UnsupportedAddress { .. }
+                        | ConnectError::Blocked { .. }) => {
                             // N.b. using the fact that the call to connect waits for an event
                             self.emitter.emit(Event::PeerDisconnected {
                                 nid,
@@ -1064,7 +1067,7 @@ where
             fetcher::state::event::Fetched::NotFound { from, rid } => {
                 debug!(target: "service", "Unexpected fetch result for {rid} from {from}");
             }
-            fetcher::state::event::Fetched::Completed { from, rid, refs: _ } => {
+            fetcher::state::event::Fetched::Completed { from, rid, .. } => {
                 // Notify responders
                 let fetch_result = match &result {
                     Ok(success) => FetchResult::Success {
@@ -2814,14 +2817,17 @@ pub enum DisconnectReason {
 }
 
 impl DisconnectReason {
+    #[must_use]
     pub fn is_dial_err(&self) -> bool {
         matches!(self, Self::Dial(_))
     }
 
+    #[must_use]
     pub fn is_connection_err(&self) -> bool {
         matches!(self, Self::Connection(_))
     }
 
+    #[must_use]
     pub fn connection() -> Self {
         DisconnectReason::Connection(Arc::new(std::io::Error::from(
             std::io::ErrorKind::ConnectionReset,
@@ -2891,6 +2897,7 @@ pub enum LookupError {
 pub struct Sessions(AddressBook<NodeId, Session>);
 
 impl Sessions {
+    #[must_use]
     pub fn new(rng: Rng) -> Self {
         Self(AddressBook::new(rng))
     }
@@ -2901,7 +2908,9 @@ impl Sessions {
             .iter()
             .filter_map(move |(id, sess)| match &sess.state {
                 session::State::Connected { .. } => Some((id, sess)),
-                _ => None,
+                session::State::Initial
+                | session::State::Attempted
+                | session::State::Disconnected { .. } => None,
             })
     }
 

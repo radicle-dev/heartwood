@@ -46,6 +46,7 @@ pub struct Node {
 }
 
 impl Node {
+    #[must_use]
     pub fn new(profile: Profile) -> Self {
         let secret_key = profile.keystore.secret_key(None).unwrap().unwrap();
         let id = *profile.id();
@@ -137,6 +138,7 @@ impl NodeHandle {
     }
 
     /// Get the full address of this node.
+    #[must_use]
     pub fn address(&self) -> ConnectAddress {
         (self.id, node::Address::from(self.addr)).into()
     }
@@ -159,6 +161,7 @@ impl NodeHandle {
     }
 
     /// Get sync status of a repo.
+    #[must_use]
     pub fn synced_seeds(&self, rid: &RepoId) -> Vec<node::seed::SyncedSeed> {
         let db = Database::reader(
             self.home.node().join(node::NODE_DB_FILE),
@@ -451,6 +454,7 @@ impl NodeHandle {
 
 impl Node {
     /// Create a new node.
+    #[must_use]
     pub fn init(base: &Path, config: Config, id: usize) -> Self {
         let home = base.join(config.alias.to_string());
         let home = Home::new(home).unwrap();
@@ -485,6 +489,7 @@ impl Node {
 
 impl Node {
     /// Spawn a node in its own thread.
+    #[must_use]
     pub fn spawn(self) -> NodeHandle {
         let alias = self.config.alias.clone();
 

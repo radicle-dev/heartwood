@@ -59,6 +59,7 @@ pub enum PaintTarget {
 }
 
 impl PaintTarget {
+    #[must_use]
     pub fn writer(&self) -> Box<dyn io::Write> {
         match self {
             PaintTarget::Stdout => Box::new(io::stdout()),
@@ -150,18 +151,21 @@ pub fn notice_args<W: io::Write>(w: &mut W, args: fmt::Arguments) {
     writeln!(w, "{} {args}", Paint::new(SYMBOL_WARNING).dim()).ok();
 }
 
+#[must_use]
 pub fn columns() -> Option<usize> {
     crossterm::terminal::size()
         .map(|(cols, _)| cols as usize)
         .ok()
 }
 
+#[must_use]
 pub fn rows() -> Option<usize> {
     crossterm::terminal::size()
         .map(|(_, rows)| rows as usize)
         .ok()
 }
 
+#[must_use]
 pub fn viewport() -> Option<Size> {
     crossterm::terminal::size()
         .map(|(cols, rows)| Size::new(cols as usize, rows as usize))
@@ -241,6 +245,7 @@ pub(crate) fn swallow_broken_pipe_stdout(err: io::Error) -> io::Result<()> {
     }
 }
 
+#[must_use]
 pub fn prefixed(prefix: &str, text: &str) -> String {
     text.split('\n').fold(String::new(), |mut s, line| {
         writeln!(&mut s, "{prefix}{line}").ok();

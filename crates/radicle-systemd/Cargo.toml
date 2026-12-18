@@ -18,3 +18,6 @@ systemd-journal-logger = { version = "2.2.2", optional = true }
 default = ["journal", "listen"]
 journal = ["dep:log", "dep:systemd-journal-logger"]
 listen = []
+
+[lints]
+workspace = true

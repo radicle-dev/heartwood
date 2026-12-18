@@ -103,7 +103,9 @@ impl TryFrom<git2::FileMode> for FileMode {
             git2::FileMode::Commit => Ok(Self::Commit),
             git2::FileMode::Tree => Ok(Self::Tree),
             git2::FileMode::Link => Ok(Self::Link),
-            _ => Err(error::FileMode::Unknown(value)),
+            git2::FileMode::Unreadable | git2::FileMode::BlobGroupWritable => {
+                Err(error::FileMode::Unknown(value))
+            }
         }
     }
 }
@@ -159,7 +161,10 @@ impl TryFrom<git2::Patch<'_>> for DiffContent {
                         new_missing_eof = true;
                         continue;
                     }
-                    _ => {}
+                    git2::DiffLineType::Context
+                    | git2::DiffLineType::FileHeader
+                    | git2::DiffLineType::HunkHeader
+                    | git2::DiffLineType::Binary => {}
                 }
                 let line = Modification::try_from(line)?;
                 lines.push(line);
@@ -230,7 +235,12 @@ impl TryFrom<git2::Diff<'_>> for Diff {
                 Delta::Modified => modified(&mut diff, &git_diff, idx, &delta)?,
                 Delta::Renamed => renamed(&mut diff, &git_diff, idx, &delta)?,
                 Delta::Copied => copied(&mut diff, &git_diff, idx, &delta)?,
-                status => {
+                status @ (Delta::Unmodified
+                | Delta::Ignored
+                | Delta::Untracked
+                | Delta::Typechange
+                | Delta::Unreadable
+                | Delta::Conflicted) => {
                     return Err(error::Diff::DeltaUnhandled(status));
                 }
             }

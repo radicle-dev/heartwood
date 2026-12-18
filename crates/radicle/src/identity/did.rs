@@ -23,6 +23,7 @@ impl Did {
     ///
     /// `did:key:MULTIBASE(base58-btc, MULTICODEC(public-key-type, raw-public-key-bytes))`
     ///
+    #[must_use]
     pub fn encode(&self) -> String {
         format!("did:key:{}", self.0.to_human())
     }
@@ -37,6 +38,7 @@ impl Did {
             .map_err(DidError::from)
     }
 
+    #[must_use]
     pub fn as_key(&self) -> &crypto::PublicKey {
         self.deref()
     }

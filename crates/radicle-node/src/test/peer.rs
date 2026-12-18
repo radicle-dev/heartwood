@@ -423,15 +423,16 @@ where
     pub fn messages(&mut self, remote: NodeId) -> impl Iterator<Item = Message> + use<S> {
         let mut msgs = Vec::new();
 
-        Service::outbox(&mut self.service)
-            .queue()
-            .retain(|o| match o {
-                Io::Write(a, messages) if *a == remote => {
-                    msgs.extend(messages.clone());
-                    false
-                }
-                _ => true,
-            });
+        Service::outbox(&mut self.service).queue().retain(|o| {
+            if let Io::Write(a, messages) = o
+                && *a == remote
+            {
+                msgs.extend(messages.clone());
+                false
+            } else {
+                true
+            }
+        });
 
         msgs.into_iter()
     }
@@ -443,20 +444,18 @@ where
         let nid = *self.nid();
 
         for o in Service::outbox(&mut self.service).queue() {
-            match o {
-                Io::Write(a, messages) if *a == remote => {
-                    let (relayed, other): (Vec<Message>, _) =
-                        messages.iter().cloned().partition(|m| {
-                            matches!(
-                                m,
-                                Message::Announcement(Announcement { node, .. })
-                                if *node != nid
-                            )
-                        });
-                    *messages = other;
-                    filtered.extend(relayed);
-                }
-                _ => {}
+            if let Io::Write(a, messages) = o
+                && *a == remote
+            {
+                let (relayed, other): (Vec<Message>, _) = messages.iter().cloned().partition(|m| {
+                    matches!(
+                        m,
+                        Message::Announcement(Announcement { node, .. })
+                        if *node != nid
+                    )
+                });
+                *messages = other;
+                filtered.extend(relayed);
             }
         }
 
@@ -468,17 +467,15 @@ where
         let mut invs: Vec<Message> = Vec::new();
 
         for o in Service::outbox(&mut self.service).queue() {
-            match o {
-                Io::Write(a, messages) if *a == remote => {
-                    let (inventories, other): (Vec<Message>, _) =
-                        messages.iter().cloned().partition(|m| {
-                            MessageType::try_from(m.type_id())
-                                == Ok(MessageType::InventoryAnnouncement)
-                        });
-                    *messages = other;
-                    invs.extend(inventories);
-                }
-                _ => {}
+            if let Io::Write(a, messages) = o
+                && *a == remote
+            {
+                let (inventories, other): (Vec<Message>, _) =
+                    messages.iter().cloned().partition(|m| {
+                        MessageType::try_from(m.type_id()) == Ok(MessageType::InventoryAnnouncement)
+                    });
+                *messages = other;
+                invs.extend(inventories);
             }
         }
 

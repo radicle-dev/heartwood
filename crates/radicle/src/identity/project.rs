@@ -47,6 +47,7 @@ impl ProjectName {
     pub const ALLOWED_CHARS: &'static [char] = &['-', '_', '.'];
 
     /// Return a string reference to the name.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -242,11 +243,13 @@ impl Project {
     }
 
     #[inline]
+    #[must_use]
     pub fn name(&self) -> &str {
         self.name.as_str()
     }
 
     #[inline]
+    #[must_use]
     pub fn description(&self) -> &str {
         &self.description
     }
@@ -256,12 +259,14 @@ impl Project {
     /// To obtain the default branch of the repository, prefer
     /// [`super::Doc::default_branch_name`].
     #[inline]
+    #[must_use]
     pub fn default_branch(&self) -> &BranchName {
         &self.default_branch
     }
 
     /// Return the qualified name of the default branch.
     #[inline]
+    #[must_use]
     pub fn default_branch_qualified(&self) -> Qualified<'_> {
         branch(&self.default_branch)
     }

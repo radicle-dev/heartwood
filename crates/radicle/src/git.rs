@@ -33,6 +33,7 @@ impl Verbosity {
     /// of `git`.
     ///
     /// See <https://github.com/git/git/blob/c44beea485f0f2feaf460e2ac87fdd5608d63cf0/builtin/pull.c#L264-L276>
+    #[must_use]
     pub fn into_flag(&self) -> Option<String> {
         const FLAG_PREFIX: &str = "-";
         const FLAG_QUIET: &str = "q";
@@ -57,6 +58,7 @@ impl Verbosity {
 
     /// Clamps verbosity to at most `-v` or `-q`, as some commands do not accept
     /// repetitions.
+    #[must_use]
     pub fn clamp_one(self) -> Self {
         self.clamp(-1, 1)
     }
@@ -123,6 +125,7 @@ pub mod refs {
     ///
     /// `refs/heads/<branch>`
     ///
+    #[must_use]
     pub fn branch<'a>(branch: &RefStr) -> Qualified<'a> {
         Qualified::from(lit::refs_heads(branch))
     }
@@ -131,6 +134,7 @@ pub mod refs {
     ///
     /// `refs/heads/patches/<object_id>`
     ///
+    #[must_use]
     pub fn patch<'a>(object_id: &cob::ObjectId) -> Qualified<'a> {
         Qualified::from_components(
             component!("heads"),
@@ -192,10 +196,12 @@ pub mod refs {
         }
 
         impl Special {
+            #[must_use]
             pub fn namespaced<'a>(&self, remote: &PublicKey) -> Namespaced<'a> {
                 Qualified::from(*self).with_namespace(Component::from(remote))
             }
 
+            #[must_use]
             pub fn from_qualified(refname: &Qualified) -> Option<Self> {
                 if refname == &*IDENTITY_BRANCH {
                     Some(Special::Id)
@@ -212,6 +218,7 @@ pub mod refs {
         /// `refs/namespaces/<remote>/refs/heads/<branch>`
         ///
         #[deprecated(note = "Use `Qualified::with_namespace` instead.")]
+        #[must_use]
         pub fn branch_of<'a>(remote: &RemoteId, branch: &RefStr) -> Namespaced<'a> {
             Qualified::from(lit::refs_heads(branch)).with_namespace(remote.into())
         }
@@ -245,6 +252,7 @@ pub mod refs {
         ///
         /// `refs/namespaces/<remote>/refs/cobs/<typename>/<object_id>`
         ///
+        #[must_use]
         pub fn cob_with_namespace<'a>(
             remote: &RemoteId,
             typename: &cob::TypeName,
@@ -262,6 +270,7 @@ pub mod refs {
         ///
         /// `refs/namespaces/*/refs/cobs/<typename>/<object_id>`
         ///
+        #[must_use]
         pub fn cob(typename: &cob::TypeName, object_id: &cob::ObjectId) -> refspec::PatternString {
             pattern!("refs/namespaces/*")
                 .join(refname!("refs/cobs"))
@@ -273,6 +282,7 @@ pub mod refs {
         ///
         /// `refs/namespaces/*/refs/cobs/<typename>/<object_id>`
         ///
+        #[must_use]
         pub fn cobs(typename: &cob::TypeName) -> refspec::PatternString {
             pattern!("refs/namespaces/*")
                 .join(refname!("refs/cobs"))
@@ -291,6 +301,7 @@ pub mod refs {
             /// `refs/namespaces/<remote>/refs/drafts/reviews/<patch-id>`
             ///
             /// When building a patch review, we store the intermediate state in this ref.
+            #[must_use]
             pub fn review<'a>(remote: &RemoteId, patch: &cob::ObjectId) -> Namespaced<'a> {
                 Qualified::from_components(
                     component!("drafts"),
@@ -305,6 +316,7 @@ pub mod refs {
             ///
             /// `refs/namespaces/<remote>/refs/drafts/cobs/<typename>/<object_id>`
             ///
+            #[must_use]
             pub fn cob<'a>(
                 remote: &RemoteId,
                 typename: &cob::TypeName,
@@ -322,6 +334,7 @@ pub mod refs {
             ///
             /// `refs/namespaces/*/refs/drafts/cobs/<typename>/<object_id>`
             ///
+            #[must_use]
             pub fn cobs(
                 typename: &cob::TypeName,
                 object_id: &cob::ObjectId,
@@ -360,21 +373,25 @@ pub mod refs {
         use super::*;
 
         /// Create a [`RefString`] that corresponds to `refs/heads/<branch>`.
+        #[must_use]
         pub fn branch(branch: &RefStr) -> RefString {
             refname!("refs/heads").join(branch)
         }
 
         /// Create a [`RefString`] that corresponds to `refs/notes/<name>`.
+        #[must_use]
         pub fn note(name: &RefStr) -> RefString {
             refname!("refs/notes").join(name)
         }
 
         /// Create a [`RefString`] that corresponds to `refs/remotes/<remote>/<branch>`.
+        #[must_use]
         pub fn remote_branch(remote: &RefStr, branch: &RefStr) -> RefString {
             refname!("refs/remotes").and(remote).and(branch)
         }
 
         /// Create a [`RefString`] that corresponds to `refs/tags/<branch>`.
+        #[must_use]
         pub fn tag(name: &RefStr) -> RefString {
             refname!("refs/tags").join(name)
         }
@@ -744,6 +761,7 @@ pub mod url {
         }
 
         /// Return a URL with the given RID set.
+        #[must_use]
         pub fn rid(mut self, rid: RepoId) -> Self {
             self.path.push(rid.canonical());
             self
@@ -778,12 +796,14 @@ pub struct UserInfo {
 
 impl UserInfo {
     /// The name of the user, i.e. the `alias`.
+    #[must_use]
     pub fn name(&self) -> Alias {
         self.alias.clone()
     }
 
     /// The "email" of the user, which is in the form
     /// `<alias>@<public key>`.
+    #[must_use]
     pub fn email(&self) -> String {
         format!("{}@{}", self.alias, self.key)
     }

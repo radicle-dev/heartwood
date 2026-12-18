@@ -38,6 +38,7 @@ impl FromStr for EditVisibility {
 
 /// Change the visibility of the [`RawDoc`], using the provided
 /// [`EditVisibility`].
+#[must_use]
 pub fn visibility(mut raw: RawDoc, edit: EditVisibility) -> RawDoc {
     match (&mut raw.visibility, edit) {
         (Visibility::Public, EditVisibility::Public) => raw,

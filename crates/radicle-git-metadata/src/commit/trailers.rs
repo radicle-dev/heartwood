@@ -70,6 +70,7 @@ pub struct Trailer<'a> {
 }
 
 impl<'a> Trailer<'a> {
+    #[must_use]
     pub fn display(&'a self, separator: &'a str) -> Display<'a> {
         Display {
             trailer: self,
@@ -77,6 +78,7 @@ impl<'a> Trailer<'a> {
         }
     }
 
+    #[must_use]
     pub fn to_owned(&self) -> OwnedTrailer {
         OwnedTrailer::from(self)
     }

@@ -48,6 +48,7 @@ pub enum InvalidTimestamp {
 
 impl Error {
     /// Return the severity for this error.
+    #[must_use]
     pub fn severity(&self) -> Severity {
         match self {
             Self::InvalidTimestamp(_) => Severity::High,
@@ -71,6 +72,7 @@ pub enum QueueError {
 
 impl QueueError {
     /// Get the inner [`QueuedFetch`].
+    #[must_use]
     pub fn inner(&self) -> &QueuedFetch {
         match self {
             Self::Duplicate(f) => f,
@@ -166,6 +168,7 @@ impl From<&Session> for radicle::node::Session {
 }
 
 impl Session {
+    #[must_use]
     pub fn outbound(id: NodeId, addr: Address, persistent: bool, rng: Rng) -> Self {
         Self {
             id,
@@ -180,6 +183,7 @@ impl Session {
         }
     }
 
+    #[must_use]
     pub fn inbound(id: NodeId, addr: Address, persistent: bool, rng: Rng, time: LocalTime) -> Self {
         Self {
             id,
@@ -199,26 +203,32 @@ impl Session {
         }
     }
 
+    #[must_use]
     pub fn is_connecting(&self) -> bool {
         matches!(self.state, State::Attempted)
     }
 
+    #[must_use]
     pub fn is_stable(&self) -> bool {
         matches!(self.state, State::Connected { stable: true, .. })
     }
 
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         self.state.is_connected()
     }
 
+    #[must_use]
     pub fn is_disconnected(&self) -> bool {
         matches!(self.state, State::Disconnected { .. })
     }
 
+    #[must_use]
     pub fn is_initial(&self) -> bool {
         matches!(self.state, State::Initial)
     }
 
+    #[must_use]
     pub fn attempts(&self) -> usize {
         self.attempts
     }

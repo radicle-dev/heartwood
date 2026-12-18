@@ -18,6 +18,7 @@ pub struct Version([u8; 4]);
 
 impl Version {
     /// Version number.
+    #[must_use]
     pub fn number(&self) -> u8 {
         self.0[3]
     }
@@ -77,6 +78,7 @@ pub struct StreamId(VarInt);
 
 impl StreamId {
     /// Get the initiator of this stream.
+    #[must_use]
     pub fn link(&self) -> Link {
         let n = *self.0;
         if 0b1 & n == 0 {
@@ -95,18 +97,21 @@ impl StreamId {
     }
 
     /// Create a control identifier.
+    #[must_use]
     pub fn control(link: Link) -> Self {
         let link = if link.is_outbound() { 0 } else { 1 };
         Self(VarInt::from(((u8::from(StreamType::Control)) << 1) | link))
     }
 
     /// Create a gossip identifier.
+    #[must_use]
     pub fn gossip(link: Link) -> Self {
         let link = if link.is_outbound() { 0 } else { 1 };
         Self(VarInt::from((u8::from(StreamType::Gossip) << 1) | link))
     }
 
     /// Create a git identifier.
+    #[must_use]
     pub fn git(link: Link) -> Self {
         let link = if link.is_outbound() { 0 } else { 1 };
         Self(VarInt::from((u8::from(StreamType::Git) << 1) | link))
@@ -214,6 +219,7 @@ impl<M> Frame<M> {
     pub const LENGTH_LIMIT: usize = 1 << 17;
 
     /// Create a 'git' protocol frame.
+    #[must_use]
     pub fn git(stream: StreamId, data: Vec<u8>) -> Self {
         Self {
             version: PROTOCOL_VERSION_STRING,
@@ -223,6 +229,7 @@ impl<M> Frame<M> {
     }
 
     /// Create a 'control' protocol frame.
+    #[must_use]
     pub fn control(link: Link, ctrl: Control) -> Self {
         Self {
             version: PROTOCOL_VERSION_STRING,

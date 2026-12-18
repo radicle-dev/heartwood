@@ -83,6 +83,7 @@ impl FindObjectsError {
         .into()
     }
 
+    #[must_use]
     pub fn invalid_object_type(did: Did, oid: Oid, kind: Option<String>) -> Self {
         InvalidObjectType { did, oid, kind }.into()
     }

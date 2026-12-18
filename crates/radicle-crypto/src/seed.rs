@@ -6,11 +6,13 @@ pub struct Seed(Zeroizing<[u8; Self::BYTES]>);
 impl Seed {
     pub const BYTES: usize = 32;
 
+    #[must_use]
     pub fn new(seed: [u8; Self::BYTES]) -> Self {
         Seed(Zeroizing::from(seed))
     }
 
     #[cfg(any(test, all(feature = "test", feature = "alloc")))]
+    #[must_use]
     pub fn mock(bytes: usize) -> Self {
         use alloc::vec::Vec;
 
