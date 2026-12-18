@@ -123,8 +123,8 @@ impl ReplicationFactor {
     /// If the original value is smaller than the new value, then the original
     /// is kept.
     ///
-    /// If the [`ReplicationFactor`] is a range, it performs `min` on the upper
-    /// bound of the range.
+    /// If the [`ReplicationFactor`] is a range, it performs `min` on both
+    /// bounds of the range.
     ///
     /// If `self` was originally a [`ReplicationFactor::Range`], and `min >= max`, then
     /// the returned value will be [`ReplicationFactor::MustReach`].
@@ -135,7 +135,7 @@ impl ReplicationFactor {
             Self::Range(ReplicationRange {
                 lower: min,
                 upper: max,
-            }) => Self::range(min, max.min(new)),
+            }) => Self::range(min.min(new), max.min(new)),
         }
     }
 }
@@ -180,5 +180,7 @@ mod test {
             replicas,
             ReplicationFactor::Range(ReplicationRange { lower: 1, upper: 3 })
         );
+        let replicas = ReplicationFactor::range(3, 5).min(2);
+        assert_eq!(replicas, ReplicationFactor::MustReach(2));
     }
 }
