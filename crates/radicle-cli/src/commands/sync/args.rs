@@ -32,13 +32,12 @@ When `--replicas` is specified, the given replication factor will try
 to be matched. For example, `--replicas 5` will sync with 5 seeds.
 
 The synchronization process can be configured using `--replicas <MIN>` and
-`--replicas-max <MAX>`. If these options are used independently, then the
-replication factor is taken as the given `<MIN>`/`<MAX>` value. If the
-options are used together, then the replication factor has a minimum and
-maximum bound.
+`--max-replicas <MAX>`. `--max-replicas` adds a maximum of `<MAX>`, which
+is ignored unless it is above `<MIN>`. `<MIN>` keeps its default if
+`--replicas` is not given.
 
 For fetching, the synchronization process will be considered successful if
-at least `<MIN>` seeds were fetched from *or* all preferred seeds were
+at least `<MIN>` seeds were fetched from *and* all preferred seeds were
 fetched from. If `<MAX>` is specified then the process will continue and
 attempt to sync with `<MAX>` seeds.
 
