@@ -3349,6 +3349,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "radicle-payload"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde-untagged",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "radicle-protocol"
 version = "0.9.1"
 dependencies = [

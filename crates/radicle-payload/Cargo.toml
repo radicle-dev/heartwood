@@ -1,0 +1,20 @@
+[package]
+name = "radicle-payload"
+version = "0.1.0"
+description = "Versioned JSON payloads for Radicle"
+
+keywords = ["radicle", "json", "serde"]
+
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive", "std"] }
+serde-untagged = "0.1.7"
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
