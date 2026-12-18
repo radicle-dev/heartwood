@@ -1,16 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::time::Instant;
 
 use gix_protocol::Handshake;
-use radicle::cob::{TypedId, object};
+use radicle::cob::{TypeName, TypedId, change::Storage as _, object};
 use radicle::crypto::PublicKey;
+use radicle::git::raw::ErrorExt as _;
 use radicle::git::{Oid, fmt::Qualified, refs::storage::cob_with_namespace};
 use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage::git::Repository;
 use radicle::storage::git::cob::DraftStore;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
-use radicle::storage::{self, WriteRepository as _};
+use radicle::storage::{self, ReadRepository as _, WriteRepository as _};
 use radicle::storage::{
     Remote, RemoteId, RemoteRepository, Remotes, ValidateRepository, Validations, git::Validation,
 };
@@ -177,6 +178,37 @@ pub struct FetchState {
     keepfiles: Vec<Keepfile>,
 }
 
+fn cob_id(name: &Qualified) -> Option<TypedId> {
+    let object = TypedId::from_qualified(name).ok()??;
+    (name.as_str() == format!("refs/cobs/{object}")).then_some(object)
+}
+
+/// Git ancestry also includes resources and related commits. Only follow
+/// COB parents, stopping as soon as we find the previous tip.
+fn cob_fast_forward(repo: &Repository, typename: &TypeName, old: Oid, new: Oid) -> bool {
+    if old == new {
+        return true;
+    }
+    let mut pending = VecDeque::from([new]);
+    let mut visited = HashSet::new();
+    while let Some(id) = pending.pop_front() {
+        if !visited.insert(id) {
+            continue;
+        }
+        let Ok(entry) = repo.load(id) else {
+            continue;
+        };
+        if entry.type_name() != typename {
+            continue;
+        }
+        if id == old {
+            return true;
+        }
+        pending.extend(entry.parents);
+    }
+    false
+}
+
 impl FetchState {
     /// Keep the author refs needed for reachability from surviving COB refs.
     fn preserve_cob_refs(
@@ -188,9 +220,7 @@ impl FetchState {
         for update in self.tips.values().flatten() {
             if let Update::Prune { name, .. } = update {
                 let suffix = name.strip_namespace();
-                if let Ok(Some(object)) = TypedId::from_qualified(&suffix)
-                    && suffix.as_str() == format!("refs/cobs/{object}")
-                {
+                if let Some(object) = cob_id(&suffix) {
                     affected.entry(suffix).or_insert((object, Vec::new()));
                 }
             }
@@ -949,6 +979,27 @@ where
                         expected: signed_oid,
                         actual: oid,
                     });
+                } else if let Some(name) = refname.qualified()
+                    && let Some(object) = cob_id(&name)
+                {
+                    // Reject the whole signed snapshot before any refs are
+                    // applied. Deletions are handled by preserve_cob_refs.
+                    let repo = self.handle.repository();
+                    let current = match repo.reference_oid(&remote.id(), &name) {
+                        Ok(oid) => oid,
+                        Err(err) if err.is_not_found() => continue,
+                        Err(err) => return Err(err.into()),
+                    };
+                    if !cob_fast_forward(repo, &object.type_name, current, oid) {
+                        let failure = Validation::NonFastForwardCob {
+                            remote: remote.id(),
+                            refname,
+                            current,
+                            received: oid,
+                        };
+                        log::warn!("{failure}");
+                        validations.push(failure);
+                    }
                 }
             } else {
                 validations.push(Validation::UnsignedRef(refname));

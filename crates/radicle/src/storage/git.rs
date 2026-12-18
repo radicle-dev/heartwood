@@ -413,6 +413,15 @@ pub enum Validation {
         expected: Oid,
         actual: Oid,
     },
+    #[error(
+        "rejecting signed refs from {remote}: non-fast-forward `{refname}` ({current} -> {received})"
+    )]
+    NonFastForwardCob {
+        remote: RemoteId,
+        refname: RefString,
+        current: Oid,
+        received: Oid,
+    },
     #[error("missing `refs/namespaces/{remote}/{refname}`")]
     MissingRef {
         remote: RemoteId,

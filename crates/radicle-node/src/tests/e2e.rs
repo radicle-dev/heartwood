@@ -672,8 +672,9 @@ fn fetch_preserves_only_required_cob_refs() {
     let cob = name(&issue);
     let unused = name(&other);
     let drafted = name(&draft);
-    // Carol initially depends on Alice's reply to the other issue.
-    comment(&carol, &other);
+    // Eve depends on Alice's reply to the other issue. Carol only has the root.
+    let eve = SigningKey::mock(99);
+    comment(&eve, &other);
     let branch = git::fmt::qualified!("refs/heads/topic");
     alice.commit_to(rid, &branch);
 
@@ -691,26 +692,21 @@ fn fetch_preserves_only_required_cob_refs() {
     let repo = bob.storage.repository(rid).unwrap();
     let tip = repo.reference_oid(&alice.id, &cob).unwrap();
     assert!(repo.reference_oid(&alice.id, &unused).is_ok());
-    assert_ne!(
-        repo.reference_oid(carol.public_key(), &unused).unwrap(),
-        *other
-    );
+    assert!(repo.reference_oid(eve.public_key(), &unused).is_ok());
     assert!(repo.reference_oid(&alice.id, &branch).is_ok());
 
     // Only Bob's COB ref needs this tip.
     let drafts = radicle::storage::git::cob::DraftStore::new(&repo, bob.id);
     cob::object::Storage::update(&drafts, &bob.id, &issue::TYPENAME, &draft, &draft).unwrap();
 
-    // Carol replaces her tip on the other issue and replies to the first
-    // one in the same fetch as Alice's deletions. Only the new tips count.
-    cob::object::Storage::update(
-        &source,
-        carol.public_key(),
-        &issue::TYPENAME,
-        &other,
-        &other,
-    )
-    .unwrap();
+    // Eve deletes her tip and Carol replies to the first issue in the
+    // same fetch as Alice's deletions. Only the surviving tips count.
+    source
+        .reference(eve.public_key(), &unused)
+        .unwrap()
+        .delete()
+        .unwrap();
+    source.sign_refs(&eve).unwrap();
     comment(&carol, &issue);
     for name in [&cob, &unused, &drafted, &branch] {
         source.reference(&alice.id, name).unwrap().delete().unwrap();
@@ -725,6 +721,7 @@ fn fetch_preserves_only_required_cob_refs() {
         repo.reference_oid(carol.public_key(), &unused).unwrap(),
         *other
     );
+    assert!(matches!(repo.reference_oid(eve.public_key(), &unused), Err(e) if e.is_not_found()));
     assert!(matches!(repo.reference_oid(&alice.id, &unused), Err(e) if e.is_not_found()));
     assert!(matches!(repo.reference_oid(&alice.id, &branch), Err(e) if e.is_not_found()));
 
@@ -739,6 +736,103 @@ fn fetch_preserves_only_required_cob_refs() {
     for author in [&alice.id, carol.public_key()] {
         assert!(matches!(repo.reference_oid(author, &cob), Err(e) if e.is_not_found()));
     }
+}
+
+#[test]
+fn fetch_rejects_non_forward_cob_updates() {
+    use cob::change::{Storage as _, Template};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let bob = SigningKey::mock(37);
+    let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+    let rid = alice.project("acme", "");
+    let mut alice = alice.spawn();
+    let mut eve = eve.spawn();
+    let id = alice.issue(rid, Title::new("Bug").unwrap(), "Details");
+    let source = alice.storage.repository(rid).unwrap();
+    let mut issues = issue::Cache::no_cache(&source, &bob).unwrap();
+    let comment = issues
+        .get_mut(&id)
+        .unwrap()
+        .comment("Reply", *id, vec![])
+        .unwrap();
+    let closed = issue::State::Closed {
+        reason: issue::CloseReason::Solved,
+    };
+    let mut issues = issue::Cache::no_cache(&source, &alice.signer).unwrap();
+    issues.get_mut(&id).unwrap().lifecycle(closed).unwrap();
+
+    eve.connect(&alice);
+    eve.handle.seed(rid, Scope::All).unwrap();
+    let mut fetch = || {
+        eve.handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .success()
+            .unwrap()
+            .1
+    };
+    fetch();
+    let repo = eve.storage.repository(rid).unwrap();
+    let name = git::refs::storage::cob_with_namespace(bob.public_key(), &issue::TYPENAME, &id)
+        .strip_namespace();
+    let before = repo.remote(bob.public_key()).unwrap().refs;
+    let publish = |tip| {
+        cob::object::Storage::update(&source, bob.public_key(), &issue::TYPENAME, &id, &tip)
+            .unwrap();
+        source.sign_refs(&bob).unwrap()
+    };
+
+    // A related Git parent does not establish COB ancestry.
+    let entry = source.load(comment).unwrap();
+    let sibling = source
+        .store(
+            entry.resource,
+            vec![comment],
+            &bob,
+            Template {
+                type_name: issue::TYPENAME.clone(),
+                version: entry.manifest.version,
+                tips: vec![*id],
+                message: "Another reply".into(),
+                embeds: vec![],
+                contents: entry.contents,
+            },
+        )
+        .unwrap();
+    assert!(source.is_ancestor_of(comment, sibling.id).unwrap());
+    let branch = git::fmt::qualified!("refs/heads/topic");
+    for tip in [*id, sibling.id] {
+        alice.commit_to(rid, &branch);
+        assert_ne!(publish(tip).at, before.at);
+        let remotes = fetch();
+        assert!(!remotes.contains(bob.public_key()));
+        assert!(remotes.contains(&alice.id));
+        assert_eq!(
+            repo.reference_oid(&alice.id, &branch).unwrap(),
+            source.reference_oid(&alice.id, &branch).unwrap()
+        );
+        assert_eq!(repo.remote(bob.public_key()).unwrap().refs, before);
+        assert_eq!(
+            repo.reference_oid(bob.public_key(), &name).unwrap(),
+            comment
+        );
+        let issues = issue::Issues::open(&repo, ReadOnly).unwrap();
+        assert_eq!(*issues.get(&id).unwrap().unwrap().state(), closed);
+    }
+
+    // Resume from the original history. Alice's close connects Bob's
+    // next comment to his previous tip transitively.
+    publish(comment);
+    let mut issues = issue::Cache::no_cache(&source, &bob).unwrap();
+    let next = issues
+        .get_mut(&id)
+        .unwrap()
+        .comment("Follow-up", *id, vec![])
+        .unwrap();
+    assert!(fetch().contains(bob.public_key()));
+    assert_eq!(repo.reference_oid(bob.public_key(), &name).unwrap(), next);
 }
 
 #[test]
@@ -1106,6 +1200,46 @@ mod historical_delegates {
             vote
         );
         assert_eq!(repo.identity_head().unwrap(), removed);
+    }
+
+    #[test]
+    fn fetch_rejects_former_delegate_identity_rewind() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added, removed) = project(&mut alice, &bob, Removal::LegacyProposal);
+        let alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        eve.handle.seed(rid, Scope::All).unwrap();
+        let repo = eve.storage.repository(rid).unwrap();
+        let before = repo.remote(bob.public_key()).unwrap().refs;
+
+        let source = alice.storage.repository(rid).unwrap();
+        let root = source.identity_root().unwrap();
+        cob::object::Storage::update(
+            &source,
+            bob.public_key(),
+            &cob::identity::TYPENAME,
+            &root.into(),
+            &root,
+        )
+        .unwrap();
+        assert_ne!(source.sign_refs(&bob).unwrap().at, before.at);
+        // Serve the earlier accepted identity. After the rewind the
+        // removal may no longer be valid on the source.
+        source.set_identity_head_to(added).unwrap();
+
+        let (_, remotes) = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap()
+            .success()
+            .unwrap();
+        assert!(!remotes.contains(bob.public_key()));
+        assert_eq!(repo.remote(bob.public_key()).unwrap().refs, before);
+        assert_eq!(repo.identity_head().unwrap(), removed);
+        assert_eq!(repo.canonical_identity_head().unwrap(), removed);
     }
 
     #[test]
