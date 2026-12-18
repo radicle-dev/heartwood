@@ -12,6 +12,7 @@ use crate::git::Oid;
 use nonempty::NonEmpty;
 use radicle_cob::type_name::{TypeName, TypeNameParse};
 use radicle_oid::ObjectFormat;
+use radicle_payload::{ValidationError, Validator};
 use serde::{Deserialize, Serialize, de};
 use thiserror::Error;
 
@@ -31,6 +32,10 @@ use crate::storage::{ReadRepository, RepositoryError};
 
 pub use crypto::{PublicKey, VerifyingKey};
 pub use radicle_core::repo::*;
+/// A delegate accepting a revision re-encodes the document to sign its
+/// blob ID. Keep the payload's original JSON fields, including any explicit
+/// defaults in `meta`, so decoding leaves that ID unchanged.
+pub use radicle_payload::RawPayload as Payload;
 
 use super::CanonicalRefs;
 use super::crefs::RawCanonicalRefs;
@@ -53,6 +58,12 @@ pub enum DocError {
     Delegates(#[from] DelegatesError),
     #[error(transparent)]
     Threshold(#[from] ThresholdError),
+    #[error("failed to verify `{id}`, {source}")]
+    Payload {
+        id: PayloadId,
+        #[source]
+        source: ValidationError<InvalidPayload>,
+    },
     #[error("git: {0}")]
     Git(#[from] git::raw::Error),
     #[error("signature: {0}")]
@@ -79,6 +90,7 @@ impl DocError {
             | Self::Json(_)
             | Self::Delegates(_)
             | Self::Threshold(_)
+            | Self::Payload { .. }
             | Self::Missing => false,
         }
     }
@@ -237,18 +249,20 @@ impl FromStr for PayloadId {
     }
 }
 
-static CANONICAL_REFS: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new("xyz.radicle.crefs"));
-static PROJECT: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new("xyz.radicle.project"));
+const CANONICAL_REFS: &str = "xyz.radicle.crefs";
+const PROJECT: &str = "xyz.radicle.project";
 
 impl PayloadId {
     #[must_use]
     pub fn canonical_refs() -> &'static Self {
-        &CANONICAL_REFS
+        static ID: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new(CANONICAL_REFS));
+        &ID
     }
 
     #[must_use]
     pub fn project() -> &'static Self {
-        &PROJECT
+        static ID: LazyLock<PayloadId> = LazyLock::new(|| PayloadId::new(PROJECT));
+        &ID
     }
 
     #[inline]
@@ -263,54 +277,78 @@ pub enum PayloadError {
     Json(#[from] serde_json::Error),
 }
 
-/// A `Payload` is a free-form JSON value that can be associated with an
-/// identity's [`Doc`].
-/// The payload is identified in the [`Doc`] by its corresponding [`PayloadId`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Payload {
-    value: serde_json::Value,
+#[derive(Debug, Error)]
+pub enum InvalidPayload {
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    CanonicalRefs(#[from] crefs::ValidationError),
 }
 
-impl Payload {
-    /// Get a mutable reference to the JSON map, or `None` if the payload is not a map.
-    pub fn as_object_mut(
-        &mut self,
-    ) -> Option<&mut serde_json::value::Map<String, serde_json::Value>> {
-        self.value.as_object_mut()
-    }
+const VALIDATORS: &[Validator<InvalidPayload, Delegates>] = &[
+    Validator {
+        id: PROJECT,
+        version: 0,
+        validate: |payload, _| {
+            Project::deserialize(&payload.data)?;
+            Ok(())
+        },
+    },
+    Validator {
+        id: CANONICAL_REFS,
+        version: 0,
+        validate: |payload, delegates| {
+            RawCanonicalRefs::deserialize(&payload.data)?
+                .try_into_canonical_refs(&mut || delegates.clone())?;
+            Ok(())
+        },
+    },
+];
 
-    #[must_use]
-    pub fn into_inner(self) -> serde_json::Value {
-        self.value
-    }
+enum PayloadValidation {
+    Mandatory,
+    All,
 }
 
-impl From<serde_json::Value> for Payload {
-    fn from(value: serde_json::Value) -> Self {
-        Self { value }
+fn validate_payloads(
+    payloads: &BTreeMap<PayloadId, Payload>,
+    delegates: &Delegates,
+    validation: PayloadValidation,
+) -> Result<(), DocError> {
+    for (id, value) in payloads {
+        value
+            .decode()
+            .map_err(|err| ValidationError::Invalid(InvalidPayload::Json(err)))
+            .and_then(|payload| {
+                if payload.meta.mandatory || matches!(validation, PayloadValidation::All) {
+                    payload.validate(id.0.as_str(), VALIDATORS, delegates)?;
+                }
+                Ok(())
+            })
+            .map_err(|source| DocError::Payload {
+                id: id.clone(),
+                source,
+            })?;
     }
-}
-
-impl Deref for Payload {
-    type Target = serde_json::Value;
-
-    fn deref(&self) -> &Self::Target {
-        &self.value
-    }
+    Ok(())
 }
 
 /// Trait for all types that may carry payloads.
 pub trait GetPayload {
     fn get_payload(&self, id: &PayloadId) -> Option<&Payload>;
 
+    /// Load a version-zero payload. Other versions remain available via
+    /// [`Self::get_payload`] but must not be interpreted as version zero.
     fn load_payload<T: de::DeserializeOwned>(
         &self,
         id: &PayloadId,
     ) -> Option<Result<T, PayloadError>> {
-        self.get_payload(id).map(|payload| {
-            serde_json::from_value(payload.deref().clone()).map_err(PayloadError::Json)
-        })
+        let payload = match self.get_payload(id)?.decode() {
+            Ok(payload) => payload,
+            Err(err) => return Some(Err(err.into())),
+        };
+        (payload.meta.version == 0)
+            .then(|| serde_json::from_value(payload.data).map_err(PayloadError::Json))
     }
 
     /// Get the [`Project`] by deserializing from the payload.
@@ -435,6 +473,7 @@ pub struct RawDoc {
     #[serde(default = "missing_version")]
     version: Version,
     /// The payload section.
+    #[serde(deserialize_with = "radicle_payload::deserialize_map")]
     pub payload: BTreeMap<PayloadId, Payload>,
     /// The delegates section.
     pub delegates: Vec<Did>,
@@ -518,6 +557,8 @@ impl RawDoc {
     ///    remaining set ensure that it is non-empty and does not exceed a
     ///    length of [`MAX_DELEGATES`].
     ///  - [`RawDoc::threshold`]: ensure that it is in the range `[1, delegates.len()]`.
+    ///  - [`RawDoc::payload`]: check metadata and validate mandatory payloads.
+    ///    An invalid optional payload must not prevent replay or repair.
     pub fn verified(self) -> Result<Doc, DocError> {
         let RawDoc {
             version,
@@ -528,6 +569,7 @@ impl RawDoc {
         } = self;
         let delegates = Delegates::new(delegates)?;
         let threshold = Threshold::new(threshold, &delegates)?;
+        validate_payloads(&payload, &delegates, PayloadValidation::Mandatory)?;
         Ok(Doc {
             version,
             payload,
@@ -698,6 +740,8 @@ impl Threshold {
 }
 
 /// `Doc` is a valid identity document.
+///
+/// Optional payloads are checked when interpreted and before signing.
 ///
 /// To ensure that only valid documents are used, this type is restricted to be
 /// read-only. For mutating the document use [`Doc::edit`].
@@ -1058,13 +1102,14 @@ impl Doc {
         Ok((oid.into(), buf))
     }
 
-    /// [`Doc::encode`] and sign the [`Doc`], returning the set of bytes, its
-    /// corresponding Git [`Oid`] and the [`Signature`] over the [`Oid`].
+    /// Validate all supported payloads, then encode and sign the [`Doc`].
+    /// Return the bytes, their Git [`Oid`] and the [`Signature`] over the [`Oid`].
     pub fn sign(
         &self,
         signer: &impl crypto::Signer,
         format: ObjectFormat,
     ) -> Result<(git::Oid, Vec<u8>, Signature), DocError> {
+        validate_payloads(&self.payload, &self.delegates, PayloadValidation::All)?;
         let (oid, bytes) = self.encode(format)?;
         let sig = crypto::signature::Signer::try_sign(signer, oid.as_ref())?;
 
@@ -1264,13 +1309,11 @@ mod test {
         let doc = serde_json::from_str::<RawDoc>(&v1.to_string()).unwrap();
         let payload = [(
             PayloadId::project().clone(),
-            Payload {
-                value: json!({
-                    "name": "heartwood",
-                    "description": "Radicle Heartwood Protocol & Stack",
-                    "defaultBranch": "master",
-                }),
-            },
+            Payload::from(json!({
+                "name": "heartwood",
+                "description": "Radicle Heartwood Protocol & Stack",
+                "defaultBranch": "master",
+            })),
         )]
         .into_iter()
         .collect::<BTreeMap<_, _>>();
@@ -1310,6 +1353,131 @@ mod test {
                 visibility: Visibility::Public,
             }
         );
+    }
+
+    #[test]
+    fn signed_payloads_preserve_metadata_and_unknown_data() {
+        let value = json!({
+            "payload": {
+                "xyz.radicle.project": {
+                    "meta": { "mandatory": true },
+                    "name": "example",
+                    "description": "",
+                    "defaultBranch": "main",
+                    "website": "https://example.com"
+                },
+                "xyz.radicle.crefs": {
+                    "meta": { "version": 0 },
+                    "rules": {}
+                },
+                "com.example.foo": { "meta": { "version": 42 }, "items": [1, 2] },
+                "com.example.list": ["abc"],
+                "com.example.number": 42
+            },
+            "delegates": ["did:key:z6MkireRatUThvd3qzfKht1S44wpm4FEWSSa4PRMTSQZ3voM"],
+            "threshold": 1
+        });
+        let mut bytes = Vec::new();
+        value
+            .serialize(&mut serde_json::Serializer::with_formatter(
+                &mut bytes,
+                CanonicalFormatter::new(),
+            ))
+            .unwrap();
+        let doc = RawDoc::from_json(&bytes).unwrap().verified().unwrap();
+        assert_eq!(doc.default_branch_name().unwrap().as_str(), "main");
+        assert!(doc.raw_canonical_refs().unwrap().is_ok());
+        assert_eq!(doc.encode(ObjectFormat::Sha1).unwrap().1, bytes);
+    }
+
+    #[test]
+    fn duplicate_payload_ids_and_metadata_are_rejected() {
+        for payload in [
+            r#""com.example.foo": {}, "com.example.foo": {}"#,
+            r#""com.example.foo": { "meta": {"mandatory":true}, "meta": {} }"#,
+            r#""com.example.foo": { "meta": {"mandatory":true, "mandatory":false} }"#,
+            r#""com.example.foo": { "meta": {"version":1, "version":0} }"#,
+        ] {
+            let raw = format!(r#"{{"payload":{{{payload}}},"delegates":[],"threshold":1}}"#);
+            let err = RawDoc::from_json(raw.as_bytes()).unwrap_err();
+            assert!(err.to_string().contains("duplicate"), "{err}");
+        }
+    }
+
+    #[test]
+    fn unsupported_payloads_are_skipped_only_if_optional() {
+        for id in ["com.example.foo", PROJECT, CANONICAL_REFS] {
+            let id = PayloadId::new(id);
+            let mut raw = r#gen::<RawDoc>(1);
+            raw.payload.clear();
+            raw.payload
+                .insert(id.clone(), json!({ "meta": { "version": 1 } }).into());
+            let doc = raw.verified().unwrap();
+            assert!(doc.get_payload(&id).is_some());
+            assert!(doc.project().is_none());
+            assert!(doc.raw_canonical_refs().is_none());
+
+            let mut raw = doc.edit();
+            raw.payload.insert(
+                id.clone(),
+                json!({
+                    "meta": { "version": 1, "mandatory": true }
+                })
+                .into(),
+            );
+            assert!(matches!(
+                raw.verified(),
+                Err(DocError::Payload { id: actual, source: ValidationError::Unsupported(1) }) if actual == id
+            ));
+        }
+    }
+
+    #[test]
+    fn invalid_optional_payloads_can_be_read_but_not_signed() {
+        let signer = SigningKey::mock(1);
+        for (id, mut value) in [
+            (
+                PROJECT,
+                json!({ "name": "", "description": "", "defaultBranch": "main" }),
+            ),
+            (
+                CANONICAL_REFS,
+                json!({
+                    "rules": { "refs/heads/main": { "allow": "delegates", "threshold": 0 } }
+                }),
+            ),
+        ] {
+            let mut raw = r#gen::<RawDoc>(1);
+            let id = PayloadId::new(id);
+            raw.payload.insert(id.clone(), value.clone().into());
+            let doc = raw.clone().verified().unwrap();
+            assert!(matches!(
+                doc.sign(&signer, ObjectFormat::Sha1),
+                Err(DocError::Payload { id: actual, source: ValidationError::Invalid(_) }) if actual == id
+            ));
+
+            value
+                .as_object_mut()
+                .unwrap()
+                .insert("meta".into(), json!({ "mandatory": true }));
+            raw.payload.insert(id.clone(), value.into());
+            assert!(matches!(
+                raw.verified(),
+                Err(DocError::Payload { id: actual, source: ValidationError::Invalid(_) }) if actual == id
+            ));
+        }
+    }
+
+    #[test]
+    fn invalid_payload_metadata_fails_verification() {
+        let mut raw = r#gen::<RawDoc>(1);
+        let id = PayloadId::new("com.example.foo");
+        raw.payload
+            .insert(id.clone(), json!({ "meta": { "mandatory": "yes" } }).into());
+        assert!(matches!(
+            raw.verified(),
+            Err(DocError::Payload { id: actual, source: ValidationError::Invalid(_) }) if actual == id
+        ));
     }
 
     #[test]

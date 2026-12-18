@@ -186,18 +186,14 @@ pub fn payload(
     Ok(raw)
 }
 
-/// Verify the document.
+/// Verify a proposed identity update.
 ///
-/// This ensures performs the verification of the [`RawDoc`] into the [`Doc`],
-/// while also checking the [`Project`] and [`CanonicalRefs`] will also
-/// deserialize correctly.
-///
-/// [`Project`]: crate::identity::Project
-/// [`CanonicalRefs`]: crate::identity::CanonicalRefs
+/// In addition to the checks in [`RawDoc::verified`], validate the version-zero
+/// project and canonical refs payloads even when they are optional. If both
+/// are present, the canonical refs payload must neither define `HEAD` nor
+/// contain a rule matching the project's default branch.
 pub fn verify(raw: RawDoc) -> Result<Doc, error::DocVerification> {
-    let proposal = raw.clone().verified()?;
-    // Verify that the project payload is valid
-    // TODO(finto): perhaps this should be handled by JSON Schemas instead
+    let proposal = raw.verified()?;
     let project = match proposal.project() {
         None => None,
         Some(Ok(project)) => Some(project),
@@ -230,32 +226,24 @@ pub fn verify(raw: RawDoc) -> Result<Doc, error::DocVerification> {
         }
     };
 
-    // If we have both payloads `xyz.radicle.{project,crefs}` ensure that,
-    // in the `crefs` payload there is no …
-    //  1. … rule that matches the default branch from the  `project` payload.
-    //     (This rule must be synthesized!)
-    //  2. … symbolic reference with the name `HEAD`.
-    //     (This reference must be synthesized!)
-    match crefs.zip(project) {
-        Some((crefs, project)) => {
-            let default = project.default_branch_qualified().to_owned();
-            let matches = crefs
-                .rules()
-                .matches(&default)
-                .map(|(pattern, _)| pattern.to_string())
-                .collect::<Vec<_>>();
-            if !matches.is_empty() {
-                return Err(error::DocVerification::DisallowDefaultBranchRule { matches, default });
-            }
-
-            if let Some(symbolic) = crefs.symbolic().resolve_head() {
-                return Err(error::DocVerification::DisallowDefaultBranchSymbolic {
-                    symbolic: symbolic.to_ref_string(),
-                    default,
-                });
-            }
+    // Doc::canonical_refs synthesizes HEAD and its rule from the project.
+    if let Some((crefs, project)) = crefs.zip(project) {
+        let default = project.default_branch_qualified().to_owned();
+        let matches = crefs
+            .rules()
+            .matches(&default)
+            .map(|(pattern, _)| pattern.to_string())
+            .collect::<Vec<_>>();
+        if !matches.is_empty() {
+            return Err(error::DocVerification::DisallowDefaultBranchRule { matches, default });
         }
-        _ => { /* we validate below */ }
+
+        if let Some(symbolic) = crefs.symbolic().resolve_head() {
+            return Err(error::DocVerification::DisallowDefaultBranchSymbolic {
+                symbolic: symbolic.to_ref_string(),
+                default,
+            });
+        }
     }
 
     Ok(proposal)

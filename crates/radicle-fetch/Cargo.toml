@@ -29,5 +29,8 @@ nonempty = { workspace = true }
 radicle = { workspace = true, features = ["bstr", "gix"] }
 thiserror = { workspace = true, default-features = true }
 
+[dev-dependencies]
+radicle = { workspace = true, features = ["test"] }
+
 [lints]
 workspace = true

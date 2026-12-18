@@ -1627,6 +1627,25 @@ mod test {
     }
 
     #[test]
+    fn invalid_payload_can_be_repaired() {
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let valid = identity.doc().clone();
+        let invalid = fixtures::propose_invalid_project_name(&mut identity, &node.signer, &valid);
+        assert_eq!(identity.current, invalid);
+        repo.set_identity_head_to(invalid).unwrap();
+
+        let mut identity = Identity::load_mut(&*repo, &node.signer)
+            .expect("an identity with an invalid payload must be editable");
+        let repaired = identity
+            .update(Title::new("Fix name").unwrap(), "", &valid)
+            .unwrap();
+        assert_eq!(identity.current, repaired);
+        assert_eq!(repo.set_identity_head().unwrap(), repaired);
+        assert_eq!(repo.identity_doc().unwrap().doc, valid);
+    }
+
+    #[test]
     fn identity_updates() {
         let NodeWithRepo { node, repo } = NodeWithRepo::default();
         let bob = SigningKey::mock(103);

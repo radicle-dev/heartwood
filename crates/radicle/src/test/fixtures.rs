@@ -1,14 +1,16 @@
 use std::path::Path;
 use std::str::FromStr;
 
+use crate::cob::{Embed, Title, Uri};
 use crate::crypto::PublicKey;
 use crate::git;
-use crate::identity::RepoId;
-use crate::identity::doc::Visibility;
+use crate::identity::doc::{PayloadId, Visibility};
+use crate::identity::{Action, Doc, IdentityMut, RepoId};
 use crate::node::Alias;
 use crate::rad;
-use crate::storage::git::Storage;
+use crate::storage::ReadRepository as _;
 use crate::storage::git::transport;
+use crate::storage::git::{Repository, Storage};
 use crate::storage::refs::SignedRefs;
 
 /// The birth of the Radicle project, January 1st, 2018.
@@ -86,6 +88,41 @@ pub fn project(
     )?;
 
     Ok((id, refs, working, head))
+}
+
+/// Propose the given document with an invalid project name, as a client
+/// that does not validate payloads would.
+pub fn propose_invalid_project_name<S: crypto::Signer>(
+    identity: &mut IdentityMut<'_, '_, Repository, S>,
+    signer: &S,
+    doc: &Doc,
+) -> git::Oid {
+    let parent = Some(identity.current);
+    let doc = doc
+        .clone()
+        .with_edits(|raw| {
+            raw.payload
+                .get_mut(PayloadId::project())
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .insert("name".into(), "Radicle Ansible Playbook".into());
+        })
+        .unwrap();
+
+    identity
+        .transaction("Propose revision", |tx, repo| {
+            let (blob, bytes) = doc.encode(repo.object_format()).unwrap();
+            tx.embed([Embed::<Uri>::store("radicle.json", &bytes, &repo.backend).unwrap()])?;
+            tx.push(Action::Revision {
+                title: Title::new("Use an invalid name").unwrap(),
+                description: String::new(),
+                blob,
+                parent,
+                signature: signer.sign(blob.as_ref()),
+            })
+        })
+        .unwrap()
 }
 
 /// Creates a regular repository at the given path with a couple of commits.

@@ -1507,6 +1507,93 @@ mod historical_delegates {
     }
 
     #[test]
+    fn delegates_can_repair_an_invalid_project_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = Node::init(tmp.path(), config::relay("bob"), 37);
+        let rid = alice.project("acme", "");
+        let mut alice = alice.spawn();
+        let mut bob = clone_from(&alice, bob, rid);
+        let repo = alice.storage.repository(rid).unwrap();
+        let mut identity = Identity::load_mut(&repo, &alice.signer).unwrap();
+        let fixed = identity
+            .doc()
+            .clone()
+            .with_edits(|raw| {
+                raw.delegate(bob.id.into());
+                raw.threshold = 2;
+            })
+            .unwrap();
+
+        let old = fixtures::propose_invalid_project_name(&mut identity, &alice.signer, &fixed);
+        repo.set_identity_head_to(old).unwrap();
+
+        // Alice proposes a repair while still advertising the invalid revision.
+        let mut identity = Identity::load_mut(&repo, &alice.signer).unwrap();
+        let repair = identity
+            .update(Title::new("Fix name").unwrap(), "", &fixed)
+            .unwrap();
+        assert_eq!(identity.current, old);
+
+        let result = bob
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        let other = bob.storage.repository(rid).unwrap();
+        assert_eq!(other.identity_head().unwrap(), old);
+        assert!(other.identity_doc().unwrap().project().unwrap().is_err());
+        let mut identity = Identity::load_mut(&other, &bob.signer).unwrap();
+        identity.accept(&repair).unwrap();
+        assert_eq!(other.set_identity_head().unwrap(), repair);
+
+        // Alice must be able to advance from the invalid revision.
+        let result = alice
+            .handle
+            .fetch(rid, bob.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        assert_eq!(repo.identity_head().unwrap(), repair);
+        assert_eq!(repo.identity_doc().unwrap().doc, fixed);
+    }
+
+    #[test]
+    fn pull_from_peer_advertising_invalid_project_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let rid = alice.project("acme", "");
+        let source = alice.storage.repository(rid).unwrap();
+        let mut identity = Identity::load_mut(&source, &alice.secret_key).unwrap();
+        let valid = identity.doc().clone();
+        let invalid =
+            fixtures::propose_invalid_project_name(&mut identity, &alice.secret_key, &valid);
+        let repaired = identity
+            .update(Title::new("Fix name").unwrap(), "", &valid)
+            .unwrap();
+        assert_eq!(source.set_identity_head().unwrap(), repaired);
+        let mut alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+        assert_eq!(repo.identity_head().unwrap(), repaired);
+
+        // Alice's advertised head is stale, but she has a new issue for Eve.
+        source.set_identity_head_to(invalid).unwrap();
+        assert!(source.identity_doc().unwrap().project().unwrap().is_err());
+        let issue = alice.issue(rid, Title::new("Bug").unwrap(), "Details");
+        assert_eq!(source.identity_head().unwrap(), invalid);
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        assert_eq!(repo.identity_head().unwrap(), repaired);
+        assert_eq!(repo.identity_doc().unwrap().doc, valid);
+        let issues = issue::Issues::open(&repo, ReadOnly).unwrap();
+        assert!(issues.get(&issue).unwrap().is_some());
+    }
+
+    #[test]
     fn clone_with_stale_advertised_identity() {
         let tmp = tempfile::tempdir().unwrap();
         let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
@@ -1541,6 +1628,67 @@ mod historical_delegates {
         assert_eq!(repo.canonical_identity_head().unwrap(), removed);
         assert_eq!(repo.identity_doc().unwrap().commit, removed);
     }
+}
+
+#[test]
+fn pull_repairs_invalid_identity_payload() {
+    use radicle::identity::Identity;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+    let rid = alice.project("acme", "");
+    let repo = alice.storage.repository(rid).unwrap();
+    let mut identity = Identity::load_mut(&repo, &alice.secret_key).unwrap();
+    let valid = identity.doc().clone();
+    let invalid = fixtures::propose_invalid_project_name(&mut identity, &alice.secret_key, &valid);
+    repo.set_identity_head_to(invalid).unwrap();
+    repo.sign_refs(&alice.secret_key).unwrap();
+
+    // Eve fetched the invalid revision before payloads were validated.
+    let copy = eve.storage.create(rid).unwrap();
+    let (from, to) = (repo.raw().odb().unwrap(), copy.raw().odb().unwrap());
+    from.foreach(|oid| {
+        let object = from.read(*oid).unwrap();
+        to.write(object.kind(), object.data()).unwrap();
+        true
+    })
+    .unwrap();
+    for reference in repo.raw().references().unwrap() {
+        let reference = reference.unwrap();
+        let Some(target) = reference.target() else {
+            continue;
+        };
+        copy.raw()
+            .reference(reference.name().unwrap(), target, true, "")
+            .unwrap();
+    }
+    let head = repo.raw().find_reference("HEAD").unwrap();
+    copy.raw()
+        .set_head(head.symbolic_target().unwrap().unwrap())
+        .unwrap();
+    assert_eq!(copy.identity_head().unwrap(), invalid);
+    assert!(copy.identity_doc().unwrap().project().unwrap().is_err());
+
+    let repaired = identity
+        .update(Title::new("Fix name").unwrap(), "", &valid)
+        .unwrap();
+    assert_eq!(repo.set_identity_head().unwrap(), repaired);
+    repo.sign_refs(&alice.secret_key).unwrap();
+
+    let alice = alice.spawn();
+    let mut eve = eve.spawn();
+    eve.handle.seed(rid, Scope::All).unwrap();
+    eve.connect(&alice);
+    let result = eve
+        .handle
+        .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+        .unwrap();
+    // The refs are applied before the identity head is updated.
+    assert_eq!(copy.canonical_identity_head().unwrap(), repaired);
+    assert!(result.is_success(), "{result:?}");
+    assert_eq!(copy.identity_head().unwrap(), repaired);
+    assert_eq!(copy.identity_doc().unwrap().doc, valid);
 }
 
 fn downgrade_to_legacy_sigrefs(repo: &radicle::storage::git::Repository, signer: &SigningKey) {

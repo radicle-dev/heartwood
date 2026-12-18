@@ -1092,3 +1092,39 @@ where
         Ok(validations)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use radicle::crypto::Signer as _;
+    use radicle::test::{fixtures, setup::NodeWithRepo};
+
+    use super::*;
+    use crate::refs::{ReceivedRef, ReceivedRefname};
+
+    /// A peer may still advertise an invalid revision that was repaired since.
+    #[test]
+    fn canonical_id_accepts_invalid_payload() {
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let valid = identity.doc().clone();
+        let invalid = fixtures::propose_invalid_project_name(&mut identity, &node.signer, &valid);
+        let repaired = identity
+            .update("Fix name".parse().unwrap(), "", &valid)
+            .unwrap();
+        assert_eq!(repo.set_identity_head().unwrap(), repaired);
+        assert_eq!(repo.identity_doc().unwrap().doc, valid);
+
+        let state = FetchState {
+            canonical_rad_id: Some(invalid),
+            ..FetchState::default()
+        };
+        let stage = stage::CanonicalId {
+            remote: *node.signer.public_key(),
+            limit: DEFAULT_FETCH_SPECIAL_REFS_LIMIT,
+        };
+        let refs = [ReceivedRef::new(invalid, ReceivedRefname::RadId)];
+        if let Err(err) = stage.prepare_updates(&state, &repo, &refs) {
+            panic!("an advertised invalid payload must not abort the fetch: {err}");
+        }
+    }
+}

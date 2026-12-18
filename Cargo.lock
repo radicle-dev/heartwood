@@ -3081,6 +3081,7 @@ dependencies = [
  "radicle-git-ref-format",
  "radicle-localtime",
  "radicle-oid",
+ "radicle-payload",
  "radicle-windows",
  "schemars",
  "serde",

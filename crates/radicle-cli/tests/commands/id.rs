@@ -42,6 +42,91 @@ fn rad_id() {
 }
 
 #[test]
+fn rad_id_repair_invalid_project_name() {
+    use radicle::identity::Identity;
+    use radicle::identity::doc::GetPayload as _;
+    use radicle::storage::{ReadRepository as _, WriteRepository as _};
+    use radicle::test::fixtures;
+
+    let mut environment = Environment::new();
+    let mut alice = environment.node("alice");
+    let bob = environment.node("bob");
+    let rid = alice.project("acme", "");
+    let alice = alice.spawn();
+    let mut bob = bob.spawn();
+    bob.connect(&alice);
+    bob.handle.seed(rid, Scope::All).unwrap();
+    bob.handle
+        .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+        .unwrap()
+        .success()
+        .unwrap();
+
+    // Both delegates must sign the repair while the invalid revision is current.
+    let repo = alice.storage.repository(rid).unwrap();
+    let mut identity = Identity::load_mut(&repo, &alice.signer).unwrap();
+    let fixed = identity
+        .doc()
+        .clone()
+        .with_edits(|raw| {
+            raw.delegate(bob.id.into());
+            raw.threshold = 2;
+        })
+        .unwrap();
+    let invalid = fixtures::propose_invalid_project_name(&mut identity, &alice.signer, &fixed);
+    repo.set_identity_head_to(invalid).unwrap();
+    assert!(repo.identity_doc().unwrap().project().unwrap().is_err());
+
+    alice
+        .rad(
+            "id",
+            &[
+                "update",
+                "--repo",
+                &rid.to_string(),
+                "--title",
+                "Fix name",
+                "--description",
+                "",
+                "--payload",
+                "xyz.radicle.project",
+                "name",
+                r#""acme""#,
+            ],
+            environment.work(&alice),
+        )
+        .unwrap();
+    assert_eq!(repo.identity_head().unwrap(), invalid);
+
+    bob.handle
+        .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+        .unwrap()
+        .success()
+        .unwrap();
+    let other = bob.storage.repository(rid).unwrap();
+    assert_eq!(other.identity_head().unwrap(), invalid);
+    let identity = Identity::load(&other).unwrap();
+    let repair = identity.revisions().find(|r| r.is_active()).unwrap();
+    assert_eq!(repair.parent, Some(invalid));
+    assert_eq!(repair.doc, fixed);
+
+    bob.rad(
+        "id",
+        &[
+            "accept",
+            &repair.id.to_string(),
+            "--repo",
+            &rid.to_string(),
+            "--no-confirm",
+        ],
+        environment.work(&bob),
+    )
+    .unwrap();
+    assert_eq!(other.identity_head().unwrap(), repair.id);
+    assert_eq!(other.identity_doc().unwrap().doc, fixed);
+}
+
+#[test]
 fn rad_id_threshold() {
     let mut environment = Environment::new();
     let alice = environment.node("alice");
