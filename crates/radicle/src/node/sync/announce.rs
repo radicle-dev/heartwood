@@ -68,7 +68,7 @@ impl Announcer {
             .into());
         }
 
-        let replicas = config.replicas.min(to_sync.len());
+        let replicas = config.replicas.min(to_sync.len() + config.synced.len());
         let announcer = Self {
             local_node: config.local_node,
             target: Target::new(config.preferred_seeds, replicas)
@@ -1002,6 +1002,26 @@ mod test {
 
         let announcer = Announcer::new(config).unwrap();
         assert_eq!(announcer.target().replicas().lower_bound(), 3);
+    }
+
+    #[test]
+    fn announcer_counts_synced_seeds_towards_reachable_target() {
+        let local = arbitrary::r#gen::<NodeId>(0);
+        let seeds = arbitrary::set::<NodeId>(2..=2);
+        let synced = seeds.iter().take(1).copied().collect::<BTreeSet<_>>();
+        let unsynced = seeds.iter().skip(1).copied().collect::<BTreeSet<_>>();
+
+        let config = AnnouncerConfig::public(
+            local,
+            ReplicationFactor::must_reach(2),
+            BTreeSet::new(),
+            synced,
+            unsynced.clone(),
+        );
+
+        let announcer = Announcer::new(config).unwrap();
+        assert_eq!(announcer.to_sync(), unsynced);
+        assert_eq!(announcer.target().replicas().lower_bound(), 2);
     }
 
     #[test]
