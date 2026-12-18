@@ -118,7 +118,7 @@ pub type PublicKeyBytes = [u8; dalek::ed::PUBLIC_KEY_LENGTH];
     derive(schemars::JsonSchema),
     schemars(
         title = "Ed25519",
-        description = "An Ed25519 public key in multibase encoding.",
+        description = "An Ed25519 public key in Base58Btc multibase encoding (prefix 'z').",
         extend("examples" = [
             "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7",
             "z6MkvUJtYD9dHDJfpevWRT98mzDDpdAtmUjwyDSkyqksUr7C",
@@ -186,6 +186,9 @@ impl From<ssh_key::public::Ed25519PublicKey> for PublicKey {
 }
 
 #[cfg(all(feature = "alloc", feature = "multibase"))]
+const MULTIBASE_BASE: multibase::Base = multibase::Base::Base58Btc;
+
+#[cfg(all(feature = "alloc", feature = "multibase"))]
 #[derive(thiserror::Error, Debug)]
 #[non_exhaustive]
 pub enum PublicKeyError {
@@ -193,6 +196,8 @@ pub enum PublicKeyError {
     InvalidLength(usize),
     #[error("invalid multibase string: {0}")]
     Multibase(#[cfg_attr(feature = "std", source)] multibase::Error),
+    #[error("invalid public key encoding {0:?}, expected {MULTIBASE_BASE:?}")]
+    InvalidBase(multibase::Base),
     #[error("invalid multicodec prefix, expected {0:?}")]
     Multicodec([u8; 2]),
     #[error("invalid public key")]
@@ -218,7 +223,7 @@ impl PublicKey {
         buf[..2].copy_from_slice(&MULTICODEC_TYPE);
         buf[2..].copy_from_slice(&self.0);
 
-        multibase::encode(multibase::Base::Base58Btc, buf)
+        multibase::encode(MULTIBASE_BASE, buf)
     }
 
     /// Encode the public key to a Git reference string:
@@ -278,7 +283,10 @@ impl alloc::str::FromStr for PublicKey {
     type Err = PublicKeyError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (_, bytes) = multibase::decode(s).map_err(PublicKeyError::Multibase)?;
+        let (base, bytes) = multibase::decode(s).map_err(PublicKeyError::Multibase)?;
+        if base != MULTIBASE_BASE {
+            return Err(PublicKeyError::InvalidBase(base));
+        }
 
         let (codec, key) = bytes
             .split_at_checked(MULTICODEC_TYPE.len())
