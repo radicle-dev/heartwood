@@ -959,6 +959,19 @@ impl ReadRepository for Repository {
         })
     }
 
+    fn nearest_identity_doc_at(&self, head: Oid) -> Result<DocAt, IdentityDocError> {
+        let identity = self.identity()?;
+        let revision = identity
+            .nearest_accepted(&head)
+            .ok_or(IdentityDocError::UnacceptedRevision(head))?;
+
+        Ok(DocAt {
+            commit: revision.id,
+            blob: revision.blob,
+            doc: revision.doc.clone(),
+        })
+    }
+
     fn head(&self) -> Result<(Qualified<'_>, Oid), RepositoryError> {
         // If `HEAD` is already set locally, just return that.
         if let Ok(head) = self.backend.head()

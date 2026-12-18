@@ -683,6 +683,10 @@ pub trait ReadRepository: Sized + ValidateRepository {
     /// For document loading without this check, use [`Doc::load_at`].
     fn identity_doc_at(&self, head: Oid) -> Result<DocAt, IdentityDocError>;
 
+    /// Get the identity document of the nearest accepted revision among `head`
+    /// and its ancestors.
+    fn nearest_identity_doc_at(&self, head: Oid) -> Result<DocAt, IdentityDocError>;
+
     /// Get the merge base of two commits.
     fn merge_base(&self, left: &Oid, right: &Oid) -> Result<Oid, crate::git::raw::Error>;
 }

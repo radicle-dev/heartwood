@@ -473,6 +473,16 @@ impl Identity {
         result
     }
 
+    /// The nearest accepted [`Revision`] among `revision` and its ancestors.
+    #[must_use]
+    pub(crate) fn nearest_accepted(&self, revision: &RevisionId) -> Option<&Revision> {
+        let mut revision = self.revision(revision)?;
+        while !revision.is_accepted() {
+            revision = self.revision(&revision.parent?)?;
+        }
+        Some(revision)
+    }
+
     /// All the [`Revision`]s that have not been redacted.
     pub fn revisions(&self) -> impl DoubleEndedIterator<Item = &Revision> {
         self.timeline.iter().filter_map(|id| {

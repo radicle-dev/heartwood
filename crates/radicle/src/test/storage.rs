@@ -328,6 +328,13 @@ impl ReadRepository for MockRepository {
         Ok(self.doc.clone())
     }
 
+    fn nearest_identity_doc_at(
+        &self,
+        _head: Oid,
+    ) -> Result<crate::identity::DocAt, IdentityDocError> {
+        Ok(self.doc.clone())
+    }
+
     fn identity_head(&self) -> Result<Oid, RepositoryError> {
         self.canonical_identity_head()
     }

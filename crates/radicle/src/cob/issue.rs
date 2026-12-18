@@ -2269,4 +2269,99 @@ mod test {
         let issue = issues.get(&id).unwrap().unwrap();
         assert_eq!(issue.labels().count(), 0);
     }
+
+    #[test]
+    fn issue_cites_rejected_identity_revision() {
+        use crate::cob::identity::Identity;
+        use crate::cob::test::SignerOpExt as _;
+        use crate::storage::WriteRepository as _;
+
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let bob = SigningKey::mock(32);
+        let carol = SigningKey::mock(33);
+        let eve = SigningKey::mock(31);
+        let title = cob::Title::new("Identity update").unwrap();
+        let mut alice_identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+
+        // R1: Alice adds Bob and Carol, after which two votes are needed.
+        let mut doc = alice_identity.doc().clone().edit();
+        doc.delegate(bob.did());
+        doc.delegate(carol.did());
+        doc.threshold = 2;
+        let r1 = alice_identity
+            .update(title.clone(), "", &doc.clone().verified().unwrap())
+            .unwrap();
+
+        // R2: Alice proposes adding Eve, and R3 on top of it.
+        let mut doc_r2 = doc.clone();
+        doc_r2.delegate(eve.did());
+        let r2 = alice_identity
+            .update(title.clone(), "", &doc_r2.clone().verified().unwrap())
+            .unwrap();
+        let mut doc_r3 = doc_r2;
+        doc_r3.visibility = crate::identity::Visibility::private([]);
+        let r3 = alice_identity
+            .transaction("Propose revision", |tx, repo| {
+                *tx = cob::store::Transaction::new_revision(
+                    title.clone(),
+                    "",
+                    &doc_r3.verified().unwrap(),
+                    Some(r2),
+                    repo,
+                    &node.signer,
+                )?;
+                Ok(())
+            })
+            .unwrap();
+
+        // R4: Bob proposes a sibling of R2, and Carol accepts it.
+        // R2 is now rejected by its sibling, and R3 by its parent.
+        let mut doc_r4 = doc;
+        doc_r4.visibility = crate::identity::Visibility::private([]);
+        let r4 = Identity::load_mut(&*repo, &bob)
+            .unwrap()
+            .update(title, "", &doc_r4.verified().unwrap())
+            .unwrap();
+        let mut carol_identity = Identity::load_mut(&*repo, &carol).unwrap();
+        carol_identity.accept(&r4).unwrap();
+        repo.set_identity_head_to(carol_identity.current).unwrap();
+
+        assert_eq!(carol_identity.current, r4);
+        assert!(carol_identity.revision(&r1).unwrap().is_accepted());
+        assert!(!carol_identity.revision(&r2).unwrap().is_accepted());
+        assert!(!carol_identity.revision(&r3).unwrap().is_accepted());
+
+        // Eve opens an issue citing R3, like a client whose `rad/id` was at R3.
+        let id = cob::test::store_root::<Issue, _>(
+            &repo,
+            &eve,
+            r3,
+            [
+                Action::Comment {
+                    body: "Blah blah blah.".to_owned(),
+                    reply_to: None,
+                    embeds: vec![],
+                },
+                Action::Edit {
+                    title: cob::Title::new("My first issue").unwrap(),
+                },
+            ],
+        );
+        let issues = Cache::no_cache(&*repo, &node.signer).unwrap();
+        let issue = issues.get(&id).unwrap().expect("issue citing R3 must load");
+        assert_eq!(issue.title(), "My first issue");
+
+        // R3 grants nothing: rights come from R1, where Eve is not a delegate.
+        let label = Action::Label {
+            labels: BTreeSet::from([Label::new("bug").unwrap()]),
+        };
+        cob::test::store_change::<Issue>(&repo, &eve, r3, &id, &label);
+        let issue = issues.get(&id).unwrap().unwrap();
+        assert_eq!(issue.labels().count(), 0);
+
+        // Alice is a delegate in R1, so her label citing R3 is allowed.
+        cob::test::store_change::<Issue>(&repo, &node.signer, r3, &id, &label);
+        let issue = issues.get(&id).unwrap().unwrap();
+        assert_eq!(issue.labels().count(), 1);
+    }
 }

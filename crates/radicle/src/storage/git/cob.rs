@@ -373,6 +373,13 @@ impl<R: storage::ReadRepository> ReadRepository for DraftStore<'_, R> {
         self.repo.identity_doc_at(head)
     }
 
+    fn nearest_identity_doc_at(
+        &self,
+        head: Oid,
+    ) -> Result<crate::identity::DocAt, IdentityDocError> {
+        self.repo.nearest_identity_doc_at(head)
+    }
+
     fn identity_head(&self) -> Result<Oid, RepositoryError> {
         self.repo.identity_head()
     }

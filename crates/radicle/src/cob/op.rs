@@ -108,13 +108,15 @@ impl<A> Op<A> {
         self.id
     }
 
+    /// The identity document that authorizes this operation: the nearest
+    /// accepted revision among the cited one and its ancestors.
     pub fn identity_doc<R: ReadRepository>(
         &self,
         repo: &R,
     ) -> Result<Option<DocAt>, IdentityDocError> {
         match self.identity {
             None => Ok(None),
-            Some(head) => repo.identity_doc_at(head).map(Some),
+            Some(head) => repo.nearest_identity_doc_at(head).map(Some),
         }
     }
 

@@ -272,7 +272,40 @@ pub fn store_change<T: CobWithType>(
     id: &crate::cob::ObjectId,
     action: &impl Serialize,
 ) {
-    let contents = NonEmpty::new(encoding::encode(action).unwrap());
+    let entry = store::<T>(repo, signer, resource, vec![**id], [action]);
+
+    crate::cob::object::Storage::update(repo, signer.public_key(), T::type_name(), id, &entry)
+        .unwrap();
+}
+
+/// Store the root change of a new object by `signer`, with `resource` as its
+/// identity commit. Then point the ref of `signer` for the object at it.
+pub fn store_root<T: CobWithType, A: Serialize>(
+    repo: &crate::storage::git::Repository,
+    signer: &impl crypto::Signer,
+    resource: Oid,
+    actions: impl IntoIterator<Item = A>,
+) -> crate::cob::ObjectId {
+    let entry = store::<T>(repo, signer, resource, vec![], actions);
+    let id = crate::cob::ObjectId::from(entry);
+
+    crate::cob::object::Storage::update(repo, signer.public_key(), T::type_name(), &id, &entry)
+        .unwrap();
+
+    id
+}
+
+fn store<T: CobWithType>(
+    repo: &crate::storage::git::Repository,
+    signer: &impl crypto::Signer,
+    resource: Oid,
+    tips: Vec<Oid>,
+    actions: impl IntoIterator<Item = impl Serialize>,
+) -> Oid {
+    let contents = actions
+        .into_iter()
+        .map(|action| encoding::encode(action).unwrap())
+        .collect::<Vec<_>>();
     let entry = crate::cob::change::Storage::store(
         repo,
         Some(resource),
@@ -281,14 +314,13 @@ pub fn store_change<T: CobWithType>(
         crate::cob::change::Template {
             version: Default::default(),
             type_name: T::type_name().clone(),
-            tips: vec![**id],
+            tips,
             message: "Store change".to_owned(),
             embeds: vec![],
-            contents,
+            contents: NonEmpty::from_vec(contents).unwrap(),
         },
     )
     .unwrap();
 
-    crate::cob::object::Storage::update(repo, signer.public_key(), T::type_name(), id, &entry.id)
-        .unwrap();
+    entry.id
 }
