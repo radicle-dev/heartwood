@@ -1243,6 +1243,41 @@ mod historical_delegates {
     }
 
     #[test]
+    fn pull_preserves_deciding_vote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        let alice = alice.spawn();
+        let mut eve = clone_from(&alice, eve, rid);
+        eve.handle.seed(rid, Scope::All).unwrap();
+        let repo = eve.storage.repository(rid).unwrap();
+        let before = repo.remote(bob.public_key()).unwrap().refs;
+
+        let source = alice.storage.repository(rid).unwrap();
+        let root = source.identity_root().unwrap();
+        cob::object::Storage::remove(
+            &source,
+            bob.public_key(),
+            &cob::identity::TYPENAME,
+            &root.into(),
+        )
+        .unwrap();
+        assert_ne!(source.sign_refs(&bob).unwrap().at, before.at);
+        assert_eq!(source.set_identity_head().unwrap(), added);
+
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert!(result.is_success(), "{result:?}");
+        assert_eq!(repo.remote(bob.public_key()).unwrap().refs, before);
+        assert_eq!(repo.identity_doc().unwrap().commit, removed);
+        assert_eq!(repo.canonical_identity_head().unwrap(), removed);
+    }
+
+    #[test]
     fn announcement_omits_deciding_vote() {
         let tmp = tempfile::tempdir().unwrap();
         let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
@@ -1373,6 +1408,16 @@ mod historical_delegates {
             Err(radicle::storage::IdentityDocError::UnacceptedRevision(id)) if id == removed
         ));
 
+        // Without a verified local identity there is no safe fallback.
+        eve.handle.block(*bob.public_key()).unwrap();
+        let result = eve
+            .handle
+            .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
+            .unwrap();
+        assert_matches!(result, FetchResult::Failed { .. });
+        assert_eq!(repo.identity_head().unwrap(), removed);
+
+        eve.handle.follow(*bob.public_key(), None).unwrap();
         let result = eve
             .handle
             .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
@@ -1436,7 +1481,7 @@ mod historical_delegates {
         let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
         let bob = SigningKey::mock(37);
         let eve = Node::init(tmp.path(), config::relay("eve"), 42);
-        let (rid, added, removed) = project(&mut alice, &bob, Removal::DecidingVote);
+        let (rid, _, removed) = project(&mut alice, &bob, Removal::DecidingVote);
 
         let alice = alice.spawn();
         let mut eve = eve.spawn();
@@ -1447,17 +1492,17 @@ mod historical_delegates {
             .handle
             .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
             .unwrap();
-        assert_matches!(result, FetchResult::Success { clone: true, .. });
-        let repo = eve.storage.repository(rid).unwrap();
-        assert_eq!(repo.identity_doc().unwrap().commit, added);
+        assert_matches!(result, FetchResult::Failed { .. });
+        assert!(eve.storage.repository(rid).is_err());
 
-        // A subsequent pull can establish the removal once Bob's vote is available.
+        // Cloning succeeds once Bob's vote is available.
         eve.handle.follow(*bob.public_key(), None).unwrap();
-        let pull = eve
+        let result = eve
             .handle
             .fetch(rid, alice.id, DEFAULT_TIMEOUT, None)
             .unwrap();
-        assert_matches!(pull, FetchResult::Success { clone: false, .. });
+        assert_matches!(result, FetchResult::Success { clone: true, .. });
+        let repo = eve.storage.repository(rid).unwrap();
         assert_eq!(repo.identity_head().unwrap(), removed);
     }
 

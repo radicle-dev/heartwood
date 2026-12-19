@@ -126,6 +126,9 @@ impl Handle {
                 let repo = storage.repository(rid)?;
                 // Clones already verified and set the identity before the move.
                 if !clone {
+                    // A legacy clone may still lack the vote needed to verify
+                    // its current head. Never replace it with an older one.
+                    repo.identity_doc()?;
                     repo.set_identity_head()?;
                 }
 

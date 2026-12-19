@@ -69,6 +69,8 @@ pub mod error {
         },
         #[error("canonical 'refs/rad/id' is missing")]
         MissingRadId,
+        #[error("cloned identity {local} does not verify advertised identity {advertised}")]
+        UnverifiedIdentity { advertised: Oid, local: Oid },
         #[error("could not set the local identity head: {0}")]
         Identity(#[from] radicle::storage::RepositoryError),
         #[error(transparent)]
@@ -210,6 +212,63 @@ fn cob_fast_forward(repo: &Repository, typename: &TypeName, old: Oid, new: Oid) 
 }
 
 impl FetchState {
+    /// Evaluate proposed identity tips before writing them. Losing a deciding
+    /// vote can invalidate the local head even if no individual tip rewinds.
+    fn preserve_identity(
+        &mut self,
+        repo: &Repository,
+        local: Oid,
+        remotes: &mut BTreeSet<PublicKey>,
+    ) -> Result<(), error::Protocol> {
+        use radicle::cob::identity::TYPENAME;
+
+        let root = repo.identity_root()?.into();
+        let refs = object::Storage::objects(repo, &TYPENAME, &root)?;
+        let mut tips: BTreeMap<_, _> = refs.iter().map(|r| (r.name.clone(), r.target.id)).collect();
+        let mut changed = BTreeSet::new();
+        for (remote, updates) in &self.tips {
+            let name = cob_with_namespace(remote, &TYPENAME, &root);
+            for update in updates.iter().filter(|u| u.refname() == &name) {
+                let name = name.to_ref_string();
+                let modified = match update {
+                    Update::Direct { target, .. } => tips.insert(name, *target) != Some(*target),
+                    Update::Prune { .. } => tips.remove(&name).is_some(),
+                };
+                if modified {
+                    changed.insert(*remote);
+                }
+            }
+        }
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let proposed = tips
+            .into_iter()
+            .map(|(name, id)| object::Reference {
+                name,
+                target: object::Commit { id },
+            })
+            .collect::<Vec<_>>()
+            .into();
+        let identity = object::collaboration::get_from_objects::<Identity, _>(
+            repo, &TYPENAME, &root, &proposed,
+        )
+        .map_err(radicle::cob::store::Error::from)
+        .map_err(storage::RepositoryError::from)?;
+        if !identity.is_some_and(|id| id.object.revision(&local).is_some_and(|r| r.is_accepted())) {
+            log::warn!(
+                "Ignoring identity updates for {} that would discard local revision {local}",
+                repo.id
+            );
+            // Keep each signed snapshot intact.
+            for remote in changed {
+                self.prune(&remote);
+                remotes.remove(&remote);
+            }
+        }
+        Ok(())
+    }
+
     /// Keep the author refs needed for reachability from surviving COB refs.
     fn preserve_cob_refs(
         &mut self,
@@ -466,9 +525,12 @@ impl FetchState {
             .canonical_rad_id()
             .ok_or(error::Protocol::MissingRadId)?;
         let local = repo.set_identity_head()?;
-        if local != advertised {
+        if repo.identity_doc_at(advertised).is_err() {
+            return Err(error::Protocol::UnverifiedIdentity { advertised, local });
+        }
+        if advertised != local {
             log::warn!(
-                "Cloned {} at locally verified identity {local}, which differs from the advertised identity {advertised}",
+                "Ignoring older advertised identity {advertised} for {}, using verified identity {local}",
                 repo.id
             );
         }
@@ -805,6 +867,9 @@ impl FetchState {
         // N.b. only apply to Git repository if there are enough valid
         // delegates that pass the threshold.
         if valid_delegates.len() >= threshold {
+            if let Some(local) = local {
+                self.preserve_identity(handle.repository(), local, &mut remotes)?;
+            }
             self.preserve_cob_refs(handle.repository(), *handle.local())?;
             let applied = repository::update(
                 handle.repository(),
@@ -897,10 +962,15 @@ where
                     .backend
                     .graph_ahead_behind(repository.into(), cached.into())
                 {
-                    Ok((ahead, behind)) => match (ahead, behind) {
-                        (0, _) => cached,
-                        _ => repository,
-                    },
+                    Ok((0, _)) => cached,
+                    Ok((_, behind)) => {
+                        let reason = if behind == 0 { "older" } else { "divergent" };
+                        log::warn!(
+                            "Ignoring {reason} advertised identity {cached} for {}, keeping {repository}",
+                            repo.id
+                        );
+                        repository
+                    }
                     Err(err) if err.code() == radicle::git::raw::ErrorCode::NotFound => repository,
                     Err(err) => {
                         return Err(error::Canonical::Graph(err));
