@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use radicle::cob::cache::COBS_DB_FILE;
@@ -15,8 +16,6 @@ use radicle::{Profile, Storage};
 use radicle_localtime::LocalTime;
 
 use radicle_node::test::node::{Node, NodeHandle};
-
-use crate::util::formula::formula;
 
 pub(crate) mod config {
     use super::*;
@@ -71,7 +70,8 @@ pub(crate) mod config {
 /// Test environment.
 pub struct Environment {
     tempdir: tempfile::TempDir,
-    users: usize,
+    pub(super) users: Vec<Alias>,
+    working_dirs: BTreeMap<Alias, PathBuf>,
 }
 
 impl Default for Environment {
@@ -85,7 +85,8 @@ impl Environment {
     pub fn new() -> Self {
         Self {
             tempdir: tempfile::TempDir::new().unwrap(),
-            users: 0,
+            users: Vec::new(),
+            working_dirs: BTreeMap::new(),
         }
     }
 
@@ -108,11 +109,28 @@ impl Environment {
         Home::new(self.unix_home(has_alias).join(".radicle")).unwrap()
     }
 
-    /// Path to the working directory of the user with the given alias.
-    /// Tests that need to act on multiple repositories should crate
+    /// Root of the user's workspace, unchanged by [`Self::cd`].
+    /// Tests that need to act on multiple repositories should create
     /// subdirectories within this directory.
     pub fn work(&self, has_alias: &impl HasAlias) -> PathBuf {
         self.unix_home(has_alias).join("work")
+    }
+
+    /// Starting directory for this user in subsequent examples.
+    pub fn cwd(&self, user: &impl HasAlias) -> PathBuf {
+        self.working_dirs
+            .get(user.alias())
+            .cloned()
+            .unwrap_or_else(|| self.work(user))
+    }
+
+    /// Change the user's starting directory. A `cd` in an example only
+    /// affects the remainder of that formula.
+    #[track_caller]
+    pub fn cd(&mut self, user: &impl HasAlias, path: impl AsRef<Path>) {
+        let path = self.cwd(user).join(path);
+        assert!(path.is_dir(), "expected a directory at {}", path.display());
+        self.working_dirs.insert(user.alias().clone(), path);
     }
 
     /// Create a new default configuration.
@@ -136,7 +154,7 @@ impl Environment {
     pub fn profile_with(&mut self, config: profile::Config) -> Profile {
         let alias = config.alias().clone();
         let home = self.rad_home(&alias);
-        let seed = radicle::crypto::Seed::new([!(self.users as u8); 32]);
+        let seed = radicle::crypto::Seed::new([!(self.users.len() as u8); 32]);
         let keypair = SigningKey::from_seed(seed);
         let public_key = keypair.public_key();
         let policies_db = home.node().join(POLICIES_DB_FILE);
@@ -176,7 +194,7 @@ impl Environment {
         keystore.store(&keypair, "radicle", None).unwrap();
 
         // Ensures that each user has a unique but deterministic public key.
-        self.users += 1;
+        self.users.push(alias);
 
         Profile {
             home,
@@ -234,29 +252,6 @@ impl Environment {
     /// directory returned by [`Environment::work`].
     pub fn repository(&self, has_alias: &impl HasAlias) -> (git::raw::Repository, git::raw::Oid) {
         radicle::test::fixtures::repository(self.work(has_alias).as_path())
-    }
-
-    // Convenience method for executing a test formula with standard configuration.
-    pub fn test(
-        &self,
-        test_file: &'static str,
-        subject: &impl HasAlias,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        formula(
-            self.work(subject).as_ref(),
-            PathBuf::from("examples").join(test_file.to_owned() + ".md"),
-        )?
-        .env("USER", subject.alias().as_ref())
-        .env("RAD_HOME", self.rad_home(subject).path().to_string_lossy())
-        .env(
-            "JJ_CONFIG",
-            self.unix_home(subject)
-                .join(".jjconfig.toml")
-                .to_string_lossy(),
-        )
-        .run()?;
-
-        Ok(())
     }
 
     /// Convenience method for executing multiple test formulas with standard configuration.

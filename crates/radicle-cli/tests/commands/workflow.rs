@@ -1,4 +1,3 @@
-use crate::test;
 use crate::util::environment::Environment;
 
 #[test]
@@ -17,36 +16,19 @@ fn rad_workflow() {
     bob.connect(&alice).converge([&alice]);
 
     environment.test("workflow/2-cloning", &bob).unwrap();
+    environment.cd(&bob, "heartwood");
+    environment
+        .tests(
+            ["workflow/3-issues", "workflow/4-patching-contributor"],
+            &bob,
+        )
+        .unwrap();
 
-    test(
-        "examples/workflow/3-issues.md",
-        environment.work(&bob).join("heartwood"),
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
+    environment
+        .test("workflow/5-patching-maintainer", &alice)
+        .unwrap();
 
-    test(
-        "examples/workflow/4-patching-contributor.md",
-        environment.work(&bob).join("heartwood"),
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
-
-    test(
-        "examples/workflow/5-patching-maintainer.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
-
-    test(
-        "examples/workflow/6-pulling-contributor.md",
-        environment.work(&bob).join("heartwood"),
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
+    environment
+        .test("workflow/6-pulling-contributor", &bob)
+        .unwrap();
 }

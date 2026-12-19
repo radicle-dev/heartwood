@@ -1,5 +1,5 @@
+use crate::program_reports_version;
 use crate::util::environment::Environment;
-use crate::{program_reports_version, test};
 use radicle::git;
 
 #[ignore = "the bare repository does not have a `rad` remote, and so it cannot determine the RID of the repository"]
@@ -15,19 +15,12 @@ fn rad_jj_bare() {
     let mut profile = environment.node("alice");
     let rid = profile.project("heartwood", "Radicle Heartwood Protocol & Stack");
 
-    test(
-        "examples/rad-init-existing-bare.md",
-        environment.work(&profile),
-        Some(&profile.home),
-        [(
-            "URL",
-            git::url::File::new(profile.storage.path())
-                .rid(rid)
-                .to_string()
-                .as_str(),
-        )],
-    )
-    .unwrap();
+    environment
+        .formula("rad-init-existing-bare")
+        .unwrap()
+        .env("URL", git::url::File::new(profile.storage.path()).rid(rid))
+        .run()
+        .unwrap();
 
     environment
         .tests(["jj-config", "jj-init-bare"], &profile)

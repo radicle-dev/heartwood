@@ -1,10 +1,7 @@
-use crate::test;
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 use radicle::node::Handle as _;
 use radicle::node::policy::Scope;
 use radicle::prelude::RepoId;
-use radicle::test::fixtures;
 use std::str::FromStr;
 
 #[test]
@@ -50,13 +47,7 @@ fn rad_patch_checkout_force() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -71,23 +62,11 @@ fn rad_patch_checkout_force() {
     )
     .unwrap();
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-patch-checkout-force.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-patch-checkout-force")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -160,13 +139,7 @@ fn rad_patch_delete() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -185,23 +158,9 @@ fn rad_patch_delete() {
     )
     .unwrap();
 
-    formula(&environment.tempdir(), "examples/rad-patch-delete.md")
+    environment
+        .formula("rad-patch-delete")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "seed",
-            environment.work(&seed),
-            [("RAD_HOME", seed.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -215,38 +174,21 @@ fn rad_push_and_pull_patches() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
 
     bob.connect(&alice).converge([&alice]);
     bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-push-and-pull-patches.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob).join("heartwood"),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-push-and-pull-patches")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -262,19 +204,11 @@ fn rad_patch_fetch_1() {
 
     bob.connect(&alice).converge([&alice]);
     bob.clone(rid, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
 
-    formula(&environment.tempdir(), "examples/rad-patch-fetch-1.md")
+    environment
+        .formula("rad-patch-fetch-1")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -304,18 +238,9 @@ fn rad_patch_pull_update() {
 
     bob.connect(&alice).converge([&alice]);
 
-    formula(&environment.tempdir(), "examples/rad-patch-pull-update.md")
+    environment
+        .formula("rad-patch-pull-update")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            bob.home.path(),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -335,21 +260,14 @@ fn rad_patch_open_explore() {
         ..environment.config("bob")
     });
     let mut bob = radicle_node::test::node::Node::new(bob).spawn();
-    let working = environment.tempdir().join("working");
 
-    fixtures::repository(&working);
+    environment.repository(&bob);
 
     bob.connect(&seed);
-    bob.init("heartwood", "", &working).unwrap();
+    bob.init("heartwood", "", environment.work(&bob)).unwrap();
     bob.converge([&seed]);
 
-    test(
-        "examples/rad-patch-open-explore.md",
-        &working,
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-patch-open-explore", &bob).unwrap();
 }
 
 #[test]
@@ -400,36 +318,18 @@ fn rad_patch_merge_on_first_push() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
 
     bob.connect(&alice).converge([&alice]);
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-patch-merge-on-first-push.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-patch-merge-on-first-push")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -456,13 +356,7 @@ fn rad_patch_merge_unauthorized_branch() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -470,23 +364,11 @@ fn rad_patch_merge_unauthorized_branch() {
     bob.handle.seed(acme, Scope::All).unwrap();
     alice.connect(&bob).converge([&bob]);
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-patch-merge-unauthorized-branch.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-patch-merge-unauthorized-branch")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]

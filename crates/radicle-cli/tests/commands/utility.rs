@@ -6,9 +6,7 @@ use radicle::node::{Alias, Handle as _};
 use radicle::prelude::RepoId;
 use radicle::profile;
 
-use crate::test;
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 
 #[test]
 fn rad_inspect() {
@@ -21,14 +19,13 @@ fn rad_inspect() {
         .tests(["rad-init", "rad-inspect"], &profile)
         .unwrap();
 
-    // NOTE: The next test runs without $RAD_HOME set.
-    test(
-        "examples/rad-inspect-noauth.md",
-        environment.work(&profile),
-        None,
-        [],
-    )
-    .unwrap();
+    // Inspect the same working copy with an empty Radicle home.
+    environment
+        .formula("rad-inspect-noauth")
+        .unwrap()
+        .env("RAD_HOME", environment.tempdir().join(".radicle").display())
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -50,15 +47,8 @@ fn rad_config() {
         ],
         ..profile::Config::new(alias)
     });
-    let working = tempfile::tempdir().unwrap();
 
-    test(
-        "examples/rad-config.md",
-        working.path(),
-        Some(&profile.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-config", &profile).unwrap();
 }
 
 #[test]
@@ -77,18 +67,11 @@ fn rad_clean() {
     let alice = environment.node("alice");
     let bob = environment.node("bob");
     let eve = environment.node("eve");
-    let working = environment.tempdir().join("working");
 
     // Set up a test project.
     let acme = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
-    radicle::test::fixtures::repository(working.join("acme"));
-    test(
-        "examples/rad-init.md",
-        working.join("acme"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.repository(&alice);
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -109,25 +92,7 @@ fn rad_clean() {
     alice.has_remote_of(&acme, &bob.id);
     eve.has_remote_of(&acme, &alice.id);
 
-    formula(&environment.tempdir(), "examples/rad-clean.md")
-        .unwrap()
-        .home(
-            "alice",
-            working.join("acme"),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            working.join("bob"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "eve",
-            working.join("eve"),
-            [("RAD_HOME", eve.home.path().display())],
-        )
-        .run()
-        .unwrap();
+    environment.formula("rad-clean").unwrap().run().unwrap();
 }
 
 #[test]
@@ -137,9 +102,8 @@ fn rad_self() {
         external_addresses: vec!["seed.alice.acme:8776".parse().unwrap()],
         ..radicle::node::Config::test(Alias::new("alice"))
     });
-    let working = environment.tempdir().join("working");
 
-    test("examples/rad-self.md", working, Some(&alice.home), []).unwrap();
+    environment.test("rad-self", &alice).unwrap();
 }
 
 #[test]
@@ -149,7 +113,9 @@ fn rad_help() {
 
 #[test]
 fn rad_auth() {
-    test("examples/rad-auth.md", std::path::Path::new("."), None, []).unwrap();
+    Environment::new()
+        .test("rad-auth", &Alias::new("alice"))
+        .unwrap();
 }
 
 #[test]
@@ -168,20 +134,14 @@ fn rad_key_mismatch() {
 
 #[test]
 fn rad_auth_errors() {
-    test(
-        "examples/rad-auth-errors.md",
-        std::path::Path::new("."),
-        None,
-        [],
-    )
-    .unwrap();
+    Environment::new()
+        .test("rad-auth-errors", &Alias::new("alice"))
+        .unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn rad_diff() {
-    use radicle::test::fixtures;
-
     if std::env::consts::OS == "macos" {
         // macOS's `sed` requires an argument for `-i`, which we don't provide
         // in the example. Providing it makes the test fail on Linux.
@@ -189,11 +149,10 @@ fn rad_diff() {
         return;
     }
 
-    let tmp = tempfile::tempdir().unwrap();
-
-    fixtures::repository(&tmp);
-
-    test("examples/rad-diff.md", tmp, None, []).unwrap();
+    let environment = Environment::new();
+    let alice = Alias::new("alice");
+    environment.repository(&alice);
+    environment.test("rad-diff", &alice).unwrap();
 }
 
 #[test]
@@ -220,21 +179,12 @@ fn rad_fork() {
 #[test]
 fn framework_home() {
     let mut environment = Environment::new();
-    let alice = environment.node("alice");
-    let bob = environment.node("bob");
+    environment.profile("alice");
+    environment.profile("bob");
 
-    formula(&environment.tempdir(), "examples/framework/home.md")
+    environment
+        .formula("framework/home")
         .unwrap()
-        .home(
-            "alice",
-            alice.home.path(),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            bob.home.path(),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }

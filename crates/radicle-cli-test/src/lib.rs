@@ -94,6 +94,8 @@ impl TestRun {
         self.home
             .envs
             .iter()
+            // Argument expansion and the command must see the same overrides.
+            .filter(|(key, _)| !self.env.contains_key(*key))
             .chain(self.env.iter())
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
             .chain(Some((
@@ -127,7 +129,7 @@ impl<'a> TestRunner<'a> {
         let mut env = self.formula.env.clone();
         env.extend(test.env.clone());
 
-        if let Some(ref h) = test.home {
+        if let Some(h) = test.home.as_ref().or(self.formula.default_user.as_ref()) {
             if let Some(home) = self.homes.get(h) {
                 env.insert("USER".to_owned(), h.to_owned());
                 return TestRun {
@@ -163,6 +165,8 @@ pub struct TestFormula {
     cwd: PathBuf,
     /// User homes.
     homes: HashMap<String, Home>,
+    /// Registered user to run unnamed blocks as.
+    default_user: Option<String>,
     /// Environment to pass to the test.
     env: HashMap<String, String>,
     /// Tests to run.
@@ -175,11 +179,8 @@ impl TestFormula {
     #[must_use]
     pub fn new(cwd: PathBuf) -> Self {
         Self {
-            cwd: cwd.clone(),
-            env: HashMap::new(),
-            homes: HashMap::new(),
-            tests: Vec::new(),
-            subs: Redactions::new(),
+            cwd,
+            ..Self::default()
         }
     }
 
@@ -231,6 +232,14 @@ impl TestFormula {
 
     pub fn env(&mut self, key: impl ToString, val: impl ToString) -> &mut Self {
         self.env.insert(key.to_string(), val.to_string());
+        self
+    }
+
+    /// Run unnamed blocks as this user, sharing the working directory
+    /// and environment of blocks explicitly marked with `~user`.
+    /// Register the user with [`Self::home`] before running the formula.
+    pub fn default_user(&mut self, user: impl ToString) -> &mut Self {
+        self.default_user = Some(user.to_string());
         self
     }
 
@@ -626,6 +635,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn default_user_shares_state_with_named_blocks() {
+        let mut formula = TestFormula::new("root".into());
+        formula
+            .home("alice", "alice", [("COLOR", "blue")])
+            .home("bob", "bob", [("COLOR", "green")])
+            .default_user("alice");
+
+        let unnamed = Test::default();
+        let alice = Test {
+            home: Some("alice".into()),
+            env: HashMap::from([("COLOR".into(), "red".into())]),
+            ..Test::default()
+        };
+        let bob = Test {
+            home: Some("bob".into()),
+            ..Test::default()
+        };
+        let mut runner = TestRunner::new(&formula);
+        let mut run = runner.run(&unnamed);
+        let env = run.envs().collect::<HashMap<_, _>>();
+        assert_eq!(env.get("USER").map(String::as_str), Some("alice"));
+        assert_eq!(env.get("COLOR").map(String::as_str), Some("blue"));
+        run.cd(run.path().join("src"));
+        runner.finish(run);
+
+        let run = runner.run(&bob);
+        let env = run.envs().collect::<HashMap<_, _>>();
+        assert_eq!(env.get("USER").map(String::as_str), Some("bob"));
+        assert_eq!(env.get("COLOR").map(String::as_str), Some("green"));
+        assert_eq!(run.path(), Path::new("bob"));
+        runner.finish(run);
+
+        let run = runner.run(&alice);
+        assert_eq!(run.path(), Path::new("alice/src"));
+        assert_eq!(run.envs().find(|(k, _)| k == "COLOR").unwrap().1, "red");
+        runner.finish(run);
+
+        let run = runner.run(&unnamed);
+        assert_eq!(run.path(), Path::new("alice/src"));
+        assert_eq!(run.envs().find(|(k, _)| k == "COLOR").unwrap().1, "blue");
+    }
+
+    #[test]
     fn parse() {
         let input = r#"
 Let's try to track @dave and @sean:
@@ -656,6 +708,7 @@ $ rad sync
             .unwrap();
 
         let expected = TestFormula {
+            default_user: None,
             homes: HashMap::new(),
             cwd: cwd.clone(),
             env: HashMap::new(),

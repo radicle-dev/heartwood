@@ -6,36 +6,21 @@ use radicle::node::policy::Scope;
 use radicle::prelude::RepoId;
 use radicle::storage::{ReadStorage as _, RemoteRepository as _};
 
-use crate::test;
-use crate::util::{environment::Environment, formula::formula};
+use crate::util::environment::Environment;
 
 #[test]
 fn rad_sync_without_node() {
     let mut environment = Environment::new();
-    let alice = environment.seed("alice");
-    let bob = environment.seed("bob");
+    environment.seed("alice");
+    environment.seed("bob");
     let mut eve = environment.seed("eve");
 
     let rid = RepoId::from_urn("rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5").unwrap();
     eve.policies.seed(&rid, Scope::All).unwrap();
 
-    formula(&environment.tempdir(), "examples/rad-sync-without-node.md")
+    environment
+        .formula("rad-sync-without-node")
         .unwrap()
-        .home(
-            "alice",
-            alice.home.path(),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            bob.home.path(),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "eve",
-            eve.home.path(),
-            [("RAD_HOME", eve.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -64,21 +49,14 @@ fn rad_fetch() {
 #[test]
 fn rad_sync() {
     let mut environment = Environment::new();
-    let working = environment.tempdir().join("working");
     let alice = environment.seed("alice");
     let bob = environment.seed("bob");
     let eve = environment.seed("eve");
     let acme = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
 
-    radicle::test::fixtures::repository(working.join("acme"));
+    environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        working.join("acme"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -96,13 +74,7 @@ fn rad_sync() {
     alice.is_synced_with(&acme, &eve.id);
     alice.is_synced_with(&acme, &bob.id);
 
-    test(
-        "examples/rad-sync.md",
-        working.join("acme"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-sync", &alice).unwrap();
 }
 
 #[test]

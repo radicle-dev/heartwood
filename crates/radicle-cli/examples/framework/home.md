@@ -8,23 +8,23 @@ $ touch file.bin
 $ rad self --did
 did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
 $ pwd
-[..]/bob/.radicle
+[..]/bob/work
 $ mkdir src
 $ cd src
 $ pwd
-[..]/bob/.radicle/src
+[..]/bob/work/src
 ```
 
 ``` ~alice
 $ rad self --did
 did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
 $ pwd
-[..]/alice/.radicle
+[..]/alice/work
 ```
 
 ``` ~bob
 $ pwd
-[..]/bob/.radicle/src
+[..]/bob/work/src
 ```
 
 ```

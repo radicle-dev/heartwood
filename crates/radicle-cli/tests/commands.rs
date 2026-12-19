@@ -1,17 +1,14 @@
 use core::panic;
-use std::path::Path;
 use std::str::FromStr;
 
 use radicle::node::{Alias, Handle as _};
 use radicle::prelude::RepoId;
-use radicle::profile::Home;
 
 #[allow(unused_imports)]
 use radicle_log::test::Logger;
 
 mod util;
 use util::environment::Environment;
-use util::formula::formula;
 
 mod commands {
     mod checkout;
@@ -33,37 +30,6 @@ mod commands {
     mod utility;
     mod watch;
     mod workflow;
-}
-
-/// Run a CLI test file.
-pub(crate) fn test<'a>(
-    test: impl AsRef<Path>,
-    cwd: impl AsRef<Path>,
-    home: Option<&Home>,
-    envs: impl IntoIterator<Item = (&'a str, &'a str)>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let tmp = tempfile::tempdir().unwrap();
-
-    let (unix_home, rad_home) = if let Some(home) = home {
-        let unix_home = home.path().to_path_buf();
-        let unix_home = unix_home.parent().unwrap().to_path_buf();
-        (unix_home, home.path().to_path_buf())
-    } else {
-        let mut rad_home = tmp.path().to_path_buf();
-        rad_home.push(".radicle");
-        (tmp.path().to_path_buf(), rad_home)
-    };
-
-    formula(cwd.as_ref(), test)?
-        .env("RAD_HOME", rad_home.to_string_lossy())
-        .env(
-            "JJ_CONFIG",
-            unix_home.join(".jjconfig.toml").to_string_lossy(),
-        )
-        .envs(envs)
-        .run()?;
-
-    Ok(())
 }
 
 /// A utility to check that some program can be executed with a `--version`
@@ -105,18 +71,11 @@ fn rad_remote() {
     let alice = environment.relay("alice");
     let bob = environment.relay("bob");
     let eve = environment.relay("eve");
-    let home = alice.home.clone();
     let rid = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
     // Set up a test repository.
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -140,11 +99,5 @@ fn rad_remote() {
     eve.fork(rid, eve.home.path()).unwrap();
     alice.has_remote_of(&rid, &eve.id);
 
-    test(
-        "examples/rad-remote.md",
-        environment.work(&alice),
-        Some(&home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-remote", &alice).unwrap();
 }

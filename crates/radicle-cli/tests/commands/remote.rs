@@ -3,7 +3,6 @@ use std::str::FromStr as _;
 use radicle::node::{Alias, Handle as _};
 use radicle::prelude::RepoId;
 
-use crate::test;
 use crate::util::environment::Environment;
 
 #[test]
@@ -12,18 +11,11 @@ fn rad_remote() {
     let alice = environment.relay("alice");
     let bob = environment.relay("bob");
     let eve = environment.relay("eve");
-    let home = alice.home.clone();
     let rid = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
     // Set up a test repository.
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -47,11 +39,5 @@ fn rad_remote() {
     eve.fork(rid, eve.home.path()).unwrap();
     alice.has_remote_of(&rid, &eve.id);
 
-    test(
-        "examples/rad-remote.md",
-        environment.work(&alice),
-        Some(&home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-remote", &alice).unwrap();
 }

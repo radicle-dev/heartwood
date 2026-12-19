@@ -1,6 +1,4 @@
-use crate::test;
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 use radicle::prelude::RepoId;
 use radicle::test::fixtures;
 use std::str::FromStr;
@@ -14,33 +12,19 @@ fn git_push_diverge() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
 
     bob.connect(&alice).converge([&alice]);
     bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
 
-    formula(&environment.tempdir(), "examples/git/git-push-diverge.md")
+    environment
+        .formula("git/git-push-diverge")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -57,13 +41,7 @@ fn git_push_converge() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -72,38 +50,18 @@ fn git_push_converge() {
     bob.connect(&alice).connect(&eve).converge([&alice]);
     eve.connect(&alice).converge([&alice]);
     bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
     eve.fork(acme, environment.work(&eve)).unwrap();
+    environment.cd(&eve, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
     alice.has_remote_of(&acme, &eve.id);
 
-    fs::write(
-        environment.work(&bob).join("heartwood").join("README"),
-        "Hello\n",
-    )
-    .unwrap();
-    fs::write(
-        environment.work(&eve).join("heartwood").join("README"),
-        "Hello, world!\n",
-    )
-    .unwrap();
+    fs::write(environment.cwd(&bob).join("README"), "Hello\n").unwrap();
+    fs::write(environment.cwd(&eve).join("README"), "Hello, world!\n").unwrap();
 
-    formula(&environment.tempdir(), "examples/git/git-push-converge.md")
+    environment
+        .formula("git/git-push-converge")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "eve",
-            environment.work(&eve).join("heartwood"),
-            [("RAD_HOME", eve.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -117,33 +75,19 @@ fn git_push_amend() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
 
     bob.connect(&alice).converge([&alice]);
     bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
 
-    formula(&environment.tempdir(), "examples/git/git-push-amend.md")
+    environment
+        .formula("git/git-push-amend")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -162,33 +106,19 @@ fn git_push_rollback() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
 
     bob.connect(&alice).converge([&alice]);
     bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
 
-    formula(&environment.tempdir(), "examples/git/git-push-rollback.md")
+    environment
+        .formula("git/git-push-rollback")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -201,13 +131,7 @@ fn git_push_and_fetch() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -235,28 +159,9 @@ fn git_tag() {
 
     bob.connect(&alice).converge([&alice]);
 
-    test(
-        "examples/rad-clone.md",
-        environment.work(&bob),
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone", &bob).unwrap();
 
-    formula(&environment.tempdir(), "examples/git/git-tag.md")
-        .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .run()
-        .unwrap();
+    environment.formula("git/git-tag").unwrap().run().unwrap();
 }
 
 #[test]
@@ -269,13 +174,7 @@ fn git_push_canonical_lightweight_tags() {
 
     fixtures::repository(environment.work(&alice));
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -284,23 +183,11 @@ fn git_push_canonical_lightweight_tags() {
     bob.clone(rid, environment.work(&bob)).unwrap();
     // Alice must see Bob as a seed before `git push` tries to sync.
     alice.routes_to(&[(rid, bob.id)]);
-    formula(
-        &environment.tempdir(),
-        "examples/git/git-push-canonical-lightweight-tags.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("git/git-push-canonical-lightweight-tags")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 /// This test exercises a large surface of the "Canonical References" feature:
@@ -317,13 +204,7 @@ fn git_push_canonical() {
 
     fixtures::repository(environment.work(&alice));
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -332,57 +213,21 @@ fn git_push_canonical() {
     bob.clone(rid, environment.work(&bob)).unwrap();
     // Alice must see Bob as a seed before `git push` tries to sync.
     alice.routes_to(&[(rid, bob.id)]);
-    formula(
-        &environment.tempdir(),
-        "examples/git/git-push-canonical-annotated-tags.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("git/git-push-canonical-annotated-tags")
+        .unwrap()
+        .run()
+        .unwrap();
 
-    formula(
-        &environment.tempdir(),
-        "examples/git/git-push-canonical-branch.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("git/git-push-canonical-branch")
+        .unwrap()
+        .run()
+        .unwrap();
 
-    formula(
-        &environment.tempdir(),
-        "examples/git/git-push-canonical-symbolic-ref.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("git/git-push-canonical-symbolic-ref")
+        .unwrap()
+        .run()
+        .unwrap();
 }

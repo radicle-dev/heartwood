@@ -1,6 +1,4 @@
-use crate::test;
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 use radicle::node::DEFAULT_TIMEOUT;
 use radicle::node::Event;
 use radicle::node::policy::Scope;
@@ -19,13 +17,7 @@ fn rad_id() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let bob = bob.spawn();
@@ -46,13 +38,7 @@ fn rad_id() {
         )
         .unwrap();
 
-    test(
-        "examples/rad-id.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-id", &alice).unwrap();
 }
 
 #[test]
@@ -65,13 +51,7 @@ fn rad_id_threshold() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut seed = seed.spawn();
@@ -91,23 +71,9 @@ fn rad_id_threshold() {
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
 
-    formula(&environment.tempdir(), "examples/rad-id-threshold.md")
+    environment
+        .formula("rad-id-threshold")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "seed",
-            environment.work(&seed),
-            [("RAD_HOME", seed.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -121,13 +87,7 @@ fn rad_id_threshold_soft_fork() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -143,23 +103,11 @@ fn rad_id_threshold_soft_fork() {
         )
         .unwrap();
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-id-threshold-soft-fork.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-id-threshold-soft-fork")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -177,13 +125,7 @@ fn rad_id_multi_delegate() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -206,18 +148,9 @@ fn rad_id_multi_delegate() {
     alice.is_synced_with(&acme, &bob.id);
 
     // TODO: Have formula with two connected nodes and a tracked project.
-    formula(&environment.tempdir(), "examples/rad-id-multi-delegate.md")
+    environment
+        .formula("rad-id-multi-delegate")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }
@@ -231,13 +164,7 @@ fn rad_id_unauthorized_delegate() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -253,23 +180,11 @@ fn rad_id_unauthorized_delegate() {
     )
     .unwrap();
 
-    formula(
-        &environment.tempdir(),
-        "examples/rad-id-unauthorized-delegate.md",
-    )
-    .unwrap()
-    .home(
-        "alice",
-        environment.work(&alice),
-        [("RAD_HOME", alice.home.path().display())],
-    )
-    .home(
-        "bob",
-        environment.work(&bob),
-        [("RAD_HOME", bob.home.path().display())],
-    )
-    .run()
-    .unwrap();
+    environment
+        .formula("rad-id-unauthorized-delegate")
+        .unwrap()
+        .run()
+        .unwrap();
 }
 
 #[test]
@@ -285,13 +200,7 @@ fn rad_id_collaboration() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -333,23 +242,9 @@ fn rad_id_collaboration() {
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
 
-    formula(&environment.tempdir(), "examples/rad-id-collaboration.md")
+    environment
+        .formula("rad-id-collaboration")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .home(
-            "eve",
-            environment.work(&eve),
-            [("RAD_HOME", eve.home.path().display())],
-        )
         .run()
         .unwrap();
 
@@ -386,13 +281,7 @@ fn rad_id_conflict() {
 
     environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let bob = bob.spawn();
@@ -403,18 +292,9 @@ fn rad_id_conflict() {
     bob.announce(acme, 2, bob.home.path()).unwrap();
     alice.has_remote_of(&acme, &bob.id);
 
-    formula(&environment.tempdir(), "examples/rad-id-conflict.md")
+    environment
+        .formula("rad-id-conflict")
         .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
         .run()
         .unwrap();
 }

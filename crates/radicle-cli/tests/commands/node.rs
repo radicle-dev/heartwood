@@ -1,4 +1,3 @@
-use crate::test;
 use crate::util::environment::Environment;
 use radicle::node::Address;
 use radicle::node::PROTOCOL_VERSION;
@@ -6,7 +5,6 @@ use radicle::node::UserAgent;
 use radicle::node::address::Store as _;
 use radicle::node::config::DefaultSeedingPolicy;
 use radicle::node::{Alias, Handle as _};
-use radicle::test::fixtures;
 use radicle_localtime::LocalTime;
 use std::net;
 use std::str::FromStr;
@@ -89,24 +87,11 @@ fn rad_node() {
         seeding_policy: DefaultSeedingPolicy::Block,
         ..radicle::node::Config::test(Alias::new("alice"))
     });
-    let working = tempfile::tempdir().unwrap();
     let alice = alice.spawn();
 
-    fixtures::repository(working.path().join("alice"));
+    environment.repository(&alice);
 
-    test(
-        "examples/rad-init-sync-not-connected.md",
-        working.path().join("alice"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
-
-    test(
-        "examples/rad-node.md",
-        working.path().join("alice"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment
+        .tests(["rad-init-sync-not-connected", "rad-node"], &alice)
+        .unwrap();
 }

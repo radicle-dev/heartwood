@@ -1,5 +1,4 @@
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 use radicle::test::fixtures;
 
 #[test]
@@ -19,18 +18,5 @@ fn rad_inbox() {
     bob.clone(rid1, environment.work(&bob)).unwrap();
     bob.clone(rid2, environment.work(&bob)).unwrap();
 
-    formula(&environment.tempdir(), "examples/rad-inbox.md")
-        .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .run()
-        .unwrap();
+    environment.formula("rad-inbox").unwrap().run().unwrap();
 }

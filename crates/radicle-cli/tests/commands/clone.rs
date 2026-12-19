@@ -1,4 +1,3 @@
-use crate::test;
 use crate::util::environment::Environment;
 use radicle::node;
 use radicle::node::PROTOCOL_VERSION;
@@ -18,7 +17,6 @@ fn rad_clone() {
     let mut environment = Environment::new();
     let mut alice = environment.node("alice");
     let bob = environment.node("bob");
-    let working = environment.tempdir().join("working");
 
     // Set up a test project.
     let acme = alice.project("heartwood", "Radicle Heartwood Protocol & Stack");
@@ -30,7 +28,7 @@ fn rad_clone() {
 
     bob.connect(&alice).converge([&alice]);
 
-    test("examples/rad-clone.md", working, Some(&bob.home), []).unwrap();
+    environment.test("rad-clone", &bob).unwrap();
 }
 
 #[test]
@@ -38,7 +36,6 @@ fn rad_clone_bare() {
     let mut environment = Environment::new();
     let mut alice = environment.node("alice");
     let bob = environment.node("bob");
-    let working = environment.tempdir().join("working");
 
     // Set up a test project.
     let acme = alice.project("heartwood", "Radicle Heartwood Protocol & Stack");
@@ -50,7 +47,7 @@ fn rad_clone_bare() {
 
     bob.connect(&alice).converge([&alice]);
 
-    test("examples/rad-clone-bare.md", working, Some(&bob.home), []).unwrap();
+    environment.test("rad-clone-bare", &bob).unwrap();
 }
 
 #[test]
@@ -58,7 +55,6 @@ fn rad_clone_directory() {
     let mut environment = Environment::new();
     let mut alice = environment.node("alice");
     let bob = environment.node("bob");
-    let working = environment.tempdir().join("working");
 
     // Set up a test project.
     let acme = alice.project("heartwood", "Radicle Heartwood Protocol & Stack");
@@ -70,13 +66,7 @@ fn rad_clone_directory() {
 
     bob.connect(&alice).converge([&alice]);
 
-    test(
-        "examples/rad-clone-directory.md",
-        working,
-        Some(&bob.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-directory", &bob).unwrap();
 }
 
 #[test]
@@ -103,13 +93,7 @@ fn rad_clone_all() {
     bob.has_remote_of(&acme, &alice.id);
     alice.has_remote_of(&acme, &bob.id);
 
-    test(
-        "examples/rad-clone-all.md",
-        environment.work(&eve),
-        Some(&eve.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-all", &eve).unwrap();
     eve.has_remote_of(&acme, &bob.id);
 }
 
@@ -163,19 +147,12 @@ fn rad_clone_partial_fail() {
     bob.storage.repository(acme).unwrap().remove().unwrap(); // Cause the fetch from Bob to fail.
     bob.storage.temporary_repository(acme).ok(); // Prevent repo from being re-fetched.
 
-    test(
-        "examples/rad-clone-partial-fail.md",
-        environment.work(&eve),
-        Some(&eve.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-partial-fail", &eve).unwrap();
 }
 
 #[test]
 fn rad_clone_connect() {
     let mut environment = Environment::new();
-    let working = environment.tempdir().join("working");
     let alice = environment.node("alice");
     let bob = environment.node("bob");
     let mut eve = environment.node("eve");
@@ -183,15 +160,9 @@ fn rad_clone_connect() {
     let ua = UserAgent::default();
     let now = LocalTime::now().into();
 
-    radicle::test::fixtures::repository(working.join("acme"));
+    environment.repository(&alice);
 
-    test(
-        "examples/rad-init.md",
-        working.join("acme"),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-init", &alice).unwrap();
 
     let mut alice = alice.spawn();
     let mut bob = bob.spawn();
@@ -248,30 +219,17 @@ fn rad_clone_connect() {
     eve.routes_to(&[(acme, alice.id), (acme, bob.id)]);
     alice.routes_to(&[(acme, alice.id), (acme, bob.id)]);
 
-    test(
-        "examples/rad-clone-connect.md",
-        working.join("acme"),
-        Some(&eve.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-connect", &eve).unwrap();
 }
 
 #[test]
 fn rad_clone_unknown() {
     let mut environment = Environment::new();
     let alice = environment.node("alice");
-    let working = environment.tempdir().join("working");
 
     let alice = alice.spawn();
 
-    test(
-        "examples/rad-clone-unknown.md",
-        working,
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-unknown", &alice).unwrap();
 }
 
 #[test]
@@ -300,18 +258,11 @@ fn clone_without_seeds() {
 fn rad_clone_scope() {
     let mut environment = Environment::new();
     let mut alice = environment.node("alice");
-    let working = environment.tempdir().join("working");
 
     let rid = alice.project("heartwood", "Radicle Heartwood Protocol & Stack");
 
     let mut alice = alice.spawn();
     alice.handle.unseed(rid).unwrap();
 
-    test(
-        "examples/rad-clone-scope.md",
-        working,
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-clone-scope", &alice).unwrap();
 }

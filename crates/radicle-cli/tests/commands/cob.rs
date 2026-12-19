@@ -1,10 +1,8 @@
 use std::path::Path;
 
-use crate::test;
 use crate::util::environment::Environment;
 use radicle::cob::store::access::{ReadOnly, WriteAs};
 use radicle::node::Handle;
-use radicle::test::fixtures;
 
 #[test]
 fn rad_cob_update() {
@@ -13,27 +11,7 @@ fn rad_cob_update() {
 
 #[test]
 fn rad_cob_update_identity() {
-    let mut environment = Environment::new();
-    let profile = environment.profile("alice");
-    let working = environment.tempdir().join("working");
-    let home = &profile.home;
-
-    let base = Path::new(env!("CARGO_MANIFEST_DIR"));
-
-    std::fs::create_dir_all(base).unwrap();
-    std::fs::create_dir_all(working.clone()).unwrap();
-
-    // Set up a test repository.
-    fixtures::repository(&working);
-
-    test("examples/rad-init.md", &working, Some(home), []).unwrap();
-    test(
-        "examples/rad-cob-update-identity.md",
-        &working,
-        Some(home),
-        [],
-    )
-    .unwrap();
+    Environment::alice(["rad-init", "rad-cob-update-identity"]);
 }
 
 #[test]
@@ -48,25 +26,18 @@ fn rad_cob_multiset() {
 
     let mut environment = Environment::new();
     let profile = environment.profile("alice");
-    let home = &profile.home;
-    let working = environment.tempdir().join("working");
-
-    let base = Path::new(env!("CARGO_MANIFEST_DIR"));
-    std::fs::create_dir_all(base).unwrap();
-    std::fs::create_dir_all(working.clone()).unwrap();
+    environment.repository(&profile);
 
     // Copy over the script that implements the multiset COB.
     std::fs::copy(
-        base.join("examples").join("rad-cob-multiset"),
-        working.join("rad-cob-multiset"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/rad-cob-multiset"),
+        environment.work(&profile).join("rad-cob-multiset"),
     )
     .unwrap();
 
-    // Set up a test repository.
-    fixtures::repository(&working);
-
-    test("examples/rad-init.md", &working, Some(home), []).unwrap();
-    test("examples/rad-cob-multiset.md", &working, Some(home), []).unwrap();
+    environment
+        .tests(["rad-init", "rad-cob-multiset"], &profile)
+        .unwrap();
 }
 
 #[test]

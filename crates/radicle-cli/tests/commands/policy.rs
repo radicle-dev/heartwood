@@ -1,4 +1,3 @@
-use crate::test;
 use crate::util::environment::Environment;
 use radicle::node;
 use radicle::node::Alias;
@@ -27,26 +26,19 @@ fn rad_seed_many() {
 
     bob.connect(&alice).converge([&alice]);
 
-    test(
-        "examples/rad-seed-many.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-seed-many", &alice).unwrap();
 }
 
 #[test]
 fn rad_unseed() {
     let mut environment = Environment::new();
     let mut alice = environment.node("alice");
-    let working = tempfile::tempdir().unwrap();
 
     // Set up a test project.
     alice.project("heartwood", "Radicle Heartwood Protocol & Stack");
     let alice = alice.spawn();
 
-    test("examples/rad-unseed.md", working, Some(&alice.home), []).unwrap();
+    environment.test("rad-unseed", &alice).unwrap();
 }
 
 #[test]
@@ -59,13 +51,7 @@ fn rad_unseed_many() {
     alice.project("nixpkgs", "Home for Nix Packages");
     let alice = alice.spawn();
 
-    test(
-        "examples/rad-unseed-many.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment.test("rad-unseed-many", &alice).unwrap();
 }
 
 #[test]
@@ -75,9 +61,8 @@ fn rad_block() {
         seeding_policy: DefaultSeedingPolicy::permissive(),
         ..radicle::node::Config::test(Alias::new("alice"))
     });
-    let working = tempfile::tempdir().unwrap();
 
-    test("examples/rad-block.md", working, Some(&alice.home), []).unwrap();
+    environment.test("rad-block", &alice).unwrap();
 }
 
 #[test]
@@ -92,11 +77,7 @@ fn rad_seed_policy_allow_no_scope() {
 
     let alice = alice.spawn();
 
-    test(
-        "examples/rad-seed-policy-allow-no-scope.md",
-        environment.work(&alice),
-        Some(&alice.home),
-        [],
-    )
-    .unwrap();
+    environment
+        .test("rad-seed-policy-allow-no-scope", &alice)
+        .unwrap();
 }

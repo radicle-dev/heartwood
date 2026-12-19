@@ -1,5 +1,4 @@
 use crate::util::environment::Environment;
-use crate::util::formula::formula;
 
 #[test]
 fn rad_watch() {
@@ -14,19 +13,7 @@ fn rad_watch() {
 
     bob.connect(&alice).converge([&alice]);
     bob.clone(rid, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
 
-    formula(&environment.tempdir(), "examples/rad-watch.md")
-        .unwrap()
-        .home(
-            "alice",
-            environment.work(&alice),
-            [("RAD_HOME", alice.home.path().display())],
-        )
-        .home(
-            "bob",
-            environment.work(&bob).join("heartwood"),
-            [("RAD_HOME", bob.home.path().display())],
-        )
-        .run()
-        .unwrap();
+    environment.formula("rad-watch").unwrap().run().unwrap();
 }
