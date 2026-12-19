@@ -1,4 +1,6 @@
-use std::borrow::Cow;
+mod capture;
+mod syntax;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -6,7 +8,7 @@ use std::sync;
 use std::{env, fs, io, mem};
 
 use snapbox::cmd::{Command, OutputAssert};
-use snapbox::{Assert, Redactions};
+use snapbox::{Assert, IntoData, Redactions};
 use thiserror::Error;
 
 const CARGO_TARGET_DIR_DIRNAME: &str = "target";
@@ -20,6 +22,16 @@ static BUILD: sync::Once = sync::Once::new();
 pub enum Error {
     #[error("parsing failed")]
     Parse,
+    #[error("{path}:{line}: {message}")]
+    Placeholder {
+        path: PathBuf,
+        line: usize,
+        message: String,
+    },
+    #[error("invalid pattern {name:?}: {message}")]
+    Pattern { name: String, message: String },
+    #[error("invalid binding {name:?}: {message}")]
+    Binding { name: String, message: String },
     #[error("invalid file path: {0:?}")]
     InvalidFilePath(String),
     #[error("unknown home {0:?}")]
@@ -28,8 +40,6 @@ pub enum Error {
     TestNotFound(PathBuf),
     #[error("i/o: {0}")]
     Io(#[from] io::Error),
-    #[error("snapbox: {0}")]
-    Snapbox(#[from] snapbox::assert::Error),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,16 +70,38 @@ pub struct Test {
 pub struct Assertion {
     /// The test file that contains this assertion.
     path: PathBuf,
+    /// Command as written, before tokenization and variable expansion.
+    source: String,
     /// Name of command to run, eg. `git`.
     command: String,
     /// Command arguments, eg. `["push"]`.
     args: Vec<String>,
     /// Expected output (stdout or stderr).
-    expected: String,
+    expected: Vec<syntax::Line>,
     /// Expected exit status.
     exit: ExitStatus,
     /// Line number in the test file where this assertion is defined.
     line: usize,
+}
+
+impl Assertion {
+    fn location(&self) -> String {
+        format!("{}:{}", self.path.display(), self.line)
+    }
+
+    /// Leave snapshots without named placeholders entirely to Snapbox.
+    fn plain_expected(&self) -> Option<String> {
+        let mut expected = String::new();
+        for line in &self.expected {
+            match line.parts.as_slice() {
+                [] => {}
+                [syntax::Part::Text(text)] => expected.push_str(text),
+                _ => return None,
+            }
+            expected.push('\n');
+        }
+        Some(expected)
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
@@ -171,8 +203,10 @@ pub struct TestFormula {
     env: HashMap<String, String>,
     /// Tests to run.
     tests: Vec<Test>,
-    /// Output substitutions.
-    subs: Redactions,
+    /// Reusable constraints on captured values.
+    patterns: capture::Patterns,
+    /// Values available before the first command of every run.
+    initial: capture::Bindings,
 }
 
 impl TestFormula {
@@ -286,6 +320,11 @@ impl TestFormula {
     }
 
     pub fn read(&mut self, path: &Path, r: impl io::BufRead) -> Result<&mut Self, Error> {
+        let cwd = env::current_dir().ok();
+        let path = cwd
+            .as_ref()
+            .and_then(|dir| path.strip_prefix(dir).ok())
+            .unwrap_or(path);
         let mut test = Test::default();
         let mut fenced = false; // Whether we're inside a fenced code block.
         let mut file: Option<(PathBuf, String)> = None; // Path and content of file created by this test block.
@@ -346,9 +385,10 @@ impl TestFormula {
 
                     test.assertions.push(Assertion {
                         path: path.to_path_buf(),
+                        source: line.to_owned(),
                         command: cmd.to_owned(),
                         args: args.to_owned(),
-                        expected: String::new(),
+                        expected: Vec::new(),
                         exit: if test.fail {
                             ExitStatus::Failure
                         } else {
@@ -357,8 +397,12 @@ impl TestFormula {
                         line: row + 1,
                     });
                 } else if let Some(a) = test.assertions.last_mut() {
-                    a.expected.push_str(line.as_str());
-                    a.expected.push('\n');
+                    let line = syntax::Line::parse(line).map_err(|message| Error::Placeholder {
+                        path: path.to_owned(),
+                        line: row + 1,
+                        message,
+                    })?;
+                    a.expected.push(line);
                 } else {
                     return Err(Error::Parse);
                 }
@@ -369,46 +413,79 @@ impl TestFormula {
         Ok(self)
     }
 
-    #[allow(dead_code)]
-    pub fn substitute(
-        &mut self,
-        value: &'static str,
-        other: impl Into<Cow<'static, str>>,
-    ) -> Result<&mut Self, Error> {
-        self.subs.insert(value, other.into())?;
+    /// Provide a literal value for `[=name]` in arguments and expected output.
+    /// Each run starts with these bindings. A name can only be bound once,
+    /// either here or by a capture in the formula.
+    #[track_caller]
+    pub fn bind(&mut self, name: &str, value: impl ToString) -> Result<&mut Self, Error> {
+        self.initial
+            .bind(name, value.to_string())
+            .map_err(|message| Error::Binding {
+                name: name.to_owned(),
+                message,
+            })?;
         Ok(self)
     }
 
-    /// Convert instances of '[..   ]' to '[..]' where the number of ' 's are arbitrary.
-    ///
-    /// Supporting these bracket types help support using the '[..]' pattern while preserving
-    /// spaces important for text alignment.
-    fn map_spaced_brackets(s: &str) -> String {
-        let mut ret = String::new();
-        let mut pos = 0;
-
-        for c in s.chars() {
-            match (c, pos) {
-                ('[', 0) => pos += 1,
-                (' ', 1) => continue,
-                ('.', 1) => pos += 1,
-                ('.', 2) => pos += 1,
-                ('.', 3) => continue,
-                (' ', 3) => continue,
-                (']', 3) => pos = 0,
-                (_, _) => pos = 0,
-            }
-            ret.push(c);
-        }
-
-        ret
+    /// Register a non-empty, whitespace-free capture such as `[oid=:head]`.
+    /// Parsing and formatting the value must reproduce the exact input.
+    pub fn word<T: FromStr + ToString + 'static>(
+        &mut self,
+        name: &str,
+    ) -> Result<&mut Self, Error> {
+        self.check_pattern_name(name)?;
+        self.patterns
+            .words
+            .insert(name.to_owned(), capture::Word::new::<T>());
+        Ok(self)
     }
 
+    /// Register the characters allowed in captures such as `[jj{8}=:change]`.
+    /// The alphabets `base16` and `base58btc` are already available.
+    pub fn alphabet(&mut self, name: &str, chars: &str) -> Result<&mut Self, Error> {
+        self.check_pattern_name(name)?;
+        if chars.is_empty() {
+            return Err(Error::Pattern {
+                name: name.to_owned(),
+                message: "expected a non-empty alphabet".into(),
+            });
+        }
+        self.patterns
+            .alphabets
+            .insert(name.to_owned(), chars.to_owned());
+        Ok(self)
+    }
+
+    fn check_pattern_name(&self, name: &str) -> Result<(), Error> {
+        let message = if !matches!(syntax::identifier(name), Ok((_, ""))) {
+            "expected an identifier"
+        } else if self.patterns.words.contains_key(name) || self.patterns.alphabet(name).is_some() {
+            "already registered"
+        } else {
+            return Ok(());
+        };
+        Err(Error::Pattern {
+            name: name.to_owned(),
+            message: message.into(),
+        })
+    }
+
+    /// Run the formula and display any failure as a multiline diagnostic.
+    #[track_caller]
+    pub fn assert(&mut self) {
+        if let Err(err) = self.run() {
+            panic!("{err}");
+        }
+    }
+
+    /// Run the formula, returning output mismatches for inspection.
     pub fn run(&mut self) -> Result<bool, io::Error> {
+        // Keep Snapbox's wildcards, but treat its default [EXE] placeholder literally.
         let assert = Assert::new()
             .normalize_paths(false)
-            .redact_with(self.subs.clone());
+            .redact_with(Redactions::new());
         let mut runner = TestRunner::new(self);
+        let mut bindings = self.initial.clone();
 
         fs::create_dir_all(&self.cwd)?;
 
@@ -418,16 +495,18 @@ impl TestFormula {
 
             // For each command.
             for (i, assertion) in test.assertions.iter().enumerate() {
-                let location = assertion
-                    .path
-                    .file_name()
-                    .map(|f| f.to_string_lossy().to_string())
-                    .map(|f| f.strip_suffix(".md").unwrap_or(&f).to_owned())
-                    .map(|f| f + ":" + assertion.line.to_string().as_str())
-                    .unwrap_or(String::from("<none>"));
+                let location = assertion.location();
+                let args = assertion
+                    .args
+                    .iter()
+                    .map(|arg| bindings.argument(arg, &run))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|err| bindings.failure(assertion, &location, err, None))?;
 
                 if assertion.command == "cd" {
-                    let arg = assertion.args.first().unwrap();
+                    let arg = args.first().ok_or_else(|| {
+                        io::Error::other(format!("{location}: missing directory"))
+                    })?;
                     let dir: PathBuf = arg.into();
                     let dir = run.path().join(dir);
 
@@ -445,14 +524,6 @@ impl TestFormula {
                     run.cd(dir);
 
                     continue;
-                }
-
-                // Expand environment variables.
-                let mut args = assertion.args.clone();
-                for arg in &mut args {
-                    for (k, v) in run.envs() {
-                        *arg = arg.replace(format!("${k}").as_str(), &v);
-                    }
                 }
 
                 if !run.path().exists() {
@@ -503,24 +574,33 @@ impl TestFormula {
                             normalize_windows_paths(&mut output.stderr);
                             output
                         };
-                        let assert = OutputAssert::new(output).with_assert(assert.clone());
-                        let expected = Self::map_spaced_brackets(&assertion.expected);
-
-                        let expected = {
-                            #[cfg(windows)]
-                            const EXE: &str = ".exe";
-
-                            #[cfg(unix)]
-                            const EXE: &str = "";
-
-                            expected.replace("[EXE]", EXE)
-                        };
-
-                        let matches = if test.stderr {
-                            assert.stderr_eq(&expected)
+                        let (stream, actual) = if test.stderr {
+                            ("stderr", output.stderr.as_slice())
                         } else {
-                            assert.stdout_eq(&expected)
+                            ("stdout", output.stdout.as_slice())
                         };
+                        let pending = if let Some(expected) = assertion.plain_expected() {
+                            assert
+                                .try_eq(Some(&stream), actual.into_data(), expected.into_data())
+                                .map_err(|diff| {
+                                    bindings.failure(
+                                        assertion,
+                                        &location,
+                                        "output mismatch",
+                                        Some(diff),
+                                    )
+                                })?;
+                            None
+                        } else {
+                            Some(bindings.check(
+                                assertion,
+                                actual,
+                                stream,
+                                &assert,
+                                &self.patterns,
+                            )?)
+                        };
+                        let matches = OutputAssert::new(output).with_assert(assert.clone());
                         match assertion.exit {
                             ExitStatus::Success => {
                                 matches.success();
@@ -528,6 +608,9 @@ impl TestFormula {
                             ExitStatus::Failure => {
                                 matches.failure();
                             }
+                        }
+                        if let Some(pending) = pending {
+                            bindings = pending;
                         }
                     }
                     Err(err) => {
@@ -712,7 +795,8 @@ $ rad sync
             homes: HashMap::new(),
             cwd: cwd.clone(),
             env: HashMap::new(),
-            subs: Redactions::new(),
+            patterns: capture::Patterns::default(),
+            initial: capture::Bindings::default(),
             tests: vec![
                 Test {
                     context: vec![String::from("Let's try to track @dave and @sean:")],
@@ -720,22 +804,33 @@ $ rad sync
                     assertions: vec![
                         Assertion {
                             line: 3,
+                            source: "rad track @dave".into(),
                             path: path.clone(),
                             command: String::from("rad"),
                             args: vec![String::from("track"), String::from("@dave")],
-                            expected: String::from(
-                                "Tracking relationship established for @dave.\nNothing to do.\n\n",
-                            ),
+                            expected: vec![
+                                syntax::Line::parse(
+                                    "Tracking relationship established for @dave.".into(),
+                                )
+                                .unwrap(),
+                                syntax::Line::parse("Nothing to do.".into()).unwrap(),
+                                syntax::Line::parse(String::new()).unwrap(),
+                            ],
                             exit: ExitStatus::Success,
                         },
                         Assertion {
                             line: 7,
+                            source: "rad track @sean".into(),
                             path: path.clone(),
                             command: String::from("rad"),
                             args: vec![String::from("track"), String::from("@sean")],
-                            expected: String::from(
-                                "Tracking relationship established for @sean.\nNothing to do.\n",
-                            ),
+                            expected: vec![
+                                syntax::Line::parse(
+                                    "Tracking relationship established for @sean.".into(),
+                                )
+                                .unwrap(),
+                                syntax::Line::parse("Nothing to do.".into()).unwrap(),
+                            ],
                             exit: ExitStatus::Success,
                         },
                     ],
@@ -750,10 +845,11 @@ $ rad sync
                     home: Some("alice".to_owned()),
                     assertions: vec![Assertion {
                         line: 13,
+                        source: "rad sync".into(),
                         path: path.clone(),
                         command: String::from("rad"),
                         args: vec![String::from("sync")],
-                        expected: String::new(),
+                        expected: Vec::new(),
                         exit: ExitStatus::Success,
                     }],
                     fail: false,
@@ -787,7 +883,7 @@ name = "radicle-cli-test"
                 io::BufReader::new(io::Cursor::new(input)),
             )
             .unwrap();
-        formula.run().unwrap();
+        formula.assert();
     }
 
     #[test]
@@ -820,6 +916,6 @@ $ echo "[bug, good-first-issue]"
                 io::BufReader::new(io::Cursor::new(input)),
             )
             .unwrap();
-        formula.run().unwrap();
+        formula.assert();
     }
 }
