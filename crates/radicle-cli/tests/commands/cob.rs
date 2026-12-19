@@ -5,6 +5,11 @@ use radicle::cob::store::access::{ReadOnly, WriteAs};
 use radicle::node::Handle;
 
 #[test]
+fn rad_cob_create() {
+    Environment::alice(["rad-init", "rad-cob-create"]);
+}
+
+#[test]
 fn rad_cob_update() {
     Environment::alice(["rad-init", "rad-cob-update"]);
 }

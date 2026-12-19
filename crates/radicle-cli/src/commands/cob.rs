@@ -41,6 +41,7 @@ fn embeds(
 pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     use args::Command::*;
     use args::FilteredTypeName::*;
+    use cob::cache::Update as _;
     use cob::store::Store;
 
     let profile = ctx.profile()?;
@@ -59,15 +60,31 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
 
             let oid = match type_name {
                 Patch => {
-                    let mut store: Store<cob::patch::Patch, _, _> = Store::open(&repo, access)?;
                     let actions = read_jsonl_actions(&operation.actions)?;
-                    let (oid, _) = store.create(&operation.message, actions, embeds)?;
+                    let mut cache = term::cob::patches_mut(&profile, &repo, &signer)?;
+                    let mut store: Store<cob::patch::Patch, _, _> =
+                        Store::open(&repo, access)?.identity(repo.identity_head()?);
+                    let (oid, patch) = store.create(&operation.message, actions, embeds)?;
+                    cache.update(&repo.id(), &oid, &patch).map_err(|err| {
+                        cob::patch::Error::CacheUpdate {
+                            id: oid,
+                            err: err.into(),
+                        }
+                    })?;
                     oid
                 }
                 Issue => {
-                    let mut store: Store<cob::issue::Issue, _, _> = Store::open(&repo, access)?;
                     let actions = read_jsonl_actions(&operation.actions)?;
-                    let (oid, _) = store.create(&operation.message, actions, embeds)?;
+                    let mut cache = term::cob::issues_mut(&profile, &repo, &signer)?;
+                    let mut store: Store<cob::issue::Issue, _, _> =
+                        Store::open(&repo, access)?.identity(repo.identity_head()?);
+                    let (oid, issue) = store.create(&operation.message, actions, embeds)?;
+                    cache.update(&repo.id(), &oid, &issue).map_err(|err| {
+                        cob::issue::Error::CacheUpdate {
+                            id: oid,
+                            err: err.into(),
+                        }
+                    })?;
                     oid
                 }
                 Identity => anyhow::bail!(
