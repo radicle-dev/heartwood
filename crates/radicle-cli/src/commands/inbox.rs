@@ -15,7 +15,7 @@ use radicle::node::notifications;
 use radicle::node::notifications::*;
 use radicle::patch::cache::Patches as _;
 use radicle::prelude::{NodeId, Profile, RepoId};
-use radicle::storage::{ReadRepository, ReadStorage};
+use radicle::storage::{ReadRepository, ReadStorage, RefUpdate};
 use radicle::{Storage, cob, git};
 
 use term::Element as _;
@@ -422,7 +422,9 @@ fn show(
     match n.kind {
         NotificationKind::Cob { typed_id } if typed_id.is_issue() => {
             let issues = term::cob::issues(profile, &repo)?;
-            let issue = issues.get(&typed_id.id)?.unwrap();
+            let Some(issue) = issues.get(&typed_id.id)? else {
+                return Err(not_found(id, "issue", typed_id.id));
+            };
 
             term::issue::show(
                 &issue,
@@ -434,7 +436,9 @@ fn show(
         }
         NotificationKind::Cob { typed_id } if typed_id.is_patch() => {
             let patches = term::cob::patches(profile, &repo)?;
-            let patch = patches.get(&typed_id.id)?.unwrap();
+            let Some(patch) = patches.get(&typed_id.id)? else {
+                return Err(not_found(id, "patch", typed_id.id));
+            };
 
             term::patch::show(&patch, &typed_id.id, false, &repo, None, profile)?;
         }
@@ -443,19 +447,37 @@ fn show(
 
             term::json::to_pretty(&identity.doc, Path::new("radicle.json"))?.print();
         }
-        NotificationKind::Branch { .. } => {
-            let refstr = if let Some(remote) = n.remote {
-                n.qualified
-                    .with_namespace(Component::from(&remote))
-                    .to_string()
+        NotificationKind::Branch { name } => {
+            if let RefUpdate::Deleted { oid, .. } = n.update {
+                // The branch no longer exists, so there is no log to show.
+                term::info!("Branch `{name}` was deleted; it pointed to {oid}");
             } else {
-                n.qualified.to_string()
-            };
-            process::Command::new("git")
-                .current_dir(repo.path())
-                .args(["log", refstr.as_str()])
-                .spawn()?
-                .wait()?;
+                let refstr = if let Some(remote) = n.remote {
+                    n.qualified
+                        .with_namespace(Component::from(&remote))
+                        .to_string()
+                } else {
+                    n.qualified.to_string()
+                };
+                let status = process::Command::new("git")
+                    .current_dir(repo.path())
+                    .args(["log", refstr.as_str()])
+                    .spawn()?
+                    .wait()?;
+                if !status.success() {
+                    return Err(term::args::Error::with_hint(
+                        anyhow::anyhow!(
+                            "could not show branch `{refstr}` of notification {id}: \
+                             git log exited unsuccessfully ({status})"
+                        ),
+                        format!(
+                            "the branch may have been deleted; \
+                             to remove the notification, run `rad inbox clear {id}`"
+                        ),
+                    )
+                    .into());
+                }
+            }
         }
         notification @ NotificationKind::Cob { .. }
         | notification @ NotificationKind::Unknown { .. } => {
@@ -465,4 +487,16 @@ fn show(
     notifs.set_status(NotificationStatus::ReadAt(LocalTime::now()), &[id])?;
 
     Ok(())
+}
+
+/// The object of notification `id` could not be found, for example because
+/// it was deleted after the notification was created.
+fn not_found(id: NotificationId, kind: &str, object: cob::ObjectId) -> anyhow::Error {
+    term::args::Error::with_hint(
+        anyhow::anyhow!("{kind} `{object}` of notification {id} was not found"),
+        format!(
+            "the {kind} may have been deleted; to remove the notification, run `rad inbox clear {id}`"
+        ),
+    )
+    .into()
 }
