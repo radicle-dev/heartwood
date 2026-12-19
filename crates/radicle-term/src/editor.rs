@@ -176,7 +176,7 @@ impl Editor {
             ));
         };
 
-        process::Command::new(program)
+        let status = process::Command::new(program)
             .stdout(stdout)
             .stderr(process::Stdio::inherit())
             .stdin(stdin)
@@ -196,6 +196,14 @@ impl Editor {
                     format!("editor command {cmd:?} didn't spawn: {e}"),
                 )
             })?;
+
+        // Like Git, treat an unsuccessful editor exit as an aborted edit, even if the editor
+        // left text in the file. Otherwise a crashed or cancelled editor would still save.
+        if !status.success() {
+            return Err(io::Error::other(format!(
+                "editor command {cmd:?} exited unsuccessfully ({status}); no changes were made"
+            )));
+        }
 
         let text = fs::read_to_string(&self.path)?;
         if text.trim().is_empty() {
@@ -283,4 +291,54 @@ fn exists(cmd: &str) -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or_default()
+}
+
+#[cfg(all(test, unix))]
+mod test {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    /// Write an executable script that acts as an editor: it replaces the file
+    /// with `text` and exits with `code`.
+    fn fake_editor(dir: &Path, name: &str, text: &str, code: i32) -> PathBuf {
+        let script = dir.join(name);
+        fs::write(
+            &script,
+            format!("#!/bin/sh\nprintf '%s' '{text}' > \"$1\"\nexit {code}\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// Needs a terminal on standard input or `/dev/tty`, like the editor itself.
+    #[test]
+    fn editor_exit_status_controls_the_result() {
+        if !io::stdin().is_terminal() && fs::File::open("/dev/tty").is_err() {
+            eprintln!("skipping: no terminal available");
+            return;
+        }
+        let dir = env::temp_dir().join(format!("radicle-term-editor-{}", process::id()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let failing = fake_editor(&dir, "failing", "saved anyway", 7);
+        let working = fake_editor(&dir, "working", "edited", 0);
+
+        // SAFETY: this is the only test in the crate that touches these variables.
+        unsafe {
+            env::remove_var("VISUAL");
+            env::set_var("EDITOR", &failing);
+        }
+        let mut editor = Editor::new(dir.join("failing.txt")).unwrap();
+        let err = editor
+            .edit()
+            .expect_err("a failing editor must not produce text");
+        assert!(err.to_string().contains("exited unsuccessfully"), "{err}");
+
+        unsafe { env::set_var("EDITOR", &working) };
+        let mut editor = Editor::new(dir.join("working.txt")).unwrap();
+        assert_eq!(editor.edit().unwrap().as_deref(), Some("edited"));
+
+        fs::remove_dir_all(&dir).ok();
+    }
 }
