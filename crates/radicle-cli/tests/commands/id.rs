@@ -181,7 +181,6 @@ fn rad_id_unauthorized_delegate() {
 }
 
 #[test]
-#[ignore = "slow"]
 fn rad_id_collaboration() {
     let mut environment = Environment::new();
     let alice = environment.node("alice");
@@ -216,16 +215,10 @@ fn rad_id_collaboration() {
     distrustful.handle.follow(alice.id, None).unwrap();
     distrustful.handle.follow(bob.id, None).unwrap();
 
-    alice
-        .connect(&seed)
-        .connect(&distrustful)
-        .converge([&seed, &distrustful]);
-    bob.connect(&seed)
-        .connect(&distrustful)
-        .converge([&seed, &distrustful]);
-    eve.connect(&seed)
-        .connect(&distrustful)
-        .converge([&seed, &distrustful]);
+    let routes = [(acme, seed.id), (acme, distrustful.id)];
+    for node in [&mut alice, &mut bob, &mut eve] {
+        node.connect(&seed).connect(&distrustful).routes_to(&routes);
+    }
 
     seed.handle
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
