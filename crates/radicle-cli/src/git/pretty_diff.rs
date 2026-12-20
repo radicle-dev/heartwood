@@ -589,40 +589,31 @@ fn pretty_modification<R: Repo>(
 
 #[cfg(test)]
 mod test {
-    use std::ffi::OsStr;
-
-    use term::Constraint;
-    use term::Element;
-
     use super::*;
-    use git::raw::RepositoryOpenFlags;
-    use git::raw::{Oid, Repository};
+    use term::{Constraint, Element};
 
     #[test]
-    #[ignore]
     fn pretty() {
-        let repo = Repository::open_ext::<_, _, &[&OsStr]>(
-            env!("CARGO_MANIFEST_DIR"),
-            RepositoryOpenFlags::all(),
-            &[],
-        )
-        .unwrap();
-        let commit = repo
-            .find_commit(Oid::from_str("5078396028e2ec5660aa54a00208f6e11df84aa9").unwrap())
-            .unwrap();
-        let parent = commit.parents().next().unwrap();
-        let old_tree = parent.tree().unwrap();
-        let new_tree = commit.tree().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git::raw::Repository::init_bare(dir.path()).unwrap();
+        let path = Path::new("lib.rs");
+        let old_tree = git::write_tree(path, b"fn old() {}\n", &repo).unwrap();
+        let new_tree = git::write_tree(path, b"fn new() {}\n", &repo).unwrap();
         let diff = repo
             .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)
             .unwrap();
         let diff = Diff::try_from(diff).unwrap();
+        let pretty = diff.pretty(&mut Highlighter::default(), &(), &repo);
 
-        let mut hi = Highlighter::default();
-        let pretty = diff.pretty(&mut hi, &(), &repo);
-
-        pretty
-            .write(Constraint::from_env().unwrap_or_default())
-            .unwrap();
+        let mut output = String::new();
+        for line in pretty.render(Constraint::UNBOUNDED) {
+            for label in line {
+                output.push_str(label.content());
+            }
+            output.push('\n');
+        }
+        assert!(output.contains("lib.rs"), "{output}");
+        assert!(output.contains(" - fn old() {}"), "{output}");
+        assert!(output.contains(" + fn new() {}"), "{output}");
     }
 }
