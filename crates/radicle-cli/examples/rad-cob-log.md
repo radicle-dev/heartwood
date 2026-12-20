@@ -87,8 +87,8 @@ We can look at the patch COB too.
 $ rad cob log --repo [=repo] --type xyz.radicle.patch --object [=id][=id_tail]
 commit   [=id][=id_tail]
 resource [=identity]
-rel      [=reqs][base16{33}=:reqs_tail]
 rel      [oid=:base]
+rel      [=reqs][base16{33}=:reqs_tail]
 author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 

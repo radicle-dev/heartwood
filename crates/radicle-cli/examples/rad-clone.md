@@ -58,7 +58,7 @@ Let's check the last commit!
 ```
 $ git log -n 1
 commit [oid=:base]
-Author: anonymous <anonymous@radicle.xyz>
+Author: anonymous <anonymous@radicle.example.com>
 Date:   Mon Jan 1 14:39:16 2018 +0000
 
     Second commit

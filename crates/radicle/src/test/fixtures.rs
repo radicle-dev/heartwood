@@ -15,10 +15,7 @@ use crate::storage::refs::SignedRefs;
 pub const RADICLE_EPOCH: i64 = 1514817556;
 
 const USER_NAME: &str = "anonymous";
-
-// TODO: Next time we do something that changes all hashes,
-// also change this to "anonymous@radicle.example.com".
-const USER_EMAIL: &str = "anonymous@radicle.xyz";
+const USER_EMAIL: &str = "anonymous@radicle.example.com";
 
 /// Create a new user info object.
 #[must_use]

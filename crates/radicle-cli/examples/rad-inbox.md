@@ -50,13 +50,13 @@ Date:   Thu Dec 15 17:28:04 2022 +0000
     Change copyright
 
 commit [oid=:base]
-Author: anonymous <anonymous@radicle.xyz>
+Author: anonymous <anonymous@radicle.example.com>
 Date:   Mon Jan 1 14:39:16 2018 +0000
 
     Second commit
 
 commit [oid=:root]
-Author: anonymous <anonymous@radicle.xyz>
+Author: anonymous <anonymous@radicle.example.com>
 Date:   Mon Jan 1 14:39:16 2018 +0000
 
     Initial commit
