@@ -360,7 +360,7 @@ pub struct SigrefsAt {
     /// The set of remotes and the newly announced `Oid` for their
     /// `rad/sigrefs`.
     pub refs_at: Vec<RefsAt>,
-    /// Discovered delegates not covered by `refs_at`.
+    /// Discovered namespaces not covered by `refs_at`.
     pub discovered: HashSet<PublicKey>,
     /// The set of delegates to be fetched, with the local node
     /// removed in the case of a `pull`.

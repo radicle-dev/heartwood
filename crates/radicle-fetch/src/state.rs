@@ -8,7 +8,7 @@ use radicle::identity::{Did, Doc, DocError, Identity};
 
 use radicle::storage::git::Repository;
 use radicle::storage::refs::{FeatureLevel, RefsAt};
-use radicle::storage::{self, ReadRepository as _, WriteRepository as _};
+use radicle::storage::{self, WriteRepository as _};
 use radicle::storage::{
     Remote, RemoteId, RemoteRepository, Remotes, ValidateRepository, Validations, git::Validation,
 };
@@ -348,7 +348,7 @@ impl FetchState {
                     Allowed::Followed { remotes } => {
                         discovered.retain(|id| !delegates.contains(id) && !remotes.contains(id));
                         log::trace!(
-                            "Followed nodes {remotes:?}, discovered delegates {discovered:?}"
+                            "Followed nodes {remotes:?}, discovered namespaces {discovered:?}"
                         );
                         remotes.extend(discovered);
                     }
@@ -458,15 +458,12 @@ impl FetchState {
         let mut discovered = HashSet::new();
         if refs_at.is_some() || matches!(handle.allowed, Allowed::Followed { .. }) {
             let repo = handle.repository();
-            // An older clone may have the advertised head but lack the
-            // votes needed to accept it. Only stop at an accepted revision.
-            let stop = local.filter(|id| repo.identity_doc_at(*id).is_ok());
-            for id in Identity::discover_delegates(repo, head, stop)? {
+            for id in Identity::discover_namespaces(repo, head, local)? {
                 if !handle.is_blocked(&id) {
                     discovered.insert(id);
                 } else if &id != handle.local() {
                     log::warn!(
-                        "Skipping blocked delegate {id}. Cloning or fetching {} may fail without their vote.",
+                        "Skipping blocked namespace {id}. Cloning or fetching {} may fail without its identity operations.",
                         repo.id
                     );
                 }

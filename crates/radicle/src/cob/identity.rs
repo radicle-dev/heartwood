@@ -33,11 +33,11 @@ use super::{Author, EntryId};
 pub static TYPENAME: LazyLock<TypeName> =
     LazyLock::new(|| FromStr::from_str("xyz.radicle.id").expect("type name is valid"));
 
-/// Maximum number of distinct delegates collected by [`Identity::discover_delegates`].
-pub const DISCOVERY_DELEGATE_LIMIT: usize = MAX_DELEGATES * 2;
+/// Maximum number of distinct namespaces collected by [`Identity::discover_namespaces`].
+pub const DISCOVER_NAMESPACE_LIMIT: usize = MAX_DELEGATES * 2;
 
-/// Maximum number of operations loaded by [`Identity::discover_delegates`].
-pub const DISCOVER_OPERATION_LIMIT: usize = DISCOVERY_DELEGATE_LIMIT * 2;
+/// Maximum number of operations loaded by [`Identity::discover_namespaces`].
+pub const DISCOVER_OPERATION_LIMIT: usize = DISCOVER_NAMESPACE_LIMIT * 2;
 
 /// Identity operation.
 pub type Op = cob::Op<Action>;
@@ -188,6 +188,8 @@ pub enum DiscoveryError {
     InvalidRevision(RevisionId),
     #[error("identity history exceeds the discovery limit of {0} delegates")]
     DelegateLimit(usize),
+    #[error("identity history exceeds the discovery limit of {0} namespaces")]
+    NamespaceLimit(usize),
     #[error("identity history exceeds the discovery limit of {0} operations")]
     OperationLimit(usize),
 }
@@ -304,45 +306,77 @@ impl Identity {
         })
     }
 
-    /// Overapproximate the set of delegates that we need to evaluate the
-    /// identity COB, by walking backwards from `head`.
+    /// Discover namespaces to fetch for the advertised identity.
     ///
-    /// If `head` matches the `local`, return an empty set.
+    /// Revision parents identify delegates who may hold deciding votes.
+    /// COB parents also include votes on rejected branches whose authors
+    /// may never have been delegates on the accepted branch.
     ///
-    /// Otherwise, transitively collect delegates from the `head` revision,
-    /// until reaching the root or `local`.
-    ///
-    /// Discovery fails if the walk exceeds [`DISCOVER_OPERATION_LIMIT`]
-    /// operations or encounters more than [`DISCOVERY_DELEGATE_LIMIT`]
-    /// distinct delegates.
-    pub fn discover_delegates<R: ReadRepository + cob::Store>(
+    /// The walk stops at an accepted local revision and skips operations
+    /// already applied locally. It is bounded by [`DISCOVER_OPERATION_LIMIT`]
+    /// operations and [`DISCOVER_NAMESPACE_LIMIT`] distinct namespaces.
+    pub fn discover_namespaces<R: ReadRepository + cob::Store>(
         repo: &R,
         head: RevisionId,
         local: Option<RevisionId>,
     ) -> Result<BTreeSet<PublicKey>, DiscoveryError> {
-        let mut delegates = BTreeSet::new();
-        if Some(head) == local {
-            return Ok(delegates);
-        }
-
-        let mut seen = BTreeSet::new();
-        let mut next = Some(head);
-        while let Some(id) = next {
-            if !seen.insert(id) {
-                return Err(DiscoveryError::InvalidRevision(id));
+        // Older clones may have the advertised revision but lack its votes.
+        // Only stop at an accepted revision. Its deciding votes can be
+        // descendants of that revision and need not be fetched again.
+        let (stop, applied) = if let Some(id) = local
+            && let Ok(identity) = repo.identity()
+            && identity.revision(&id).is_some_and(Revision::is_accepted)
+        {
+            if id == head {
+                return Ok(BTreeSet::new());
             }
-            if Some(id) != local && seen.len() > DISCOVER_OPERATION_LIMIT {
+            (Some(id), identity.timeline.iter().copied().collect())
+        } else {
+            (None, BTreeSet::new())
+        };
+
+        let mut delegates = BTreeSet::new();
+        let mut authors = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = Vec::new();
+        let mut revision = Some(head);
+        // Prioritize revision parents so a shared ancestor is validated
+        // as a revision before any other COB edge can reach it.
+        while let Some(id) = revision.or_else(|| pending.pop()) {
+            if revision.is_none() && applied.contains(&id) {
+                continue;
+            }
+            if Some(id) != stop && !seen.insert(id) {
+                if revision.is_some() {
+                    return Err(DiscoveryError::InvalidRevision(id));
+                }
+                continue;
+            }
+            if seen.len() > DISCOVER_OPERATION_LIMIT {
                 return Err(DiscoveryError::OperationLimit(DISCOVER_OPERATION_LIMIT));
+            }
+
+            // Only revision parents require document and action validation.
+            // Skip unreadable and unrelated COB parents as the loader does.
+            if revision.is_none() {
+                if let Ok(entry) = repo.load(id)
+                    && entry.type_name() == &*TYPENAME
+                {
+                    authors.insert(*entry.author());
+                    pending.extend(entry.parents);
+                }
+                continue;
             }
 
             let doc = Doc::load_at(id, repo)?;
             delegates.extend(doc.delegates().iter().copied().map(PublicKey::from));
-            if delegates.len() > DISCOVERY_DELEGATE_LIMIT {
-                return Err(DiscoveryError::DelegateLimit(DISCOVERY_DELEGATE_LIMIT));
+            if delegates.len() > DISCOVER_NAMESPACE_LIMIT {
+                return Err(DiscoveryError::DelegateLimit(DISCOVER_NAMESPACE_LIMIT));
             }
 
-            if Some(id) == local {
-                break;
+            if Some(id) == stop {
+                revision = None;
+                continue;
             }
 
             let op = Op::load(repo, id)?;
@@ -362,9 +396,15 @@ impl Identity {
             {
                 return Err(DiscoveryError::InvalidRevision(id));
             }
-            next = parent;
+            authors.insert(op.author);
+            pending.extend(op.parents.into_iter().filter(|id| Some(*id) != parent));
+            revision = parent;
         }
 
+        delegates.extend(authors);
+        if delegates.len() > DISCOVER_NAMESPACE_LIMIT {
+            return Err(DiscoveryError::NamespaceLimit(DISCOVER_NAMESPACE_LIMIT));
+        }
         Ok(delegates)
     }
 
@@ -1579,7 +1619,7 @@ mod test {
     }
 
     #[test]
-    fn discover_delegates_in_pending_revision() {
+    fn discover_namespaces_in_pending_revision() {
         let NodeWithRepo { node, repo } = NodeWithRepo::default();
         let bob = *SigningKey::mock(103).public_key();
         let carol = *SigningKey::mock(104).public_key();
@@ -1603,11 +1643,11 @@ mod test {
             .unwrap();
         assert_eq!(identity.current, local);
         assert_eq!(
-            Identity::discover_delegates(&*repo, head, Some(local)).unwrap(),
+            Identity::discover_namespaces(&*repo, head, Some(local)).unwrap(),
             BTreeSet::from([*node.signer.public_key(), bob, carol])
         );
         assert!(
-            Identity::discover_delegates(&*repo, local, Some(local))
+            Identity::discover_namespaces(&*repo, local, Some(local))
                 .unwrap()
                 .is_empty()
         );

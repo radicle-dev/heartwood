@@ -947,6 +947,69 @@ mod historical_delegates {
     }
 
     #[test]
+    fn clone_with_vote_on_rejected_branch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let carol = SigningKey::mock(38);
+        let eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let (rid, added) = add_bob(&mut alice, &bob);
+        let repo = alice.storage.repository(rid).unwrap();
+
+        // Carol can vote on a child of the pending proposal to add her.
+        let mut identity = Identity::load_mut(&repo, &alice.secret_key).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(carol.public_key().into());
+        let proposal = identity
+            .update(
+                Title::new("Add Carol").unwrap(),
+                "",
+                &doc.clone().verified().unwrap(),
+            )
+            .unwrap();
+        doc.rescind(&bob.public_key().into()).unwrap();
+        let child = identity
+            .transaction("Remove Bob", |tx, repo| {
+                *tx = cob::store::Transaction::new_revision(
+                    Title::new("Remove Bob").unwrap(),
+                    "",
+                    &doc.verified().unwrap(),
+                    Some(proposal),
+                    repo,
+                    &alice.secret_key,
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let vote = Identity::load_mut(&repo, &carol)
+            .unwrap()
+            .accept(&child)
+            .unwrap();
+        repo.sign_refs(&carol).unwrap();
+
+        // Bob rejects the branch. Carol's vote is still a COB ancestor
+        // of the new proposal based on the last accepted revision.
+        let mut identity = Identity::load_mut(&repo, &bob).unwrap();
+        identity.reject(proposal).unwrap();
+        assert_eq!(identity.current, added);
+        let removed = remove_bob(&repo, &alice.secret_key, &bob, Removal::DecidingVote);
+
+        let eve = clone_from(&alice.spawn(), eve, rid);
+        let repo = eve.storage.repository(rid).unwrap();
+        let name = git::refs::storage::cob_with_namespace(
+            carol.public_key(),
+            &radicle::identity::TYPENAME,
+            &repo.identity_root().unwrap().into(),
+        );
+        assert_eq!(
+            repo.reference_oid(carol.public_key(), &name.strip_namespace())
+                .unwrap(),
+            vote
+        );
+        assert_eq!(repo.identity_head().unwrap(), removed);
+    }
+
+    #[test]
     fn announcement_omits_deciding_vote() {
         let tmp = tempfile::tempdir().unwrap();
         let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
