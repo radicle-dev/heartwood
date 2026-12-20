@@ -4,7 +4,7 @@ First, we update the identity document to add a canonical reference rule for a n
 
 ```
 $ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
-[..]
+[oid=:rules]
 ```
 
 Now, let's create the `accepted` branch and push it to the repository so it becomes a tracked canonical reference:
@@ -16,13 +16,13 @@ Switched to a new branch 'accepted'
 
 ```
 $ git commit --allow-empty -m "Initialize accepted branch"
-[accepted [..]] Initialize accepted branch
+[accepted [base16{7}=:start]] Initialize accepted branch
 ```
 
 ``` (stderr)
 $ git push rad accepted
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Canonical reference refs/heads/accepted updated to target commit [=start][base16{33}=:start_tail]
+To rad://[rid_key=:repo]/[=alice]
  * [new branch]      accepted -> accepted
 ```
 
@@ -37,15 +37,15 @@ $ git add FEATURE.md
 
 ```
 $ git commit -m "Add new feature"
-[feature/1 [..]] Add new feature
+[feature/1 [base16{7}=:head]] Add new feature
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 FEATURE.md
 ```
 
 ``` (stderr)
 $ git push -o patch.message="Add new feature" -o patch.target="refs/heads/accepted" rad HEAD:refs/patches
-✓ Patch [..] opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -56,7 +56,7 @@ $ rad patch
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  [..   ]  Add new feature  alice   (you)  -        [..   ]  +0  -0  now             │
+│ ●  [=id:7]  Add new feature  alice   (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -69,7 +69,7 @@ Switched to branch 'accepted'
 
 ```
 $ git merge feature/1
-Updating [..]
+Updating [=start]..[=head]
 Fast-forward
  FEATURE.md | 0
  1 file changed, 0 insertions(+), 0 deletions(-)
@@ -78,10 +78,10 @@ Fast-forward
 
 ``` (stderr)
 $ git push rad accepted
-✓ Patch [..] merged
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   [..]..[..]  accepted -> accepted
+✓ Patch [=id] merged
+✓ Canonical reference refs/heads/accepted updated to target commit [=head][base16{33}=:head_tail]
+To rad://[=repo]/[=alice]
+   [=start]..[=head]  accepted -> accepted
 ```
 
 Finally, we verify that the patch has been successfully marked as merged, even though it wasn't merged into the default branch.
@@ -91,6 +91,6 @@ $ rad patch list --merged
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ✓  [..   ]  Add new feature  alice   (you)  -        [..   ]  +0  -0  now             │
+│ ✓  [=id:7]  Add new feature  alice   (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```

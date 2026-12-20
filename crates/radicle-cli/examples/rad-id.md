@@ -9,25 +9,23 @@ signatures to update the Radicle identity. To do this, we use the `rad id`
 command. For now, since we are the only delegate, and `threshold` is `1`, we
 can update the identity ourselves.
 
-Let's add Bob as a delegate using their DID,
-`did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk`, and update the
-threshold to `2`.
+Let's add Bob as a delegate using his DID and update the threshold to `2`.
 
 ```
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --threshold 2
-✓ Identity revision 0ca42d376bd566631083c8913cf86bec722da392 created
+$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] --threshold 2
+✓ Identity revision [oid=:add_bob] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Bob                                                       │
-│ Revision 0ca42d376bd566631083c8913cf86bec722da392                      │
-│ Parent   0656c217f917c3e06234771e9ecae53aba5e173e                      │
-│ Blob     053541ba7b90534b35dd8718e0ceaa408979b02b                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=add_bob                              ]                      │
+│ Parent   [oid=:identity                         ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 │                                                                        │
 │ Add Bob as a delegate                                                  │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,14 @@
@@ -40,39 +38,21 @@ $ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delega
      }
    },
    "delegates": [
--    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
-+    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-+    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+-    "did:key:[=alice]"
++    "did:key:[=alice]",
++    "did:key:[=bob]"
    ],
 -  "threshold": 1
 +  "threshold": 2
  }
 ```
 
-Before moving on, let's take a few notes on this output. The first
-thing we'll notice is that the difference between the current identity
-document and the proposed changes are shown. Specifically, we changed
-the delegates and threshold:
+The diff shows Bob joining Alice in the list of delegates and the threshold
+increasing from one to two. Alice's signature is enough to reach quorum
+under the previous threshold.
 
-      "delegates": [
-    -   "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
-    +   "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-    +   "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
-      ],
-    …
-    -  "threshold": 1
-    +  "threshold": 2
-
-Next we have the number of signatures from delegates, which includes our own:
-
-    ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-
-Finally, we can see whether the `Quorum` was reached:
-
-    Quorum   yes
-
-Since the threshold was previously `1`, this change is now in effect. We
-can verify that by listing the current identity document:
+We can verify that the change took effect by listing the current identity
+document:
 
 ```
 $ rad inspect --identity
@@ -85,8 +65,8 @@ $ rad inspect --identity
     }
   },
   "delegates": [
-    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+    "did:key:[=alice]",
+    "did:key:[=bob]"
   ],
   "threshold": 2
 }
@@ -94,31 +74,33 @@ $ rad inspect --identity
 
 We can also look at the document's COB directly:
 ```
-$ rad cob log --object 0656c217f917c3e06234771e9ecae53aba5e173e --type xyz.radicle.id --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-commit   0ca42d376bd566631083c8913cf86bec722da392
-parent   0656c217f917c3e06234771e9ecae53aba5e173e
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+$ rad inspect
+[rid=:repo]
+$ rad cob log --object [=identity] --type xyz.radicle.id --repo [=repo]
+commit   [=add_bob]
+parent   [=identity]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {
       "type": "revision",
       "title": "Add Bob",
       "description": "Add Bob as a delegate",
-      "blob": "053541ba7b90534b35dd8718e0ceaa408979b02b",
-      "parent": "0656c217f917c3e06234771e9ecae53aba5e173e",
-      "signature": "z3AyzixN2eWLtRfQWowtBXwWyRH3iJ8oJ25W6KFYFw5ANLntbzfavge15muNU6AVAUkxSxQvgg9yh2gupbUecavQY"
+      "blob": "[=blob]",
+      "parent": "[=identity]",
+      "signature": "z[base58btc{87,88}=:signature]"
     }
 
-commit   0656c217f917c3e06234771e9ecae53aba5e173e
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+commit   [=identity]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {
       "type": "revision",
       "title": "Initial revision",
-      "blob": "d96f425412c9f8ad5d9a9a05c9831d0728e2338d",
+      "blob": "[oid=:original_blob]",
       "parent": null,
-      "signature": "z5nGqUvrmfiSyLjNCHWTWYvVMcPUZcvo9TxPKzEKXYBdSgUzbrqf1cYsmpGgbQvYunnsrLSsubEmxZaRdKM4quqQR"
+      "signature": "z[base58btc{87,88}=:initial_signature]"
     }
 
 ```
@@ -126,19 +108,19 @@ date     Thu, 15 Dec 2022 17:28:04 +0000
 We can use `rad id show` to show the changes of an accepted update:
 
 ```
-$ rad id show 0ca42d376bd566631083c8913cf86bec722da392
+$ rad id show [=add_bob]
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Bob                                                       │
-│ Revision 0ca42d376bd566631083c8913cf86bec722da392                      │
-│ Parent   0656c217f917c3e06234771e9ecae53aba5e173e                      │
-│ Blob     053541ba7b90534b35dd8718e0ceaa408979b02b                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=add_bob                              ]                      │
+│ Parent   [=identity                             ]                      │
+│ Blob     [=blob                                 ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 │                                                                        │
 │ Add Bob as a delegate                                                  │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,14 @@
@@ -151,9 +133,9 @@ $ rad id show 0ca42d376bd566631083c8913cf86bec722da392
      }
    },
    "delegates": [
--    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
-+    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-+    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+-    "did:key:[=alice]"
++    "did:key:[=alice]",
++    "did:key:[=bob]"
    ],
 -  "threshold": 1
 +  "threshold": 2
@@ -164,15 +146,15 @@ Note that once a revision is accepted, it can't be edited, redacted or otherwise
 acted upon:
 
 ``` (fail)
-$ rad id redact 0ca42d376bd566631083c8913cf86bec722da392
+$ rad id redact [=add_bob]
 ✗ Error: [..]
 ```
 ``` (fail)
-$ rad id reject 0ca42d376bd566631083c8913cf86bec722da392
+$ rad id reject [=add_bob]
 ✗ Error: [..]
 ```
 ``` (fail)
-$ rad id accept 0ca42d376bd566631083c8913cf86bec722da392
+$ rad id accept [=add_bob]
 ✗ Error: [..]
 ```
 

@@ -9,17 +9,17 @@ $ git checkout -b flux-capacitor-power
 $ touch REQUIREMENTS
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
 ``` (stderr)
 $ git push rad flux-capacitor-power
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new branch]      flux-capacitor-power -> flux-capacitor-power
 $ git push rad -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
-✓ Patch aa45913e757cacd46972733bddee5472c78fa32a opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -29,67 +29,66 @@ $ git checkout -b add-readme
 $ touch README.md
 $ git add README.md
 $ git commit --message "Add README, just for the fun"
-[add-readme 27857ec] Add README, just for the fun
+[add-readme [base16{7}=:docs]] Add README, just for the fun
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 ``` (stderr)
 $ git push rad -o patch.message="Add README, just for the fun" HEAD:refs/patches
-✓ Patch 183d343ab47d7fe18baf1b24b7209ad033d7fe5c opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p2] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
 Our second patch looks like the following:
 
 ```
-$ rad patch show 183d343ab47d7fe18baf1b24b7209ad033d7fe5c
+$ rad patch show [=p2]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Add README, just for the fun                   │
-│ Patch     183d343ab47d7fe18baf1b24b7209ad033d7fe5c       │
+│ Patch     [=p2                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      27857ec9eb04c69cacab516e8bf4b5fd36090f66       │
-│ Base      f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354       │
+│ Head      [=docs][base16{33}=:docs_tail          ]       │
+│ Base      [oid=:base                             ]       │
 │ Target    master                                         │
 │ Branches  add-readme                                     │
 │ Commits   ahead 2, behind 0                              │
 │ Status    open                                           │
 ├──────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                     │
-│ 3e674d1 Define power requirements                        │
+│ [=docs] Add README, just for the fun                     │
+│ [=reqs] Define power requirements                        │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 183d343 @ f2de534..27857ec by alice (you) now │
+│ ● Revision [=p2:7] @ [=base:7]..[=docs] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
-But wait, we meant to stack them and so we don't want to see the
-commit `3e674d1` as part of this patch, so we create a new revision
-with a new `base`:
+We meant to stack the patches. To exclude the requirements commit from
+this patch, we create a new revision with that commit as its `base`:
 
 ```
-$ rad patch update 183d343 -b 3e674d1 -m "Whoops, forgot to set the base" --no-announce
-ebe76f9c2148eb595d7a745f82275786bf3458c3
+$ rad patch update [=p2:7] -b [=reqs] -m "Whoops, forgot to set the base" --no-announce
+[oid=:v2]
 ```
 
 Now, if we show the patch we can see the patch's base has changed and
 we have a single commit:
 
 ```
-$ rad patch show 183d343
+$ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Add README, just for the fun                   │
-│ Patch     183d343ab47d7fe18baf1b24b7209ad033d7fe5c       │
+│ Patch     [=p2                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      27857ec9eb04c69cacab516e8bf4b5fd36090f66       │
-│ Base      3e674d1a1df90807e934f9ae5da2591dd6848a33       │
+│ Head      [=docs][=docs_tail                     ]       │
+│ Base      [=reqs][base16{33}=:reqs_tail          ]       │
 │ Target    master                                         │
 │ Branches  add-readme                                     │
 │ Commits   ahead 2, behind 0                              │
 │ Status    open                                           │
 ├──────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                     │
+│ [=docs] Add README, just for the fun                     │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 183d343 @ f2de534..27857ec by alice (you) now │
-│ ↑ Revision ebe76f9 @ 3e674d1..27857ec by alice (you) now │
+│ ● Revision [=p2:7] @ [=base:7]..[=docs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [=reqs]..[=docs] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```

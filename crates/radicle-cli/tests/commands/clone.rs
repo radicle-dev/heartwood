@@ -147,7 +147,15 @@ fn rad_clone_partial_fail() {
     bob.storage.repository(acme).unwrap().remove().unwrap(); // Cause the fetch from Bob to fail.
     bob.storage.temporary_repository(acme).ok(); // Prevent repo from being re-fetched.
 
-    environment.test("rad-clone-partial-fail", &eve).unwrap();
+    environment
+        .formula("rad-clone-partial-fail")
+        .unwrap()
+        .default_user(&eve.alias)
+        .bind("repo", acme)
+        .unwrap()
+        .bind("carol", carol)
+        .unwrap()
+        .assert();
 }
 
 #[test]

@@ -4,7 +4,7 @@ device and node.
 ```
 $ rad self
 Alias        alice
-DID          did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+DID          did:key:[=alice]
 Node         not running
 SSH          not running
 ├╴Key (hash) SHA256:UIedaL6Cxm6OUErh9GQUzzglSk7VpQlVTI1TAFB/HWA
@@ -21,12 +21,12 @@ the various options available:
 
 ```
 $ rad self --did
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+did:key:[=alice]
 ```
 
 ```
 $ rad self --nid
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+[=alice]
 ```
 
 ``` (stderr)

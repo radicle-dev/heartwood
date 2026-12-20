@@ -15,5 +15,10 @@ fn rad_watch() {
     bob.clone(rid, environment.work(&bob)).unwrap();
     environment.cd(&bob, "heartwood");
 
-    environment.formula("rad-watch").unwrap().run().unwrap();
+    environment
+        .formula("rad-watch")
+        .unwrap()
+        .bind("repo", rid)
+        .unwrap()
+        .assert();
 }

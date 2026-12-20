@@ -15,9 +15,9 @@ $ rad sync status --sort-by alias
 ╭───────────────────────────────────────────────────╮
 │ Node ID           Alias   ?   SigRefs   Timestamp │
 ├───────────────────────────────────────────────────┤
-│ (you)             alice   !   1d8285b   [..]      │
-│ z6Mkt67…v4N1tRk   bob     ✗   55be805   [..]      │
-│ z6Mkux1…nVhib7Z   eve     ✗   55be805   [..]      │
+│ (you)             alice   !   [base16{7}=:bob_refs]   [..]      │
+│ z6Mkt67…v4N1tRk   bob     ✗   [base16{7}=:alice_refs]   [..]      │
+│ z6Mkux1…nVhib7Z   eve     ✗   [=alice_refs]   [..]      │
 ╰───────────────────────────────────────────────────╯
 ```
 
@@ -37,9 +37,9 @@ $ rad sync status --sort-by alias
 ╭───────────────────────────────────────────────────╮
 │ Node ID           Alias   ?   SigRefs   Timestamp │
 ├───────────────────────────────────────────────────┤
-│ (you)             alice   ✓   1d8285b   [..]      │
-│ z6Mkt67…v4N1tRk   bob     ✓   1d8285b   [..]      │
-│ z6Mkux1…nVhib7Z   eve     ✓   1d8285b   [..]      │
+│ (you)             alice   ✓   [=bob_refs]   [..]      │
+│ z6Mkt67…v4N1tRk   bob     ✓   [=bob_refs]   [..]      │
+│ z6Mkux1…nVhib7Z   eve     ✓   [=bob_refs]   [..]      │
 ╰───────────────────────────────────────────────────╯
 ```
 
@@ -55,45 +55,45 @@ We can also use the `--fetch` option to only fetch objects:
 
 ```
 $ rad sync --fetch
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+Fetching [rid=:repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from [=eve]
+🌱 Fetched from [=bob]
 ```
 
 Specifying both `--fetch` and `--announce` is equivalent to specifying none:
 
 ```
 $ rad sync --fetch --announce
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from [=eve]
+🌱 Fetched from [=bob]
 ✓ Nothing to announce, already in sync with 2 seed(s) (see `rad sync status`)
 ```
 
 It's also possible to use the `--seed` flag to only sync with a specific node:
 
 ```
-$ rad sync --fetch --seed z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 3 potential seed(s).
+$ rad sync --fetch --seed [=bob]
+Fetching [=repo] from the network, found 3 potential seed(s).
 ✓ Target met: 1 preferred seed(s).
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from [=bob]
 ```
 
 If one of the specified seeds cannot be reached, the target is not met, even
 though other seeds were fetched from:
 
 ```
-$ rad sync --fetch --seed z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --seed z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 4 potential seed(s).
+$ rad sync --fetch --seed [=bob] --seed z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7
+Fetching [=repo] from the network, found 4 potential seed(s).
 ✗ Target not met: could not fetch from [z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7], and required 1 more seed(s)
 ✗ Error: Fetched from 1 preferred seed(s), could not reach 1 seed(s)
 ✗ Error: Could not replicate from 1 preferred seed(s)
 ✗ Error: z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7: Could not connect. No addresses known.
 Successfully fetched from the following seeds:
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+🌱 Fetched from [=bob]
+🌱 Fetched from [=eve]
 ```
 
 And the `--replicas` flag to sync with a number of nodes. First we'll
@@ -105,9 +105,9 @@ $ rad issue open --title "Test `rad sync --replicas`" --description "Check that 
 
 ```
 $ rad sync --replicas 1
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+🌱 Fetched from [=eve]
 ✓ Synced with 1 seed(s)
 ```
 
@@ -122,17 +122,17 @@ It's also possible to receive an error if a repository is not found anywhere.
 
 ```
 $ rad seed rad:z39mP9rQAaGmERfUMPULfPUi473tY --no-fetch
-✓ Seeding policy updated for rad:z39mP9rQAaGmERfUMPULfPUi473tY with scope 'followed'
+✓ Seeding policy updated for ["rad:z39mP9rQAaGmERfUMPULfPUi473tY"=:repo2] with scope 'followed'
 ```
 ``` (fail)
-$ rad sync rad:z39mP9rQAaGmERfUMPULfPUi473tY
+$ rad sync [=repo2]
 ✗ Error: no candidate seeds were found to fetch from
 ```
 
 Or when trying to fetch from an unknown seed, using `--seed`:
 ```
-$ rad sync --fetch rad:z39mP9rQAaGmERfUMPULfPUi473tY --seed z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7
-Fetching rad:z39mP9rQAaGmERfUMPULfPUi473tY from the network, found 1 potential seed(s).
+$ rad sync --fetch [=repo2] --seed z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7
+Fetching [=repo2] from the network, found 1 potential seed(s).
 ✗ Target not met: could not fetch from [z6MkjM3HpqNVV4ZsL5s3RAd8ThVG3VG98YsDCjHBNnGMq5o7], and required 1 more seed(s)
 ✗ Error: Fetched from 0 preferred seed(s), could not reach 1 seed(s)
 ✗ Error: Could not replicate from 1 preferred seed(s)
@@ -141,10 +141,10 @@ Fetching rad:z39mP9rQAaGmERfUMPULfPUi473tY from the network, found 1 potential s
 
 Also note that you cannot sync an unseeded repo:
 ```
-$ rad unseed rad:z39mP9rQAaGmERfUMPULfPUi473tY
+$ rad unseed [=repo2]
 [...]
 ```
 ``` (fail)
-$ rad sync rad:z39mP9rQAaGmERfUMPULfPUi473tY
-✗ Error: repository rad:z39mP9rQAaGmERfUMPULfPUi473tY is not seeded
+$ rad sync [=repo2]
+✗ Error: repository [=repo2] is not seeded
 ```

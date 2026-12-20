@@ -5,9 +5,9 @@ $ rad node routing
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
 │ RID                                 NID                                              │
 ├──────────────────────────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi │
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   z6MksFqXN3Yhqk8pTJdUGLwATkRfQvwZXPqR2qMEhbS9wzpT │
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk │
+│ [=repo                          ]   [=alice                                        ] │
+│ [=repo                          ]   [=carol                                        ] │
+│ [=repo                          ]   [=bob                                          ] │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -15,13 +15,13 @@ When she tries to clone, one of those will fail to fetch. But the clone command
 still returns successfully.
 
 ```
-$ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --timeout 3s
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 3 potential seed(s).
+$ rad clone [=repo] --timeout 3s
+✓ Seeding policy updated for [=repo] with scope 'followed'
+Fetching [=repo] from the network, found 3 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for [=alice]
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │

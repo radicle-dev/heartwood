@@ -19,8 +19,7 @@ fn rad_jj_bare() {
         .formula("rad-init-existing-bare")
         .unwrap()
         .env("URL", git::url::File::new(profile.storage.path()).rid(rid))
-        .run()
-        .unwrap();
+        .assert();
 
     environment
         .tests(["jj-config", "jj-init-bare"], &profile)

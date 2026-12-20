@@ -10,7 +10,7 @@ have to update our seeding policy for the project.
 
 ```
 $ rad seed rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-fetch
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
+✓ Seeding policy updated for ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] with scope 'followed'
 ```
 
 Now that the project is seeding we can fetch it and we will have it in
@@ -18,10 +18,10 @@ our local storage. Note that the `seed` command can also be told to fetch
 by passing the `--fetch` option.
 
 ```
-$ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad sync --fetch [=repo]
+Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 
 However, we don't have a local fork of the project. We can follow this

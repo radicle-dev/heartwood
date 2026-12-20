@@ -3,8 +3,8 @@
 First, we update the identity document to add a canonical reference rule for a new `accepted` branch, but we only allow Alice to merge into it.
 
 ``` ~alice
-$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": ["did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"] } }' -q
-[..]
+$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": ["did:key:[=alice]"] } }' -q
+[oid=:rules]
 ```
 
 Now, let's create the `accepted` branch and push it:
@@ -15,23 +15,23 @@ Switched to a new branch 'accepted'
 ```
 ``` ~alice
 $ git commit --allow-empty -m "Initialize accepted branch"
-[accepted [..]] Initialize accepted branch
+[accepted [base16{7}=:start]] Initialize accepted branch
 ```
 ``` ~alice (stderr)
 $ git push rad accepted
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
+✓ Canonical reference refs/heads/accepted updated to target commit [=start][base16{33}=:start_tail]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new branch]      accepted -> accepted
 ```
 
 Next, Bob clones the repository and opens a patch targeting `accepted`.
 
 ``` ~bob
-$ rad clone rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad clone rad://[=repo]
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for [=alice]
 ✓ Repository successfully cloned under [..]
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -49,15 +49,15 @@ $ git add FEATURE.md
 ```
 ``` ~bob
 $ git commit -m "Add new feature"
-[feature/1 [..]] Add new feature
+[feature/1 [base16{7}=:head]] Add new feature
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 FEATURE.md
 ```
 ``` ~bob (stderr)
 $ git push -o patch.message="Add new feature" -o patch.target="refs/heads/accepted" rad HEAD:refs/patches
-✓ Patch [..] opened
+✓ Patch [oid=:id] opened
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -77,7 +77,7 @@ Merge made by the 'ort' strategy.
 ``` ~bob (stderr)
 $ git push rad accepted
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new branch]      accepted -> accepted
 ```
 
@@ -92,6 +92,6 @@ $ rad patch list --open
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  [..   ]  Add new feature  bob     (you)  -        [..   ]  +0  -0  now             │
+│ ●  [=id:7]  Add new feature  bob     (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```

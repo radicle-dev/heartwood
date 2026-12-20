@@ -1,24 +1,24 @@
 ``` ~alice
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Bob" --description "" --threshold 2 --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-confirm -q
-069e7d58faa9a7473d27f5510d676af33282796f
+$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+[oid=:add_bob]
 $ rad inspect --sigrefs rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi [..] parent
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk [..] parent
-z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z c9a828fc2fb01f893d6e6e9e17b9092dea2b3aba parent
+[=alice] [..] parent
+[=bob] [..] parent
+[=eve] [oid=:eve_refs] parent
 ```
 
 ``` ~bob
-$ rad watch --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --node z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z -r 'refs/rad/sigrefs' -t c9a828fc2fb01f893d6e6e9e17b9092dea2b3aba -i 500 --timeout 5000ms
+$ rad watch --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --node [=eve] -r 'refs/rad/sigrefs' -t [=eve_refs] -i 500 --timeout 5000ms
 $ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-$ rad id --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+🌱 Fetched from [=alice]
+$ rad id --repo [=repo]
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title              Author                                                      Status     Created   Parent  │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   069e7d5   Add Bob            alice    z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi   accepted   now       0656c21 │
-│ ●   0656c21   Initial revision   alice    z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi   accepted   now       none    │
+│ ●   [=add_bob:7]   Add Bob            alice    [=alice                                        ]   accepted   now       [base16{7}=:identity] │
+│ ●   [=identity]   Initial revision   alice    [=alice                                        ]   accepted   now       none    │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 Hints:
@@ -26,26 +26,26 @@ Hints:
   ● accepted
   ● rejected:
     ✘ … by delegate votes   ↥ … by parent   ⇄ … by sibling
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi [..] parent
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk [..] root
-z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z [..] parent
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --delegates
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Eve" --description "" --delegate did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z --no-confirm
-✓ Identity revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3 created
+$ rad inspect [=repo] --sigrefs
+[=alice] [..] parent
+[=bob] [..] root
+[=eve] [..] parent
+$ rad inspect [=repo] --delegates
+did:key:[=alice] (alice)
+did:key:[=bob] (bob)
+$ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did:key:[=eve] --no-confirm
+✓ Identity revision [oid=:add_eve] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Eve                                                       │
-│ Revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3                      │
-│ Parent   069e7d58faa9a7473d27f5510d676af33282796f                      │
-│ Blob     74581605d1f75396c331487a10ca61c4815ed685                      │
-│ Author   did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk      │
+│ Revision [=add_eve                              ]                      │
+│ Parent   [=add_bob                              ]                      │
+│ Blob     [oid=:delegates                        ]                      │
+│ Author   did:key:[=bob                                          ]      │
 │ State    active                                                        │
 │ Quorum   no                                                            │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob   (you) │
-│ ? did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice       │
+│ ✓ did:key:[=bob                                          ] bob   (you) │
+│ ? did:key:[=alice                                        ] alice       │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,14 +1,15 @@
@@ -58,47 +58,47 @@ $ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Eve" --des
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
--    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
-+    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk",
-+    "did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z"
+     "did:key:[=alice]",
+-    "did:key:[=bob]"
++    "did:key:[=bob]",
++    "did:key:[=eve]"
    ],
    "threshold": 2
  }
 ```
 
 ``` ~alice
-$ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+$ rad sync --fetch [=repo]
+Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --delegates
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
-$ rad id accept 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3 --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-confirm
-✓ Revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3 accepted
+🌱 Fetched from [=eve]
+🌱 Fetched from [=bob]
+$ rad inspect [=repo] --delegates
+did:key:[=alice] (alice)
+did:key:[=bob] (bob)
+$ rad id accept [=add_eve] --repo [=repo] --no-confirm
+✓ Revision [=add_eve] accepted
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Eve                                                       │
-│ Revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3                      │
-│ Parent   069e7d58faa9a7473d27f5510d676af33282796f                      │
-│ Blob     74581605d1f75396c331487a10ca61c4815ed685                      │
-│ Author   did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk      │
+│ Revision [=add_eve                              ]                      │
+│ Parent   [=add_bob                              ]                      │
+│ Blob     [=delegates                            ]                      │
+│ Author   did:key:[=bob                                          ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
-│ ✓ did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob         │
+│ ✓ did:key:[=alice                                        ] alice (you) │
+│ ✓ did:key:[=bob                                          ] bob         │
 ╰────────────────────────────────────────────────────────────────────────╯
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --delegates
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
-did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z (eve)
+$ rad inspect [=repo] --delegates
+did:key:[=alice] (alice)
+did:key:[=bob] (bob)
+did:key:[=eve] (eve)
 ```
 
 ``` ~alice
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Make private" --description "" --visibility private --no-confirm -q
-e6bf10593b78384eb2b281cbb18a605668a6d1f7
+$ rad id update --repo [=repo] --title "Make private" --description "" --visibility private --no-confirm -q
+[oid=:private]
 ```
 
 We can list all revisions:
@@ -108,10 +108,10 @@ $ rad id list
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title              Author                                                      Status     Created   Parent  │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   e6bf105   Make private       alice    (you)                                              active     now       3cd3c7f │
-│ ●   3cd3c7f   Add Eve            bob      z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk   accepted   now       069e7d5 │
-│ ●   069e7d5   Add Bob            alice    (you)                                              accepted   now       0656c21 │
-│ ●   0656c21   Initial revision   alice    (you)                                              accepted   now       none    │
+│ ●   [=private:7]   Make private       alice    (you)                                              active     now       [=add_eve:7] │
+│ ●   [=add_eve:7]   Add Eve            bob      [=bob                                          ]   accepted   now       [=add_bob:7] │
+│ ●   [=add_bob:7]   Add Bob            alice    (you)                                              accepted   now       [=identity] │
+│ ●   [=identity]   Initial revision   alice    (you)                                              accepted   now       none    │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 Hints:
@@ -124,34 +124,34 @@ Hints:
 Despite being a delegate, Bob can't edit or redact Alice's revision:
 
 ``` ~bob (fail)
-$ rad id redact e6bf10593b78384eb2b281cbb18a605668a6d1f7
+$ rad id redact [=private]
 [..]
 ```
 ``` ~bob (fail)
-$ rad id edit --title "Boo!" --description "Boo!" e6bf10593b78384eb2b281cbb18a605668a6d1f7
+$ rad id edit --title "Boo!" --description "Boo!" [=private]
 [..]
 ```
 
 Alice can edit:
 
 ``` ~alice
-$ rad id edit --title "Make private" --description "Privacy is cool." e6bf10593b78384eb2b281cbb18a605668a6d1f7
-✓ Revision e6bf10593b78384eb2b281cbb18a605668a6d1f7 edited
-$ rad id show e6bf10593b78384eb2b281cbb18a605668a6d1f7
+$ rad id edit --title "Make private" --description "Privacy is cool." [=private]
+✓ Revision [=private] edited
+$ rad id show [=private]
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Make private                                                  │
-│ Revision e6bf10593b78384eb2b281cbb18a605668a6d1f7                      │
-│ Parent   3cd3c7f9900de0fcb19705856a7cc339a38fb0b3                      │
-│ Blob     c533865b2846ca6c5b4436ec6872257293380c3b                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=private                              ]                      │
+│ Parent   [=add_eve                              ]                      │
+│ Blob     [oid=:private_blob                     ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    active                                                        │
 │ Quorum   no                                                            │
 │                                                                        │
 │ Privacy is cool.                                                       │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
-│ ? did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob         │
-│ ? did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z eve         │
+│ ✓ did:key:[=alice                                        ] alice (you) │
+│ ? did:key:[=bob                                          ] bob         │
+│ ? did:key:[=eve                                          ] eve         │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,15 +1,18 @@
@@ -164,9 +164,9 @@ $ rad id show e6bf10593b78384eb2b281cbb18a605668a6d1f7
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-     "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk",
-     "did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z"
+     "did:key:[=alice]",
+     "did:key:[=bob]",
+     "did:key:[=eve]"
    ],
 -  "threshold": 2
 +  "threshold": 2,
@@ -179,30 +179,30 @@ $ rad id show e6bf10593b78384eb2b281cbb18a605668a6d1f7
 And she can redact her revision:
 
 ``` ~alice
-$ rad id redact e6bf10593b78384eb2b281cbb18a605668a6d1f7
-✓ Revision e6bf10593b78384eb2b281cbb18a605668a6d1f7 redacted
+$ rad id redact [=private]
+✓ Revision [=private] redacted
 ```
 ``` ~alice (fail)
-$ rad id show e6bf10593b78384eb2b281cbb18a605668a6d1f7
-✗ Error: revision `e6bf10593b78384eb2b281cbb18a605668a6d1f7` not found
+$ rad id show [=private]
+✗ Error: revision `[=private]` not found
 ```
 
 Finally, Alice can also propose to remove Bob:
 ``` ~alice
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Remove Bob" --description "" --rescind did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-confirm
-✓ Identity revision 8ba242a80bc1181f41f9ea7a19286038c7948994 created
+$ rad id update --repo [=repo] --title "Remove Bob" --description "" --rescind did:key:[=bob] --no-confirm
+✓ Identity revision [oid=:remove] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Remove Bob                                                    │
-│ Revision 8ba242a80bc1181f41f9ea7a19286038c7948994                      │
-│ Parent   3cd3c7f9900de0fcb19705856a7cc339a38fb0b3                      │
-│ Blob     254d62de237117e7d7b9ceff85c47f5e3b610c1e                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=remove                               ]                      │
+│ Parent   [=add_eve                              ]                      │
+│ Blob     [oid=:updated_blob                     ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    active                                                        │
 │ Quorum   no                                                            │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
-│ ? did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob         │
-│ ? did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z eve         │
+│ ✓ did:key:[=alice                                        ] alice (you) │
+│ ? did:key:[=bob                                          ] bob         │
+│ ? did:key:[=eve                                          ] eve         │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,15 +1,14 @@
@@ -215,9 +215,9 @@ $ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Remove Bob" --
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
--    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk",
-     "did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z"
+     "did:key:[=alice]",
+-    "did:key:[=bob]",
+     "did:key:[=eve]"
    ],
    "threshold": 2
  }

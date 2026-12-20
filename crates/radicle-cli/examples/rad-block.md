@@ -5,7 +5,7 @@ For instance, if our default policy is to seed, any unknown repository will
 have its policy set to allow seeding:
 ```
 $ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --policy
-Repository rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji is being seeded with scope `all`
+Repository ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] is being seeded with scope `all`
 ```
 
 Since there is no policy specific to this repository, there's nothing to be
@@ -20,15 +20,15 @@ But if we wanted to prevent this repository from being seeded, while
 allowing all other repositories, we could use `rad block`:
 
 ```
-$ rad block rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Policy for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji set to 'block'
+$ rad block [=repo]
+✓ Policy for [=repo] set to 'block'
 ```
 
 We can see that it is now no longer seeded:
 
 ```
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --policy
-Repository rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji is not being seeded
+$ rad inspect [=repo] --policy
+Repository [=repo] is not being seeded
 ```
 
 And a 'block' policy was added:
@@ -38,15 +38,15 @@ $ rad seed
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ Repository                          Name                      Policy   Scope │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   Error determining name.   block          │
+│ [=repo]   Error determining name.   block          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 If we want to reverse the blocking of the RID we can use `rad unblock`:
 
 ```
-$ rad unblock rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ The 'block' policy for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji is removed
+$ rad unblock [=repo]
+✓ The 'block' policy for [=repo] is removed
 ```
 
 ```

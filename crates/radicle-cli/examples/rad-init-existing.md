@@ -3,7 +3,7 @@ Let's clone a regular repository via plain Git:
 $ git clone $URL heartwood
 $ cd heartwood
 $ git rev-parse HEAD
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+[oid=:base]
 ```
 
 We can see it's not a Radicle working copy:
@@ -15,28 +15,28 @@ $ rad .
 Let's pick an existing repository:
 ```
 $ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+rad:["z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo]
 ```
 
 And initialize this working copy as that existing repository:
 ```
-$ rad init --setup-signing --existing rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad init --setup-signing --existing rad:[=repo]
 
 Configuring Radicle signing key SHA256:UIedaL6Cxm6OUErh9GQUzzglSk7VpQlVTI1TAFB/HWA…
 
 ✓ Signing configured in [..]/heartwood/.git/config
 ✓ Created .gitsigners file
-✓ Initialized existing repository rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji in [..]/heartwood/..
+✓ Initialized existing repository rad:[=repo] in [..]/heartwood/..
 ```
 
 We can confirm that the working copy is initialized:
 ```
 $ rad .
-rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+rad:[=repo]
 $ git remote show rad
 * remote rad
-  Fetch URL: rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-  Push  URL: rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+  Fetch URL: rad://[=repo]
+  Push  URL: rad://[=repo]/[=alice]
   HEAD branch: master
   Remote branch:
     master new (next fetch will store in remotes/rad)

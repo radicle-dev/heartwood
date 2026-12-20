@@ -15,7 +15,7 @@ public
 The repository is now in our inventory:
 ```
 $ rad node inventory
-rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu
+[rid=:repo]
 ```
 
 If we try to publish again, we get an error:
@@ -34,19 +34,19 @@ repository private again __will not_ be replicated.
 
 ```
 $ rad id update --visibility private --title "Privatise" --description "Reverting the rad publish event"
-✓ Identity revision 774cc1e72641d97d7dc9377745b7f454a9171747 created
+✓ Identity revision [oid=:publish] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Privatise                                                     │
-│ Revision 774cc1e72641d97d7dc9377745b7f454a9171747                      │
-│ Parent   cecb16c9bebf35cfc4130f17efe6424f8ac71d66                      │
-│ Blob     88f759a4d46e9535766fccec0cbfe1fed6160b1a                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=publish                              ]                      │
+│ Parent   [oid=:parent                           ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 │                                                                        │
 │ Reverting the rad publish event                                        │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,16 @@
@@ -59,7 +59,7 @@ $ rad id update --visibility private --title "Privatise" --description "Revertin
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+     "did:key:[=alice]"
    ],
 -  "threshold": 1
 +  "threshold": 1,

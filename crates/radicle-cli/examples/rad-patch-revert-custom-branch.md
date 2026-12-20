@@ -4,7 +4,7 @@ First, we update the identity document to add a canonical reference rule for a n
 
 ```
 $ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
-[..]
+[oid=:rules]
 ```
 
 Now, let's create the `accepted` branch and push it:
@@ -15,12 +15,12 @@ Switched to a new branch 'accepted'
 ```
 ```
 $ git commit --allow-empty -m "Initialize accepted branch"
-[accepted [..]] Initialize accepted branch
+[accepted [base16{7}=:start]] Initialize accepted branch
 ```
 ``` (stderr)
 $ git push rad accepted
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Canonical reference refs/heads/accepted updated to target commit [=start][base16{33}=:start_tail]
+To rad://[rid_key=:repo]/[=alice]
  * [new branch]      accepted -> accepted
 ```
 
@@ -34,14 +34,14 @@ $ git add FEATURE.md
 ```
 ```
 $ git commit -m "Add new feature"
-[feature/1 [..]] Add new feature
+[feature/1 [base16{7}=:head]] Add new feature
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 FEATURE.md
 ```
 ``` (stderr)
 $ git push -o patch.message="Add new feature" -o patch.target="refs/heads/accepted" rad HEAD:refs/patches
-✓ Patch [..] opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -53,7 +53,7 @@ Switched to branch 'accepted'
 ```
 ```
 $ git merge feature/1
-Updating [..]
+Updating [=start]..[=head]
 Fast-forward
  FEATURE.md | 0
  1 file changed, 0 insertions(+), 0 deletions(-)
@@ -61,10 +61,10 @@ Fast-forward
 ```
 ``` (stderr)
 $ git push rad accepted
-✓ Patch [..] merged
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   [..]..[..]  accepted -> accepted
+✓ Patch [=id] merged
+✓ Canonical reference refs/heads/accepted updated to target commit [=head][base16{33}=:head_tail]
+To rad://[=repo]/[=alice]
+   [=start]..[=head]  accepted -> accepted
 ```
 
 We verify the patch is merged.
@@ -74,7 +74,7 @@ $ rad patch list --merged
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ✓  [..   ]  Add new feature  alice   (you)  -        [..   ]  +0  -0  now             │
+│ ✓  [=id:7]  Add new feature  alice   (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -89,13 +89,13 @@ Switched to branch 'master'
 ```
 ```
 $ git reset --hard HEAD~1
-HEAD is now at [..] Initial commit
+HEAD is now at [base16{7}=:root] Initial commit
 ```
 ``` (stderr)
 $ git push rad master --force
-✓ Canonical reference refs/heads/master updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- + f2de534...08c788d master -> master (forced update)
+✓ Canonical reference refs/heads/master updated to target commit [=root][base16{33}=:root_tail]
+To rad://[=repo]/[=alice]
+ + [base16{7}=:base]...[=root] master -> master (forced update)
 ```
 
 Because the patch was merged into `accepted`, dropping commits on `master` should not revert the patch. It should remain
@@ -106,7 +106,7 @@ $ rad patch list --merged
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ✓  [..   ]  Add new feature  alice   (you)  -        [..   ]  +0  -0  now             │
+│ ✓  [=id:7]  Add new feature  alice   (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -120,14 +120,14 @@ Switched to branch 'accepted'
 ```
 ```
 $ git reset --hard HEAD~1
-HEAD is now at [..] Initialize accepted branch
+HEAD is now at [=start] Initialize accepted branch
 ```
 ``` (stderr)
 $ git push rad accepted --force
-! Patch [..] reverted at revision [..]
-✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- + 27acd3b...f9a3b89 accepted -> accepted (forced update)
+! Patch [=id] reverted at revision [=id:7]
+✓ Canonical reference refs/heads/accepted updated to target commit [=start][=start_tail]
+To rad://[=repo]/[=alice]
+ + [=head]...[=start] accepted -> accepted (forced update)
 ```
 
 The patch should now be open again.
@@ -141,6 +141,6 @@ $ rad patch list --open
 ╭───────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title            Author         Reviews  Head     +   -   Updated  Labels │
 ├───────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  [..   ]  Add new feature  alice   (you)  -        [..   ]  +0  -0  now             │
+│ ●  [=id:7]  Add new feature  alice   (you)  -        [=head]  +0  -0  now             │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```

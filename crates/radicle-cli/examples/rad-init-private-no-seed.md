@@ -9,7 +9,7 @@ Initializing private Radicle 👾 repository in [..]
 
 ✓ Repository heartwood created.
 
-Your Repository ID (RID) is rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu
+Your Repository ID (RID) is [rid=:repo]
 You can show it any time by running `rad .` from this directory.
 
 You have created a private repository.
@@ -29,8 +29,8 @@ No seeding policies to show.
 We can decide to seed it later, so that others can fetch it from us, given
 that they are part of the allow list:
 ```
-$ rad seed rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu
-✓ Seeding policy updated for rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu with scope 'followed'
+$ rad seed [=repo]
+✓ Seeding policy updated for [=repo] with scope 'followed'
 ```
 
 But it still won't show up in our inventory, since it's private:

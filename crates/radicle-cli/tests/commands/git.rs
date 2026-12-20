@@ -25,8 +25,7 @@ fn git_push_diverge() {
     environment
         .formula("git/git-push-diverge")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -62,8 +61,7 @@ fn git_push_converge() {
     environment
         .formula("git/git-push-converge")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -85,11 +83,7 @@ fn git_push_amend() {
     environment.cd(&bob, "heartwood");
     alice.has_remote_of(&acme, &bob.id);
 
-    environment
-        .formula("git/git-push-amend")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("git/git-push-amend").unwrap().assert();
 }
 
 #[test]
@@ -119,8 +113,7 @@ fn git_push_rollback() {
     environment
         .formula("git/git-push-rollback")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -161,7 +154,7 @@ fn git_tag() {
 
     environment.test("rad-clone", &bob).unwrap();
 
-    environment.formula("git/git-tag").unwrap().run().unwrap();
+    environment.formula("git/git-tag").unwrap().assert();
 }
 
 #[test]
@@ -186,8 +179,7 @@ fn git_push_canonical_lightweight_tags() {
     environment
         .formula("git/git-push-canonical-lightweight-tags")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 /// This test exercises a large surface of the "Canonical References" feature:
@@ -216,18 +208,15 @@ fn git_push_canonical() {
     environment
         .formula("git/git-push-canonical-annotated-tags")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 
     environment
         .formula("git/git-push-canonical-branch")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 
     environment
         .formula("git/git-push-canonical-symbolic-ref")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }

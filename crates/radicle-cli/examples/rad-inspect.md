@@ -3,25 +3,25 @@ command from inside a working copy:
 
 ```
 $ rad inspect
-rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+[rid ≕ repo]
 ```
 
 As a shorthand, you can also simply use `rad .`:
 
 ```
 $ rad .
-rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+[=repo]
 ```
 
 It's also possible to display all of the repository's git references:
 
 ```
 $ rad inspect --refs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+[=alice]
 └── refs
     ├── cobs
     │   └── xyz.radicle.id
-    │       └── 0656c217f917c3e06234771e9ecae53aba5e173e
+    │       └── [oid ≕ identity]
     ├── heads
     │   └── master
     └── rad
@@ -34,7 +34,7 @@ And sigrefs:
 
 ```
 $ rad inspect --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 99c549702e2bcfe02b0e68d4a2224fb7a1524529 root
+[=alice] [oid ≕ sigrefs] root
 ```
 
 Or display the repository identity's payload and delegates:
@@ -49,7 +49,7 @@ $ rad inspect --payload
   }
 }
 $ rad inspect --delegates
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
+did:key:[=alice] (alice)
 ```
 
 Finally, the `--history` flag allows you to examine the identity document's
@@ -57,8 +57,8 @@ history:
 
 ```
 $ rad inspect --history
-commit 0656c217f917c3e06234771e9ecae53aba5e173e
-blob   d96f425412c9f8ad5d9a9a05c9831d0728e2338d
+commit [=identity]
+blob   [oid=:original_blob]
 date   Thu, 15 Dec 2022 17:28:04 +0000
 
     Initialize identity
@@ -72,7 +72,7 @@ date   Thu, 15 Dec 2022 17:28:04 +0000
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+     "did:key:[=alice]"
    ],
    "threshold": 1
  }

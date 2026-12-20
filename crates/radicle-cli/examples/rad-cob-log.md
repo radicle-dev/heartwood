@@ -6,7 +6,7 @@ First create an issue.
 $ rad issue open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply" --no-announce
 ╭─────────────────────────────────────────────────────────╮
 │ Title   flux capacitor underpowered                     │
-│ Issue   d87dcfe8c2b3200e78b128d9b959cfdf7063fefe        │
+│ Issue   [oid=:issue                            ]        │
 │ Author  alice (you)                                     │
 │ Status  open                                            │
 │                                                         │
@@ -21,7 +21,7 @@ $ rad issue list
 ╭──────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title                         Author           Labels   Assignees   Opened │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   d87dcfe   flux capacitor underpowered   alice    (you)                        now    │
+│ ●   [=issue:7]   flux capacitor underpowered   alice    (you)                        now    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -32,7 +32,7 @@ $ git checkout -b flux-capacitor-power
 $ touch REQUIREMENTS
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 $ git push rad -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
@@ -45,26 +45,28 @@ $ rad patch
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title                      Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  aa45913  Define power requirements  alice   (you)  -        3e674d1  +0  -0  now             │
+│ ●  [base16{7}=:id]  Define power requirements  alice   (you)  -        [=reqs]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 Both issue and patch COBs can be listed.
 
 ```
-$ rad cob list --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --type xyz.radicle.issue
-d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-$ rad cob list --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --type xyz.radicle.patch
-aa45913e757cacd46972733bddee5472c78fa32a
+$ rad inspect
+[rid=:repo]
+$ rad cob list --repo [=repo] --type xyz.radicle.issue
+[=issue]
+$ rad cob list --repo [=repo] --type xyz.radicle.patch
+[=id][base16{33}=:id_tail]
 ```
 
 We can look at the issue COB.
 
 ```
-$ rad cob log --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --type xyz.radicle.issue --object d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-commit   d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-resource 0656c217f917c3e06234771e9ecae53aba5e173e
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+$ rad cob log --repo [=repo] --type xyz.radicle.issue --object [=issue]
+commit   [=issue]
+resource [oid=:identity]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {
@@ -82,19 +84,19 @@ date     Thu, 15 Dec 2022 17:28:04 +0000
 We can look at the patch COB too.
 
 ```
-$ rad cob log --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --type xyz.radicle.patch --object aa45913e757cacd46972733bddee5472c78fa32a
-commit   aa45913e757cacd46972733bddee5472c78fa32a
-resource 0656c217f917c3e06234771e9ecae53aba5e173e
-rel      3e674d1a1df90807e934f9ae5da2591dd6848a33
-rel      f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+$ rad cob log --repo [=repo] --type xyz.radicle.patch --object [=id][=id_tail]
+commit   [=id][=id_tail]
+resource [=identity]
+rel      [=reqs][base16{33}=:reqs_tail]
+rel      [oid=:base]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {
       "type": "revision",
       "description": "See details.",
-      "base": "f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354",
-      "oid": "3e674d1a1df90807e934f9ae5da2591dd6848a33"
+      "base": "[=base]",
+      "oid": "[=reqs][=reqs_tail]"
     }
 
     {
@@ -108,12 +110,12 @@ date     Thu, 15 Dec 2022 17:28:04 +0000
 Finally let's updated the issue and see the `parent` header:
 
 ```
-$ rad issue label d87dcfe --add bug --no-announce
-$ rad cob log --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --type xyz.radicle.issue --object d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-commit   abec0a9f3c945594c4e78d24d8ec679e56b22b79
-resource 0656c217f917c3e06234771e9ecae53aba5e173e
-parent   d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+$ rad issue label [=issue:7] --add bug --no-announce
+$ rad cob log --repo [=repo] --type xyz.radicle.issue --object [=issue]
+commit   [oid=:label]
+resource [=identity]
+parent   [=issue]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {
@@ -123,9 +125,9 @@ date     Thu, 15 Dec 2022 17:28:04 +0000
       ]
     }
 
-commit   d87dcfe8c2b3200e78b128d9b959cfdf7063fefe
-resource 0656c217f917c3e06234771e9ecae53aba5e173e
-author   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+commit   [=issue]
+resource [=identity]
+author   [=alice]
 date     Thu, 15 Dec 2022 17:28:04 +0000
 
     {

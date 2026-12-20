@@ -4,7 +4,7 @@ Alice creates an annotated tag and pushed to her `rad` remote:
 $ touch LICENSE
 $ git add LICENSE
 $ git commit -am "Add LICENSE"
-[master 62d19fd] Add LICENSE
+[master [base16{7}=:license]] Add LICENSE
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 LICENSE
 $ git tag v1.0 -a -m "Release v1.0"
@@ -13,7 +13,7 @@ $ git tag v1.0 -a -m "Release v1.0"
 ``` ~alice (stderr)
 $ git push rad v1.0
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new tag]         v1.0 -> v1.0
 ```
 
@@ -35,12 +35,12 @@ Bob fetches the tag from Alice, by adding her as a remote:
 
 ``` ~bob
 $ cd heartwood
-$ rad remote add z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi --name alice
-✓ Follow policy updated for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad remote add [=alice] --name alice
+✓ Follow policy updated for [=alice] (alice)
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Remote alice added
-✓ Remote-tracking branch alice/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote-tracking branch alice/master created for [=alice]
 ```
 
 Bob is able to fetch Alice's tag into his working copy, and they're fetched
@@ -48,7 +48,7 @@ under the `alice` remote:
 
 ``` ~bob (stderr)
 $ git fetch alice
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+From rad://[=repo]/[=alice]
  * [new tag]         v1.0       -> alice/tags/v1.0
 ```
 
@@ -57,16 +57,16 @@ a mistake):
 
 ``` ~alice
 $ git commit --allow-empty -m "Release: v1.0"
-[master 8260c04] Release: v1.0
+[master [base16{7}=:release]] Release: v1.0
 $ git tag v1.0 -f -a -m "Release v1.0"
-Updated tag 'v1.0' (was be18ed6)
+Updated tag 'v1.0' (was [base16{7}=:old_tag])
 ```
 
 ``` ~alice (stderr)
 $ git push rad v1.0 -f
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- + be18ed6...9dbdebc v1.0 -> v1.0 (forced update)
+To rad://[=repo]/[=alice]
+ + [=old_tag]...[base16{7}=:new_tag] v1.0 -> v1.0 (forced update)
 ```
 
 We ensure that Bob is still able to fetch from Alice and get the new
@@ -74,13 +74,13 @@ update of the tag:
 
 ``` ~bob
 $ rad sync -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 
 ``` ~bob (stderr)
 $ git fetch alice -f
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   62d19fd..9dbdebc  v1.0       -> alice/tags/v1.0
+From rad://[=repo]/[=alice]
+   [=license]..[=new_tag]  v1.0       -> alice/tags/v1.0
 ```

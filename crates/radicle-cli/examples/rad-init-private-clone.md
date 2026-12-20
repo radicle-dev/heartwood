@@ -5,20 +5,20 @@ Bob tries to fetch it, and even though he's connected to Alice, it fails.
 $ rad ls
 ```
 ``` ~bob (fail)
-$ rad clone rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu --seed z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi --timeout 1s
-✓ Seeding policy updated for rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu with scope 'followed'
-Fetching rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu from the network, found 1 potential seed(s).
-✗ Target not met: could not fetch from [z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi], and required 1 more seed(s)
+$ rad clone rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu --seed [=alice] --timeout 1s
+✓ Seeding policy updated for ["rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu"=:repo] with scope 'followed'
+Fetching [=repo] from the network, found 1 potential seed(s).
+✗ Target not met: could not fetch from [[=alice]], and required 1 more seed(s)
 ! Warning: Failed to fetch from 1 seed(s).
-! Warning: z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi: an I/O error occurred during the fetch handshake (connection reset)
-✗ Error: no seeds found for rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu
+! Warning: [=alice]: an I/O error occurred during the fetch handshake (connection reset)
+✗ Error: no seeds found for [=repo]
 ```
 
 She allows Bob to view the repository. And when she syncs, one seed (Bob) gets
 the refs.
 
 ``` ~alice
-$ rad id update --title "Allow Bob" --description "" --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk -q
+$ rad id update --title "Allow Bob" --description "" --allow did:key:[=bob] -q
 ...
 $ rad sync --announce --timeout 30s
 ✓ Synced with 1 seed(s)
@@ -28,15 +28,15 @@ Bob can now fetch the private repo without specifying a seed, because he knows
 that Alice has the repo after she announced her refs:
 
 ``` ~bob
-$ rad sync rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu --fetch
-Fetching rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu from the network, found 1 potential seed(s).
+$ rad sync [=repo] --fetch
+Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 preferred seed(s).
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 $ rad ls --private --all
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Name        RID                                 Visibility   Head      Description                        │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ heartwood   rad:z2ug5mwNKZB8KGpBDRTrWHAMbvHCu   private      f2de534   radicle heartwood protocol & stack │
+│ heartwood   [=repo]   private      [base16{7}=:base]   radicle heartwood protocol & stack │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

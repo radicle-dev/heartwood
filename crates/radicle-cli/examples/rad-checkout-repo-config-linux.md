@@ -14,10 +14,10 @@ $ cat .git/config
 [push]
 	default = upstream
 [remote "rad"]
-	url = rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+	url = rad://[rid_key=:repo]
 	fetch = +refs/heads/*:refs/remotes/rad/*
 	fetch = +refs/tags/*:refs/remotes/rad/tags/*
-	pushurl = rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+	pushurl = rad://[=repo]/[=alice]
 [branch "master"]
 	remote = rad
 	merge = refs/heads/master

@@ -26,19 +26,19 @@ $ sed -i '$a Jason Bourne' CONTRIBUTORS
 $ git commit -a -q -m "Add Jason"
 $ git push rad master
 $ git log --graph --decorate --abbrev-commit --pretty=oneline --all
-* 5c88a79 (feature/1) Add Alan
-| * e101a99 (HEAD -> master, rad/master) Add Jason
+* [base16{7}=:alan] (feature/1) Add Alan
+| * [base16{7}=:jason] (HEAD -> master, rad/master) Add Jason
 |/ [..]
-* f64fb2c Add contributors
-* f2de534 Second commit
-* 08c788d Initial commit
+* [base16{7}=:contributors] Add contributors
+* [base16{7}=:base] Second commit
+* [base16{7}=:root] Initial commit
 ```
 
 Then we create a patch from `feature/1`:
 ``` (stderr)
 $ git push rad feature/1:refs/patches
-✓ Patch 217f050f8891def8fb863f7c0b4f85c89f97299d opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p1] opened
+To rad://[rid_key=:repo]/[=alice]
  * [new reference]   feature/1 -> refs/patches
 ```
 
@@ -48,38 +48,38 @@ $ rad patch list
 ╭────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title     Author         Reviews  Head     +   -   Updated  Labels │
 ├────────────────────────────────────────────────────────────────────────────────┤
-│ ●  217f050  Add Alan  alice   (you)  -        5c88a79  +1  -0  now             │
+│ ●  [=p1:7]  Add Alan  alice   (you)  -        [=alan]  +1  -0  now             │
 ╰────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 When showing the patch, we see that it is `ahead 1, behind 1`, since master has
 diverged by one commit:
 ```
-$ rad patch show -v -p 217f050
+$ rad patch show -v -p [=p1:7]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title     Add Alan                                                                                                                                                   │
-│ Patch     217f050f8891def8fb863f7c0b4f85c89f97299d                                                                                                                   │
+│ Patch     [=p1                                   ]                                                                                                                   │
 │ Author    alice (you)                                                                                                                                                │
-│ Head      5c88a79d75f5c2b4cc51ee6f163d2db91ee198d7                                                                                                                   │
-│ Base      f64fb2c8fe28f7c458c72ec8d700373924794943                                                                                                                   │
+│ Head      [=alan][base16{33}=:alan_tail          ]                                                                                                                   │
+│ Base      [=contributors][base16{33}=:contributors_tail]                                                                                                                   │
 │ Target    refs/heads/master                                                                                                                                          │
 │ Branches  feature/1                                                                                                                                                  │
 │ Commits   ahead 1, behind 1                                                                                                                                          │
 │ Status    open                                                                                                                                                       │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 5c88a79 Add Alan                                                                                                                                                     │
+│ [=alan] Add Alan                                                                                                                                                     │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ● Revision 217f050f8891def8fb863f7c0b4f85c89f97299d with range f64fb2c8fe28f7c458c72ec8d700373924794943..5c88a79d75f5c2b4cc51ee6f163d2db91ee198d7 by alice (you) now │
+│ ● Revision [=p1                                   ] with range [=contributors][=contributors_tail     ]..[=alan][=alan_tail                     ] by alice (you) now │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-commit 5c88a79d75f5c2b4cc51ee6f163d2db91ee198d7
+commit [=alan][=alan_tail]
 Author: radicle <radicle@localhost>
 Date:   Thu Dec 15 17:28:04 2022 +0000
 
     Add Alan
 
 diff --git a/CONTRIBUTORS b/CONTRIBUTORS
-index 3f60d25..6829c43 100644
+index [base16{7}=:old_blob]..[base16{7}=:new_blob] 100644
 --- a/CONTRIBUTORS
 +++ b/CONTRIBUTORS
 @@ -1 +1,2 @@
@@ -94,30 +94,30 @@ $ git checkout -q -b feature/2 feature/1
 $ sed -i '$a Mel Farna' CONTRIBUTORS
 $ git commit -a -q -m "Add Mel"
 $ git push -o patch.message="Add Mel" rad HEAD:refs/patches
-✓ Patch e22ff008e2a0ed47262890d13263031d7555b555 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p2] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
 When we look at the patch, we see that it has both commits, because this new
 patch uses the same base as the previous patch:
 ```
-$ rad patch show -v e22ff008e2a0ed47262890d13263031d7555b555
+$ rad patch show -v [=p2]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title     Add Mel                                                                                                                                                    │
-│ Patch     e22ff008e2a0ed47262890d13263031d7555b555                                                                                                                   │
+│ Patch     [=p2                                   ]                                                                                                                   │
 │ Author    alice (you)                                                                                                                                                │
-│ Head      7f63fcbcf23fc39eea784c091ad3d20d7e4bd005                                                                                                                   │
-│ Base      f64fb2c8fe28f7c458c72ec8d700373924794943                                                                                                                   │
+│ Head      [oid=:mel                              ]                                                                                                                   │
+│ Base      [=contributors][=contributors_tail     ]                                                                                                                   │
 │ Target    refs/heads/master                                                                                                                                          │
 │ Branches  feature/2                                                                                                                                                  │
 │ Commits   ahead 2, behind 1                                                                                                                                          │
 │ Status    open                                                                                                                                                       │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 7f63fcb Add Mel                                                                                                                                                      │
-│ 5c88a79 Add Alan                                                                                                                                                     │
+│ [=mel:7] Add Mel                                                                                                                                                      │
+│ [=alan] Add Alan                                                                                                                                                     │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ● Revision e22ff008e2a0ed47262890d13263031d7555b555 with range f64fb2c8fe28f7c458c72ec8d700373924794943..7f63fcbcf23fc39eea784c091ad3d20d7e4bd005 by alice (you) now │
+│ ● Revision [=p2                                   ] with range [=contributors][=contributors_tail     ]..[=mel                                  ] by alice (you) now │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -126,32 +126,32 @@ If we want to instead create a "stacked" patch, we can do so with the
 
 ``` (stderr)
 $ git push -o patch.message="Add Mel #2" -o patch.base=HEAD^ rad HEAD:refs/patches
-✓ Patch a467ffa260c4fbe355b6fb550ba0c4956078717e opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p3] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
-As you'll notice, using the previous patch as the base, we only see commit
-`7f63fcb` listed for this new patch.
+As you'll notice, using the previous patch as the base, we only see the
+`Add Mel` commit listed for this new patch.
 
 However, since the patch is still intended to be merged into `master`, we see
 that it is still two commits ahead and one behind from `master`.
 
 ```
-$ rad patch show -v a467ffa260c4fbe355b6fb550ba0c4956078717e
+$ rad patch show -v [=p3]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title     Add Mel #2                                                                                                                                                 │
-│ Patch     a467ffa260c4fbe355b6fb550ba0c4956078717e                                                                                                                   │
+│ Patch     [=p3                                   ]                                                                                                                   │
 │ Author    alice (you)                                                                                                                                                │
-│ Head      7f63fcbcf23fc39eea784c091ad3d20d7e4bd005                                                                                                                   │
-│ Base      5c88a79d75f5c2b4cc51ee6f163d2db91ee198d7                                                                                                                   │
+│ Head      [=mel                                  ]                                                                                                                   │
+│ Base      [=alan][=alan_tail                     ]                                                                                                                   │
 │ Target    refs/heads/master                                                                                                                                          │
 │ Branches  feature/2                                                                                                                                                  │
 │ Commits   ahead 2, behind 1                                                                                                                                          │
 │ Status    open                                                                                                                                                       │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 7f63fcb Add Mel                                                                                                                                                      │
+│ [=mel:7] Add Mel                                                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ● Revision a467ffa260c4fbe355b6fb550ba0c4956078717e with range 5c88a79d75f5c2b4cc51ee6f163d2db91ee198d7..7f63fcbcf23fc39eea784c091ad3d20d7e4bd005 by alice (you) now │
+│ ● Revision [=p3                                   ] with range [=alan][=alan_tail                     ]..[=mel                                  ] by alice (you) now │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

@@ -6,16 +6,16 @@ $ git checkout -b flux-capacitor-power
 $ touch REQUIREMENTS
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
 
 ``` ~alice (stderr)
 $ git push rad -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
-✓ Patch aa45913e757cacd46972733bddee5472c78fa32a opened
+✓ Patch [oid=:id] opened
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -24,12 +24,12 @@ On the other end, Bob uses `rad patch checkout` to view the patch:
 ``` ~bob
 $ cd heartwood
 $ rad sync -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-$ rad patch checkout aa45913 --name alice-init
-✓ Switched to branch alice-init at revision aa45913
-✓ Branch alice-init setup to track rad/patches/aa45913e757cacd46972733bddee5472c78fa32a
+🌱 Fetched from [=alice]
+$ rad patch checkout [=id:7] --name alice-init
+✓ Switched to branch alice-init at revision [=id:7]
+✓ Branch alice-init setup to track rad/patches/[=id]
 ```
 
 Meanwhile, we may see some more changes that we need to make, so we
@@ -39,35 +39,35 @@ add a `README.md`:
 $ touch README.md
 $ git add README.md
 $ git commit --message "Add README, just for the fun"
-[flux-capacitor-power 27857ec] Add README, just for the fun
+[flux-capacitor-power [base16{7}=:docs]] Add README, just for the fun
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 
 ``` ~alice (stderr)
 $ git push rad -o patch.message="Add README, just for the fun"
-✓ Patch aa45913 updated to revision 3156bed9d64d4675d6cf56612d217fc5f4e8a53a
-To compare against your previous revision aa45913, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 3e674d1[..] 27857ec[..]
+   git range-diff [oid=:base] [=reqs][base16{33}=:reqs_tail] [=docs][base16{33}=:docs_tail]
 
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   3e674d1..27857ec  flux-capacitor-power -> patches/aa45913e757cacd46972733bddee5472c78fa32a
+To rad://[=repo]/[=alice]
+   [=reqs]..[=docs]  flux-capacitor-power -> patches/[=id]
 ```
 
 Bob fetches these new changes and can see their branch is now behind:
 
 ``` ~bob (stderr)
 $ git fetch rad
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-   3e674d1..27857ec  patches/aa45913e757cacd46972733bddee5472c78fa32a -> rad/patches/aa45913e757cacd46972733bddee5472c78fa32a
+From rad://[=repo]
+   [=reqs]..[=docs]  patches/[=id] -> rad/patches/[=id]
 ```
 
 ``` ~bob
 $ git status
 On branch alice-init
-Your branch is behind 'rad/patches/aa45913e757cacd46972733bddee5472c78fa32a' by 1 commit, and can be fast-forwarded.
+Your branch is behind 'rad/patches/[=id]' by 1 commit, and can be fast-forwarded.
   (use "git pull" to update your local branch)
 
 nothing to commit, working tree clean
@@ -79,17 +79,17 @@ overwrite any changes. Bob can choose to use the `--force` (`-f`) flag to
 ensure that they are looking at the latest changes:
 
 ``` ~bob (fail)
-$ rad patch checkout aa45913 --name alice-init
+$ rad patch checkout [=id:7] --name alice-init
 ✗ Performing checkout… <canceled>
 ✗ Error: branch 'alice-init' already exists (use `--force` to overwrite)
 ```
 
 ``` ~bob
-$ rad patch checkout aa45913 -f --name alice-init
-✓ Switched to branch alice-init at revision 3156bed
+$ rad patch checkout [=id:7] -f --name alice-init
+✓ Switched to branch alice-init at revision [=v2:7]
 $ git status
 On branch alice-init
-Your branch is up to date with 'rad/patches/aa45913e757cacd46972733bddee5472c78fa32a'.
+Your branch is up to date with 'rad/patches/[=id]'.
 
 nothing to commit, working tree clean
 ```

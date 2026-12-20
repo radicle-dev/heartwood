@@ -32,8 +32,8 @@ Check the remote configuration:
 
 ```
 $ git remote --verbose
-rad	rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji (fetch)
-rad	rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (push)
+rad	rad://["z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] (fetch)
+rad	rad://[=repo]/[=alice] (push)
 ```
 
 List the branches:
@@ -48,6 +48,6 @@ List the references:
 
 ```
 $ git show-ref
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354 refs/heads/master
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354 refs/remotes/rad/master
+[oid=:base] refs/heads/master
+[=base] refs/remotes/rad/master
 ```

@@ -71,11 +71,7 @@ fn rad_id_threshold() {
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
 
-    environment
-        .formula("rad-id-threshold")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("rad-id-threshold").unwrap().assert();
 }
 
 #[test]
@@ -106,8 +102,7 @@ fn rad_id_threshold_soft_fork() {
     environment
         .formula("rad-id-threshold-soft-fork")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -151,8 +146,7 @@ fn rad_id_multi_delegate() {
     environment
         .formula("rad-id-multi-delegate")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -183,8 +177,7 @@ fn rad_id_unauthorized_delegate() {
     environment
         .formula("rad-id-unauthorized-delegate")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -245,8 +238,7 @@ fn rad_id_collaboration() {
     environment
         .formula("rad-id-collaboration")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 
     // Ensure the seeds have fetched all nodes.
     let repo = seed.storage.repository(acme).unwrap();
@@ -292,11 +284,7 @@ fn rad_id_conflict() {
     bob.announce(acme, 2, bob.home.path()).unwrap();
     alice.has_remote_of(&acme, &bob.id);
 
-    environment
-        .formula("rad-id-conflict")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("rad-id-conflict").unwrap().assert();
 }
 
 #[test]

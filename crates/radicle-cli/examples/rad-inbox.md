@@ -43,19 +43,19 @@ $ rad inbox --all --sort-by id
 
 ``` ~alice
 $ rad inbox show 2
-commit 141c9073066e3910f1dfe356904a0120542e1cc9
+commit [oid=:copyright]
 Author: radicle <radicle@localhost>
 Date:   Thu Dec 15 17:28:04 2022 +0000
 
     Change copyright
 
-commit f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+commit [oid=:base]
 Author: anonymous <anonymous@radicle.xyz>
 Date:   Mon Jan 1 14:39:16 2018 +0000
 
     Second commit
 
-commit 08c788dd1be6315de09e3fe09b5b1b7a2b8711d9
+commit [oid=:root]
 Author: anonymous <anonymous@radicle.xyz>
 Date:   Mon Jan 1 14:39:16 2018 +0000
 
@@ -133,7 +133,7 @@ $ rad inbox show 1
     }
   },
   "delegates": [
-    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+    "did:key:[=alice]"
   ],
   "threshold": 1
 }

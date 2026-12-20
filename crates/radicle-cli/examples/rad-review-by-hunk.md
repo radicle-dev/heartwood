@@ -61,8 +61,8 @@ $ git commit -q -m "Update files"
 
 ``` (stderr)
 $ git push rad HEAD:refs/patches
-✓ Patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:patch] opened
+To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -70,7 +70,7 @@ Finally, we do a review of the patch by hunk. The output of this command should
 match `git diff master -W100% -U5 --patience`:
 
 ```
-$ rad patch review --patch -U5 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
+$ rad patch review --patch -U5 [=patch] --no-announce
 ╭──────────────────────╮
 │ .gitignore ❲deleted❳ │
 ├──────────────────────┤
@@ -117,30 +117,30 @@ $ rad patch review --patch -U5 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-ann
 Now let's accept these hunks one by one..
 
 ```
-$ rad patch review --patch --accept --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ╭──────────────────────╮
 │ .gitignore ❲deleted❳ │
 ├──────────────────────┤
 │ @@ -1,1 +0,0 @@      │
 │ 1          - *.draft │
 ╰──────────────────────╯
-✓ Updated brain to a5fccf0e977225ff13c3f74c43faf4cb679bf835
+✓ Updated brain to [oid=:review1]
 ```
 ```
-$ rad patch review --patch --accept --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ╭──────────────────────────────────────────────────────────╮
 │ DISCLAIMER.txt ❲created❳                                 │
 ├──────────────────────────────────────────────────────────┤
 │ @@ -0,0 +1,1 @@                                          │
 │      1     + All food is served as-is, with no warranty! │
 ╰──────────────────────────────────────────────────────────╯
-✓ Updated brain to 2cdb82ea726e64d3b52847c7699d0d4759198f5c
+✓ Updated brain to [oid=:review2]
 ```
 ```
-$ rad patch review --patch --accept -U3 --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ╭─────────────────────────────╮
 │ MENU.txt                    │
 ├─────────────────────────────┤
@@ -152,11 +152,11 @@ $ rad patch review --patch --accept -U3 --hunk 1 7a2ac7e2841cc1e7394f99f107555a4
 │ 4    5       Mac & Cheese   │
 │ 5    6                      │
 ╰─────────────────────────────╯
-✓ Updated brain to d4aecbb859a802a3215def0b538358bf63593953
+✓ Updated brain to [oid=:review3]
 ```
 ```
-$ rad patch review --patch --accept -U3 --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept -U3 --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ╭───────────────────────────────────────╮
 │ MENU.txt                              │
 ├───────────────────────────────────────┤
@@ -168,20 +168,20 @@ $ rad patch review --patch --accept -U3 --hunk 1 7a2ac7e2841cc1e7394f99f107555a4
 │      15    + French Fries!            │
 │      16    + Garlic Green Beans       │
 ╰───────────────────────────────────────╯
-✓ Updated brain to 59cee720b0642b1491b241400912b35926a76c3f
+✓ Updated brain to [oid=:review4]
 ```
 
 ```
-$ rad patch review --patch --accept --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ╭────────────────────────────────────────────────────╮
 │ INSTRUCTIONS.txt -> notes/INSTRUCTIONS.txt ❲moved❳ │
 ╰────────────────────────────────────────────────────╯
-✓ Updated brain to 3effc8f6462fa2573697072245e57708c4dcbe62
+✓ Updated brain to [oid=:review5]
 ```
 
 ```
-$ rad patch review --patch --accept --hunk 1 7a2ac7e2841cc1e7394f99f107555a499b1d3f23 --no-announce
-✓ Loaded existing review ([..]) for patch 7a2ac7e2841cc1e7394f99f107555a499b1d3f23
+$ rad patch review --patch --accept --hunk 1 [=patch] --no-announce
+✓ Loaded existing review ([..]) for patch [=patch]
 ✓ All hunks have been reviewed
 ```

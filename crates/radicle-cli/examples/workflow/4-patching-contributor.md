@@ -17,7 +17,7 @@ gigawatts and committed with git.
 ```
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
@@ -26,8 +26,8 @@ Once the code is ready, we open a patch with our changes.
 
 ``` (stderr)
 $ git push rad -o no-sync -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
-✓ Patch e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+✓ Patch [oid=:id] opened
+To rad://[rid_key=:repo]/[=bob]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -38,14 +38,14 @@ $ rad patch
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title                      Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  e4934b6  Define power requirements  bob     (you)  -        3e674d1  +0  -0  now             │
+│ ●  [=id:7]  Define power requirements  bob     (you)  -        [=reqs]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
-$ rad patch show e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+$ rad patch show [=id]
 ╭────────────────────────────────────────────────────────╮
 │ Title     Define power requirements                    │
-│ Patch     e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46     │
+│ Patch     [=id                                   ]     │
 │ Author    bob (you)                                    │
-│ Head      3e674d1a1df90807e934f9ae5da2591dd6848a33     │
+│ Head      [=reqs][base16{33}=:reqs_tail          ]     │
 │ Base      [..                                    ]     │
 │ Target    master                                       │
 │ Branches  flux-capacitor-power                         │
@@ -54,17 +54,17 @@ $ rad patch show e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
 │                                                        │
 │ See details.                                           │
 ├────────────────────────────────────────────────────────┤
-│ 3e674d1 Define power requirements                      │
+│ [=reqs] Define power requirements                      │
 ├────────────────────────────────────────────────────────┤
-│ ● Revision e4934b6 @ [..   ]..3e674d1 by bob (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=reqs] by bob (you) now │
 ╰────────────────────────────────────────────────────────╯
 ```
 
 We can also confirm that the patch branch is in storage:
 
 ```
-$ git ls-remote rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk refs/heads/patches/*
-3e674d1a1df90807e934f9ae5da2591dd6848a33	refs/heads/patches/e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+$ git ls-remote rad://[=repo]/[=bob] refs/heads/patches/*
+[=reqs][=reqs_tail]	refs/heads/patches/[=id]
 ```
 
 Wait, let's add a README too! Just for fun.
@@ -73,25 +73,25 @@ Wait, let's add a README too! Just for fun.
 $ touch README.md
 $ git add README.md
 $ git commit --message "Add README, just for the fun"
-[flux-capacitor-power 27857ec] Add README, just for the fun
+[flux-capacitor-power [base16{7}=:docs]] Add README, just for the fun
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 ``` (stderr) RAD_SOCKET=/dev/null
 $ git push -o patch.message="Add README, just for the fun"
-✓ Patch e4934b6 updated to revision 773b9aab58b11e9fa83d0ed0baca2bea6ff889c9
-To compare against your previous revision e4934b6, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 3e674d1[..] 27857ec[..]
+   git range-diff [oid=:base] [=reqs][=reqs_tail] [=docs][base16{33}=:docs_tail]
 
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-   3e674d1..27857ec  flux-capacitor-power -> patches/e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+To rad://[=repo]/[=bob]
+   [=reqs]..[=docs]  flux-capacitor-power -> patches/[=id]
 ```
 
 And let's leave a quick comment for our team:
 
 ```
-$ rad patch comment e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46 --message 'I cannot wait to get back to the 90s!' -q
-8c66f87afadc7c7c857f8bb92973c25f64e75776
+$ rad patch comment [=id] --message 'I cannot wait to get back to the 90s!' -q
+[oid=:comment]
 ✓ Synced with 1 seed(s)
 ```

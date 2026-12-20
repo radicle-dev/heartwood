@@ -1,32 +1,52 @@
+use std::fmt;
 use std::path::Path;
+use std::str::FromStr;
 
-use radicle::node::Alias;
+use radicle::git::raw::Oid;
+use radicle::identity::{IdError, RepoId};
+use radicle::node::{Alias, NodeId};
 use radicle::profile::env;
 
 use radicle_cli_test::TestFormula;
 
 use super::environment::{Environment, HasAlias};
 
+/// A repository ID without the `rad:` prefix, as used in `rad://` URLs.
+struct RidKey(RepoId);
+
+impl FromStr for RidKey {
+    type Err = IdError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        RepoId::from_canonical(s).map(Self)
+    }
+}
+
+impl fmt::Display for RidKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0.canonical())
+    }
+}
+
 impl Environment {
     /// Run an example with `subject` as the default user.
+    #[track_caller]
     pub fn test(
         &self,
         test_file: &str,
         subject: &impl HasAlias,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        self.prepare(test_file, Some(subject.alias()))?.run()?;
+        self.prepare(test_file, Some(subject.alias()))?.assert();
 
         Ok(())
     }
 
-    /// Register every profile for named blocks such as `~alice`.
+    /// Register every profile for named blocks such as `~alice` and
+    /// bind its node ID under the same name, e.g. `[=alice]`.
     /// With a single profile, unnamed blocks also run as that user.
     /// Otherwise they run in the test's root directory.
     pub fn formula(&self, test_file: &str) -> Result<TestFormula, Box<dyn std::error::Error>> {
-        let default = match self.users.as_slice() {
-            [user] => Some(user),
-            _ => None,
-        };
+        let default = self.users.keys().next().filter(|_| self.users.len() == 1);
         self.prepare(test_file, default)
     }
 
@@ -44,9 +64,13 @@ impl Environment {
             formula.default_user(user);
         }
 
-        // Examples such as `rad-auth` start without an initialized profile.
-        let extra = default.filter(|user| !self.users.contains(user));
-        for user in self.users.iter().chain(extra) {
+        for (alias, id) in &self.users {
+            formula.bind(alias.as_ref(), id)?;
+        }
+
+        // Examples such as `rad-auth` need a home before they have a node ID.
+        let extra = default.filter(|user| !self.users.contains_key(*user));
+        for user in self.users.keys().chain(extra) {
             let home = self.rad_home(user);
             let config = self.unix_home(user).join(".jjconfig.toml");
             formula.home(
@@ -61,6 +85,11 @@ impl Environment {
 
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
         formula
+            .word::<Oid>("oid")?
+            .word::<RepoId>("rid")?
+            .word::<RidKey>("rid_key")?
+            .word::<NodeId>("nid")?
+            .alphabet("jj", "klmnopqrstuvwxyz")?
             .env("GIT_AUTHOR_DATE", "1671125284")
             .env("GIT_AUTHOR_EMAIL", "radicle@localhost")
             .env("GIT_AUTHOR_NAME", "radicle")

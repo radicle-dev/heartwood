@@ -17,7 +17,7 @@ commit the changes to git.
 ```
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
@@ -26,8 +26,8 @@ Once the code is ready, we open (or create) a patch with our changes for the pro
 
 ``` (stderr)
 $ git push rad -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
-✓ Patch aa45913e757cacd46972733bddee5472c78fa32a opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -38,16 +38,16 @@ $ rad patch
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title                      Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  aa45913  Define power requirements  alice   (you)  -        3e674d1  +0  -0  now             │
+│ ●  [=id:7]  Define power requirements  alice   (you)  -        [=reqs]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 ```
-$ rad patch show aa45913e757cacd46972733bddee5472c78fa32a -p
+$ rad patch show [=id] -p
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Define power requirements                      │
-│ Patch     aa45913e757cacd46972733bddee5472c78fa32a       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      3e674d1a1df90807e934f9ae5da2591dd6848a33       │
+│ Head      [=reqs][base16{33}=:reqs_tail          ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
 │ Branches  flux-capacitor-power                           │
@@ -56,12 +56,12 @@ $ rad patch show aa45913e757cacd46972733bddee5472c78fa32a -p
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
-│ 3e674d1 Define power requirements                        │
+│ [=reqs] Define power requirements                        │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision aa45913 @ [..   ]..3e674d1 by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=reqs] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 
-commit 3e674d1a1df90807e934f9ae5da2591dd6848a33
+commit [=reqs][=reqs_tail]
 Author: radicle <radicle@localhost>
 Date:   Thu Dec 15 17:28:04 2022 +0000
 
@@ -69,7 +69,7 @@ Date:   Thu Dec 15 17:28:04 2022 +0000
 
 diff --git a/REQUIREMENTS b/REQUIREMENTS
 new file mode 100644
-index 0000000..e69de29
+index 0000000..[base16{7}=:empty]
 
 ```
 
@@ -80,30 +80,30 @@ $ rad patch list --authored
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title                      Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  aa45913  Define power requirements  alice   (you)  -        3e674d1  +0  -0  now             │
+│ ●  [=id:7]  Define power requirements  alice   (you)  -        [=reqs]  +0  -0  now             │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 We can also see that it set an upstream for our patch branch:
 ```
 $ git branch -vv
-* flux-capacitor-power 3e674d1 [rad/patches/aa45913e757cacd46972733bddee5472c78fa32a] Define power requirements
-  master               f2de534 [rad/master] Second commit
+* flux-capacitor-power [=reqs] [rad/patches/[=id]] Define power requirements
+  master               [base16{7}=:base] [rad/master] Second commit
 ```
 
 We can also label patches as well as assign DIDs to the patch to help
 organise your workflow:
 
 ```
-$ rad patch label aa45913 --add fun --no-announce
-$ rad patch assign aa45913 --add did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi --no-announce
-$ rad patch show aa45913
+$ rad patch label [=id:7] --add fun --no-announce
+$ rad patch assign [=id:7] --add did:key:[=alice] --no-announce
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Define power requirements                      │
-│ Patch     aa45913e757cacd46972733bddee5472c78fa32a       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
 │ Labels    fun                                            │
-│ Head      3e674d1a1df90807e934f9ae5da2591dd6848a33       │
+│ Head      [=reqs][=reqs_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
 │ Branches  flux-capacitor-power                           │
@@ -112,9 +112,9 @@ $ rad patch show aa45913
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
-│ 3e674d1 Define power requirements                        │
+│ [=reqs] Define power requirements                        │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision aa45913 @ [..   ]..3e674d1 by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=reqs] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
@@ -124,39 +124,39 @@ Wait, let's add a README too! Just for fun.
 $ touch README.md
 $ git add README.md
 $ git commit --message "Add README, just for the fun"
-[flux-capacitor-power 27857ec] Add README, just for the fun
+[flux-capacitor-power [base16{7}=:docs]] Add README, just for the fun
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 ``` (stderr)
 $ git push rad -o patch.message="Add README, just for the fun"
-✓ Patch aa45913 updated to revision 6e5a3b7b2ce27b32e7ccc2f0b3f4594897dde638
-To compare against your previous revision aa45913, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 3e674d1[..] 27857ec[..]
+   git range-diff [=base][base16{33}=:base_tail] [=reqs][=reqs_tail] [=docs][base16{33}=:docs_tail]
 
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   3e674d1..27857ec  flux-capacitor-power -> patches/aa45913e757cacd46972733bddee5472c78fa32a
+To rad://[=repo]/[=alice]
+   [=reqs]..[=docs]  flux-capacitor-power -> patches/[=id]
 ```
 
 And let's leave a quick comment for our team:
 
 ```
-$ rad patch comment aa45913 --message 'I cannot wait to get back to the 90s!' --no-announce
+$ rad patch comment [=id:7] --message 'I cannot wait to get back to the 90s!' --no-announce
 ╭───────────────────────────────────────╮
-│ alice (you) now 686ec1c               │
+│ alice (you) now [base16{7}=:note]               │
 │ I cannot wait to get back to the 90s! │
 ╰───────────────────────────────────────╯
-$ rad patch comment aa45913 --message 'My favorite decade!' --reply-to 686ec1c -q --no-announce
-f4336e42daf76342f787d574b5ee779d89d05c7a
+$ rad patch comment [=id:7] --message 'My favorite decade!' --reply-to [=note] -q --no-announce
+[oid=:reply]
 ```
 
 If we realize we made a mistake in the comment, we can go back and edit it:
 
 ```
-$ rad patch comment aa45913 --edit 686ec1c --message 'I cannot wait to get back to the 80s!' --no-announce
+$ rad patch comment [=id:7] --edit [=note] --message 'I cannot wait to get back to the 80s!' --no-announce
 ╭───────────────────────────────────────╮
-│ alice (you) now 686ec1c               │
+│ alice (you) now [=note]               │
 │ I cannot wait to get back to the 80s! │
 ╰───────────────────────────────────────╯
 ```
@@ -164,82 +164,82 @@ $ rad patch comment aa45913 --edit 686ec1c --message 'I cannot wait to get back 
 And if we really made a mistake, then we can redact the comment entirely:
 
 ```
-$ rad patch comment aa45913 --redact f4336e4 --no-announce
-✓ Redacted comment f4336e42daf76342f787d574b5ee779d89d05c7a
+$ rad patch comment [=id:7] --redact [=reply:7] --no-announce
+✓ Redacted comment [=reply]
 ```
 
 Now, let's checkout the patch that we just created:
 
 ```
-$ rad patch checkout aa45913
-✓ Switched to branch patch/aa45913 at revision 6e5a3b7
-✓ Branch patch/aa45913 setup to track rad/patches/aa45913e757cacd46972733bddee5472c78fa32a
+$ rad patch checkout [=id:7]
+✓ Switched to branch patch/[=id:7] at revision [=v2:7]
+✓ Branch patch/[=id:7] setup to track rad/patches/[=id]
 ```
 
 We can also add a review verdict as such:
 
 ```
-$ rad patch review aa45913 --accept --no-message --no-announce
-✓ Patch aa45913 accepted
+$ rad patch review [=id:7] --accept --no-message --no-announce
+✓ Patch [=id:7] accepted
 ```
 
 Showing the patch list now will reveal the favorable verdict:
 
 ```
-$ rad patch show aa45913
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Define power requirements                      │
-│ Patch     aa45913e757cacd46972733bddee5472c78fa32a       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
 │ Labels    fun                                            │
-│ Head      27857ec9eb04c69cacab516e8bf4b5fd36090f66       │
+│ Head      [=docs][=docs_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
-│ Branches  flux-capacitor-power, patch/aa45913            │
+│ Branches  flux-capacitor-power, patch/[=id:7]            │
 │ Commits   ahead 2, behind 0                              │
 │ Status    open                                           │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                     │
-│ 3e674d1 Define power requirements                        │
+│ [=docs] Add README, just for the fun                     │
+│ [=reqs] Define power requirements                        │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision aa45913 @ [..   ]..3e674d1 by alice (you) now │
-│ ↑ Revision 6e5a3b7 @ [..   ]..27857ec by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=reqs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=docs] by alice (you) now │
 │   └─ ✓ accepted                       by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 $ rad patch list
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●  ID       Title                      Author         Reviews  Head     +   -   Updated  Labels │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●  aa45913  Define power requirements  alice   (you)  ✓        27857ec  +0  -0  now      fun    │
+│ ●  [=id:7]  Define power requirements  alice   (you)  ✓        [=docs]  +0  -0  now      fun    │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 If you make a mistake on the patch description, you can always change it!
 
 ```
-$ rad patch edit aa45913 --message "Define power requirements" --message "Add requirements file" --no-announce
-$ rad patch show aa45913
+$ rad patch edit [=id:7] --message "Define power requirements" --message "Add requirements file" --no-announce
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Define power requirements                      │
-│ Patch     aa45913e757cacd46972733bddee5472c78fa32a       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
 │ Labels    fun                                            │
-│ Head      27857ec9eb04c69cacab516e8bf4b5fd36090f66       │
+│ Head      [=docs][=docs_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
-│ Branches  flux-capacitor-power, patch/aa45913            │
+│ Branches  flux-capacitor-power, patch/[=id:7]            │
 │ Commits   ahead 2, behind 0                              │
 │ Status    open                                           │
 │                                                          │
 │ Add requirements file                                    │
 ├──────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                     │
-│ 3e674d1 Define power requirements                        │
+│ [=docs] Add README, just for the fun                     │
+│ [=reqs] Define power requirements                        │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision aa45913 @ [..   ]..3e674d1 by alice (you) now │
-│ ↑ Revision 6e5a3b7 @ [..   ]..27857ec by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=reqs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=docs] by alice (you) now │
 │   └─ ✓ accepted                       by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```

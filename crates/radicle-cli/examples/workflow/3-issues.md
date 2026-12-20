@@ -7,7 +7,7 @@ Let's say the new car you are designing with your peers has a problem with its f
 $ rad issue open --title "flux capacitor underpowered" --description "Flux capacitor power requirements exceed current supply" --no-announce
 ╭─────────────────────────────────────────────────────────╮
 │ Title   flux capacitor underpowered                     │
-│ Issue   9037b7a42323d4b79e6a48b7d05d3bbaae11d69b        │
+│ Issue   [oid=:issue                            ]        │
 │ Author  bob (you)                                       │
 │ Status  open                                            │
 │                                                         │
@@ -22,7 +22,7 @@ $ rad issue list
 ╭──────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title                         Author           Labels   Assignees   Opened │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   9037b7a   flux capacitor underpowered   bob      (you)                        now    │
+│ ●   [=issue:7]   flux capacitor underpowered   bob      (you)                        now    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -31,6 +31,6 @@ found an important detail about the car's power requirements. It will help
 whoever works on a fix.
 
 ```
-$ rad issue comment 9037b7a42323d4b79e6a48b7d05d3bbaae11d69b --message 'The flux capacitor needs 1.21 Gigawatts' -q --no-announce
-400cb155f512b4880858bb05f935104c34167b28
+$ rad issue comment [=issue] --message 'The flux capacitor needs 1.21 Gigawatts' -q --no-announce
+[oid=:comment]
 ```

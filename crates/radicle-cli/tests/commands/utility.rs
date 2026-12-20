@@ -24,8 +24,7 @@ fn rad_inspect() {
         .formula("rad-inspect-noauth")
         .unwrap()
         .env("RAD_HOME", environment.tempdir().join(".radicle").display())
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -92,7 +91,7 @@ fn rad_clean() {
     alice.has_remote_of(&acme, &bob.id);
     eve.has_remote_of(&acme, &alice.id);
 
-    environment.formula("rad-clean").unwrap().run().unwrap();
+    environment.formula("rad-clean").unwrap().assert();
 }
 
 #[test]
@@ -182,9 +181,5 @@ fn framework_home() {
     environment.profile("alice");
     environment.profile("bob");
 
-    environment
-        .formula("framework/home")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("framework/home").unwrap().assert();
 }

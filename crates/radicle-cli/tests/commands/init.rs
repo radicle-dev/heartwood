@@ -30,8 +30,7 @@ fn rad_init_existing() {
         .formula("rad-init-existing")
         .unwrap()
         .env("URL", git::url::File::new(profile.storage.path()).rid(rid))
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -44,8 +43,7 @@ fn rad_init_existing_bare() {
         .formula("rad-init-existing-bare")
         .unwrap()
         .env("URL", git::url::File::new(profile.storage.path()).rid(rid))
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -198,8 +196,7 @@ fn rad_init_private_seed() {
     environment
         .formula("rad-init-private-seed")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -220,8 +217,7 @@ fn rad_init_private_clone() {
     environment
         .formula("rad-init-private-clone")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -242,8 +238,7 @@ fn rad_init_private_clone_seed() {
     environment
         .formula("rad-init-private-clone-seed")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]

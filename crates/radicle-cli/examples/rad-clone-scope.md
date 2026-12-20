@@ -2,7 +2,7 @@ By default `rad clone` should add a seeding policy with the `followed` scope:
 
 ```
 $ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
+✓ Seeding policy updated for ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] with scope 'followed'
 ✓ Creating checkout in ./heartwood..
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
@@ -15,7 +15,7 @@ $ rad seed
 ╭───────────────────────────────────────────────────────────────────╮
 │ Repository                          Name        Policy   Scope    │
 ├───────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   heartwood   allow    followed │
+│ [=repo]   heartwood   allow    followed │
 ╰───────────────────────────────────────────────────────────────────╯
 $ rm -rf heartwood
 ```
@@ -23,8 +23,8 @@ $ rm -rf heartwood
 Specifying a different scope explicitly should update the policy:
 
 ```
-$ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --scope all
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'all'
+$ rad clone [=repo] --scope all
+✓ Seeding policy updated for [=repo] with scope 'all'
 ✓ Creating checkout in ./heartwood..
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
@@ -37,7 +37,7 @@ $ rad seed
 ╭────────────────────────────────────────────────────────────────╮
 │ Repository                          Name        Policy   Scope │
 ├────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   heartwood   allow    all   │
+│ [=repo]   heartwood   allow    all   │
 ╰────────────────────────────────────────────────────────────────╯
 $ rm -rf heartwood
 ```
@@ -45,7 +45,7 @@ $ rm -rf heartwood
 Running `rad clone` again without an explicit scope parameter should not change the existing policy:
 
 ```
-$ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad clone [=repo]
 ✓ Creating checkout in ./heartwood..
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
@@ -58,6 +58,6 @@ $ rad seed
 ╭────────────────────────────────────────────────────────────────╮
 │ Repository                          Name        Policy   Scope │
 ├────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   heartwood   allow    all   │
+│ [=repo]   heartwood   allow    all   │
 ╰────────────────────────────────────────────────────────────────╯
 ```

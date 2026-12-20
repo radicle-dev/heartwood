@@ -9,7 +9,7 @@ Initializing public Radicle 👾 repository in [..]
 
 ✓ Repository heartwood created.
 
-Your Repository ID (RID) is rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
+Your Repository ID (RID) is rad:[rid_key=:repo]
 You can show it any time by running `rad .` from this directory.
 
 ✓ Repository successfully announced to the network.
@@ -21,13 +21,13 @@ To push changes, run `git push`.
 ```
 
 ``` ~bob
-$ rad clone rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
-✓ Seeding policy updated for rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK with scope 'followed'
-Fetching rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK from the network, found 1 potential seed(s).
+$ rad clone rad:[=repo]
+✓ Seeding policy updated for rad:[=repo] with scope 'followed'
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for [=alice]
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -44,7 +44,7 @@ our fork:
 $ cd heartwood
 $ git push rad master
 ✓ Synced with 1 seed(s)
-To rad://zhbMU4DUXrzB8xT6qAJh6yZ7bFMK/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new branch]      master -> master
 ```
 
@@ -54,24 +54,24 @@ Bob then opens a patch.
 $ git checkout -b bob/feature -q
 $ git commit --allow-empty -m "Bob's commit #1" -q
 $ git push rad -o sync -o patch.message="Bob's patch" HEAD:refs/patches
-✓ Patch 55b9721ed7f6bfec38f43729e9b6631c5dc812fb opened
+✓ Patch [oid=:id] opened
 ✓ Synced with 1 seed(s)
-To rad://zhbMU4DUXrzB8xT6qAJh6yZ7bFMK/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new reference]   HEAD -> refs/patches
 ```
 ``` ~bob
 $ git status --short --branch
-## bob/feature...rad/patches/55b9721ed7f6bfec38f43729e9b6631c5dc812fb
+## bob/feature...rad/patches/[=id]
 ```
 
 Alice checks it out.
 
 ``` ~alice
-$ rad patch checkout 55b9721ed7f6bfec38f43729e9b6631c5dc812fb
-✓ Switched to branch patch/55b9721 at revision 55b9721
-✓ Branch patch/55b9721 setup to track rad/patches/55b9721ed7f6bfec38f43729e9b6631c5dc812fb
+$ rad patch checkout [=id]
+✓ Switched to branch patch/[=id:7] at revision [=id:7]
+✓ Branch patch/[=id:7] setup to track rad/patches/[=id]
 $ git show
-commit bdcdb30b3c0f513620dd0f1c24ff8f4f71de956b
+commit [oid=:h1]
 Author: radicle <radicle@localhost>
 Date:   Thu Dec 15 17:28:04 2022 +0000
 
@@ -83,54 +83,54 @@ Bob then updates the patch.
 ``` ~bob (stderr)
 $ git commit --allow-empty -m "Bob's commit #2" -q
 $ git push rad -o sync -o patch.message="Updated."
-✓ Patch 55b9721 updated to revision f91e056da05b2d9a58af1160c76245bc3debf7a8
-To compare against your previous revision 55b9721, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] bdcdb30[..] cad2666[..]
+   git range-diff [oid=:base] [=h1] [oid=:h2]
 
 ✓ Synced with 1 seed(s)
-To rad://zhbMU4DUXrzB8xT6qAJh6yZ7bFMK/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-   bdcdb30..cad2666  bob/feature -> patches/55b9721ed7f6bfec38f43729e9b6631c5dc812fb
+To rad://[=repo]/[=bob]
+   [=h1:7]..[=h2:7]  bob/feature -> patches/[=id]
 ```
 
 Alice pulls the update.
 
 ``` ~alice
-$ rad patch show 55b9721
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────────────╮
 │ Title    Bob's patch                                             │
-│ Patch    55b9721ed7f6bfec38f43729e9b6631c5dc812fb                │
+│ Patch    [=id                                   ]                │
 │ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     cad2666a8a2250e4dee175ed5044be2c251ff08b                │
+│ Head     [=h2                                   ]                │
 │ Base     [..                                          ]          │
 │ Target   master                                                  │
 │ Commits  ahead 2, behind 0                                       │
 │ Status   open                                                    │
 ├──────────────────────────────────────────────────────────────────┤
-│ cad2666 Bob's commit #2                                          │
-│ bdcdb30 Bob's commit #1                                          │
+│ [=h2:7] Bob's commit #2                                          │
+│ [=h1:7] Bob's commit #1                                          │
 ├──────────────────────────────────────────────────────────────────┤
-│ ● Revision 55b9721 @ [..   ]..bdcdb30 by bob z6Mkt67…v4N1tRk now │
-│ ↑ Revision f91e056 @ [..   ]..cad2666 by bob z6Mkt67…v4N1tRk now │
+│ ● Revision [=id:7] @ [..   ]..[=h1:7] by bob z6Mkt67…v4N1tRk now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=h2:7] by bob z6Mkt67…v4N1tRk now │
 ╰──────────────────────────────────────────────────────────────────╯
 $ git ls-remote rad
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354	HEAD
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354	refs/heads/master
-cad2666a8a2250e4dee175ed5044be2c251ff08b	refs/heads/patches/55b9721ed7f6bfec38f43729e9b6631c5dc812fb
+[=base]	HEAD
+[=base]	refs/heads/master
+[=h2]	refs/heads/patches/[=id]
 ```
 ``` ~alice
 $ git fetch rad
 $ git status --short --branch
-## patch/55b9721...rad/patches/55b9721ed7f6bfec38f43729e9b6631c5dc812fb [behind 1]
+## patch/[=id:7]...rad/patches/[=id] [behind 1]
 ```
 ``` ~alice
 $ git pull
-Updating bdcdb30..cad2666
+Updating [=h1:7]..[=h2:7]
 Fast-forward
 ```
 ``` ~alice
 $ git show
-commit cad2666a8a2250e4dee175ed5044be2c251ff08b
+commit [=h2]
 Author: radicle <radicle@localhost>
 Date:   Thu Dec 15 17:28:04 2022 +0000
 

@@ -8,7 +8,7 @@ use radicle::crypto::{Signer as _, SigningKey};
 use radicle::git;
 use radicle::node;
 use radicle::node::policy::store as policy;
-use radicle::node::{Alias, Config, POLICIES_DB_FILE};
+use radicle::node::{Alias, Config, NodeId, POLICIES_DB_FILE};
 use radicle::profile;
 use radicle::profile::Home;
 use radicle::storage::git::transport;
@@ -70,7 +70,7 @@ pub(crate) mod config {
 /// Test environment.
 pub struct Environment {
     tempdir: tempfile::TempDir,
-    pub(super) users: Vec<Alias>,
+    pub(super) users: BTreeMap<Alias, NodeId>,
     working_dirs: BTreeMap<Alias, PathBuf>,
 }
 
@@ -85,7 +85,7 @@ impl Environment {
     pub fn new() -> Self {
         Self {
             tempdir: tempfile::TempDir::new().unwrap(),
-            users: Vec::new(),
+            users: BTreeMap::new(),
             working_dirs: BTreeMap::new(),
         }
     }
@@ -193,8 +193,7 @@ impl Environment {
         let keystore = Keystore::new(&home.keys());
         keystore.store(&keypair, "radicle", None).unwrap();
 
-        // Ensures that each user has a unique but deterministic public key.
-        self.users.push(alias);
+        self.users.insert(alias, *public_key);
 
         Profile {
             home,
@@ -255,6 +254,7 @@ impl Environment {
     }
 
     /// Convenience method for executing multiple test formulas with standard configuration.
+    #[track_caller]
     pub fn tests(
         &self,
         test_files: impl IntoIterator<Item = &'static str>,
@@ -269,6 +269,7 @@ impl Environment {
 
     /// Convenience method for creating exactly one profile with alias "alice"
     /// and running tests within it.
+    #[track_caller]
     pub fn alice(test_files: impl IntoIterator<Item = &'static str>) {
         let mut env = Environment::new();
         let alice = env.profile("alice");

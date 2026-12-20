@@ -65,8 +65,7 @@ fn rad_patch_checkout_force() {
     environment
         .formula("rad-patch-checkout-force")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -158,11 +157,7 @@ fn rad_patch_delete() {
     )
     .unwrap();
 
-    environment
-        .formula("rad-patch-delete")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("rad-patch-delete").unwrap().assert();
 }
 
 #[test]
@@ -187,8 +182,7 @@ fn rad_push_and_pull_patches() {
     environment
         .formula("rad-push-and-pull-patches")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -206,11 +200,7 @@ fn rad_patch_fetch_1() {
     bob.clone(rid, environment.work(&bob)).unwrap();
     environment.cd(&bob, "heartwood");
 
-    environment
-        .formula("rad-patch-fetch-1")
-        .unwrap()
-        .run()
-        .unwrap();
+    environment.formula("rad-patch-fetch-1").unwrap().assert();
 }
 
 #[test]
@@ -241,8 +231,7 @@ fn rad_patch_pull_update() {
     environment
         .formula("rad-patch-pull-update")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -328,8 +317,7 @@ fn rad_patch_merge_on_first_push() {
     environment
         .formula("rad-patch-merge-on-first-push")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]
@@ -367,8 +355,7 @@ fn rad_patch_merge_unauthorized_branch() {
     environment
         .formula("rad-patch-merge-unauthorized-branch")
         .unwrap()
-        .run()
-        .unwrap();
+        .assert();
 }
 
 #[test]

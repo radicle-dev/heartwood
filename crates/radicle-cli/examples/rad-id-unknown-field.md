@@ -3,19 +3,19 @@ added. Here we will add an emoji alias for the heartwood project:
 
 ```
 $ rad id update --title "Add emoji alias" --description "Adding alias field" --payload xyz.radicle.project alias '"❤️🪵"'
-✓ Identity revision 05100d3f0a73b9373681677158615a53ba51940e created
+✓ Identity revision [oid=:alias] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add emoji alias                                               │
-│ Revision 05100d3f0a73b9373681677158615a53ba51940e                      │
-│ Parent   0656c217f917c3e06234771e9ecae53aba5e173e                      │
-│ Blob     a0f421c928dcfc6eca129fc2ea1f50877de7dc20                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=alias                                ]                      │
+│ Parent   [oid=:identity                         ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 │                                                                        │
 │ Adding alias field                                                     │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,14 @@
@@ -29,7 +29,7 @@ $ rad id update --title "Add emoji alias" --description "Adding alias field" --p
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+     "did:key:[=alice]"
    ],
    "threshold": 1
  }
@@ -43,6 +43,6 @@ $ rad ls
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Name        RID                                 Visibility   Head      Description                        │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ heartwood   rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   public       f2de534   Radicle Heartwood Protocol & Stack │
+│ heartwood   [rid=:repo]   public       [base16{7}=:base]   Radicle Heartwood Protocol & Stack │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

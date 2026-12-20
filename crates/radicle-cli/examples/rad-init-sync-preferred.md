@@ -7,16 +7,16 @@ Initializing public Radicle 👾 repository in [..]
 
 ✓ Repository heartwood created.
 
-Your Repository ID (RID) is rad:z3Rry7rpdWuGpfjPYGzdJKQADsoNW
+Your Repository ID (RID) is [rid=:repo]
 You can show it any time by running `rad .` from this directory.
 
-✓ Repository successfully synced to z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Repository successfully synced to [=alice]
 ✓ Repository successfully synced to 1 node(s).
 
 Your repository has been synced to the network and is now discoverable by peers.
 View it in your browser at:
 
-    https://radicle.network/nodes/[...]/rad:z3Rry7rpdWuGpfjPYGzdJKQADsoNW
+    https://radicle.network/nodes/[...]/[=repo]
 
 To push changes, run `git push`.
 ```

@@ -6,31 +6,31 @@ branch (`refs/heads/<default branch>` at the top-level of the storage)
 can be updated.
 
 ``` ~alice (fail)
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --threshold 2
-✗ Error: failed to verify delegates for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] --threshold 2
+✗ Error: failed to verify delegates for rad:[rid_key=:repo]
 ✗ Error: the threshold of 2 delegates cannot be met..
-✗ Error: the delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk is missing
-✗ Hint: run `rad follow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk` to follow this missing peer
+✗ Error: the delegate did:key:[=bob] is missing
+✗ Hint: run `rad follow did:key:[=bob]` to follow this missing peer
 ✗ Error: fatal: refusing to update identity document
 ```
 
 Instead, Alice can simply keep the `threshold` as `1` and still add Bob as a delegate:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-✓ Identity revision 7be665f9fccba97abb21b2fa85a6fd3181c72858 created
+$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob]
+✓ Identity revision [oid=:add_bob] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Bob                                                       │
-│ Revision 7be665f9fccba97abb21b2fa85a6fd3181c72858                      │
-│ Parent   0656c217f917c3e06234771e9ecae53aba5e173e                      │
-│ Blob     93d3009787e5d8a481dffc4dd248ea46af592466                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=add_bob                              ]                      │
+│ Parent   [oid=:identity                         ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 │                                                                        │
 │ Add Bob as a delegate                                                  │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,14 @@
@@ -43,9 +43,9 @@ $ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delega
      }
    },
    "delegates": [
--    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
-+    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-+    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+-    "did:key:[=alice]"
++    "did:key:[=alice]",
++    "did:key:[=bob]"
    ],
    "threshold": 1
  }
@@ -58,16 +58,16 @@ head, and make patches -- as we can see below:
 $ touch REQUIREMENTS
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[master 3e674d1] Define power requirements
+[master [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
 
 ``` ~alice (stderr) RAD_SOCKET=/dev/null
 $ git push rad master
-✓ Canonical reference refs/heads/master updated to target commit 3e674d1a1df90807e934f9ae5da2591dd6848a33
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   f2de534..3e674d1  master -> master
+✓ Canonical reference refs/heads/master updated to target commit [=reqs][base16{33}=:reqs_tail]
+To rad://[=repo]/[=alice]
+   [base16{7}=:base]..[=reqs]  master -> master
 ```
 
 ``` ~alice
@@ -80,15 +80,15 @@ $ git checkout -b add-readme
 $ touch README.md
 $ git add README.md
 $ git commit -v -m "Add README file"
-[add-readme 964513c] Add README file
+[add-readme [base16{7}=:readme]] Add README file
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 
 ``` ~alice (stderr) RAD_SOCKET=/dev/null
 $ git push rad HEAD:refs/patches
-✓ Patch b09b2aa0ee055671c811e9ad4ba73eed211ebaa3 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:patch] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -96,10 +96,10 @@ Any other seeds can also still fetch changes from Alice without any
 errors:
 
 ``` ~seed
-$ rad sync rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad sync rad:[=repo] -f
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 
 We can also inspect the repository to ensure all the data is
@@ -118,8 +118,8 @@ $ rad inspect --identity
     }
   },
   "delegates": [
-    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-    "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+    "did:key:[=alice]",
+    "did:key:[=bob]"
   ],
   "threshold": 1
 }
@@ -130,17 +130,17 @@ references yet:
 
 ``` ~alice
 $ rad inspect --refs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+[=alice]
 └── refs
     ├── cobs
     │   ├── xyz.radicle.id
-    │   │   └── 0656c217f917c3e06234771e9ecae53aba5e173e
+    │   │   └── [=identity]
     │   └── xyz.radicle.patch
-    │       └── b09b2aa0ee055671c811e9ad4ba73eed211ebaa3
+    │       └── [=patch]
     ├── heads
     │   ├── master
     │   └── patches
-    │       └── b09b2aa0ee055671c811e9ad4ba73eed211ebaa3
+    │       └── [=patch]
     └── rad
         ├── id
         ├── root
@@ -152,7 +152,7 @@ Similarly, she still does not have Bob's `rad/sigrefs`:
 
 ``` ~alice
 $ rad inspect --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi e5c200775dc6da38306f62c995df67a1ab1bf62d parent
+[=alice] [oid=:alice_refs] parent
 ```
 
 And she can still list the project, without any worries:
@@ -162,7 +162,7 @@ $ rad ls
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Name        RID                                 Visibility   Head      Description                        │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ heartwood   rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   public       3e674d1   Radicle Heartwood Protocol & Stack │
+│ heartwood   rad:[=repo]   public       [=reqs]   Radicle Heartwood Protocol & Stack │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -171,13 +171,13 @@ branch to `refs/heads/master` for this project, she can then use `rad
 sync` and fetch his references:
 
 ``` ~bob
-$ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+$ rad clone rad:[=repo]
+✓ Seeding policy updated for rad:[=repo] with scope 'followed'
+Fetching rad:[=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for [=alice]
 ✓ Repository successfully cloned under [..]/bob/work/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -190,16 +190,16 @@ Run `cd heartwood` to go to the repository directory.
 ``` ~bob
 $ cd heartwood
 $ rad fork
-✓ Forked repository rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+✓ Forked repository rad:[=repo] for [=bob]
 ```
 
 ``` ~alice
 $ rad sync -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 2 potential seed(s).
+Fetching rad:[=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from [=seed]
+🌱 Fetched from [=bob]
 $ rad inspect --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi e5c200775dc6da38306f62c995df67a1ab1bf62d parent
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk dace6fe948548168a2bb687718949d9b5d9076ee parent
+[=alice] [=alice_refs] parent
+[=bob] [oid=:bob_refs] parent
 ```

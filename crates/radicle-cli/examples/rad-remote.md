@@ -1,18 +1,18 @@
 Now, let's add a bob as a new remote:
 
 ```
-$ rad remote add did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --name bob --no-sync
+$ rad remote add did:key:[=bob] --name bob --no-sync
 ✓ Remote bob added
-✓ Remote-tracking branch bob/master created for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+✓ Remote-tracking branch bob/master created for [=bob]
 ```
 
 Now, we can see that there is a new remote in the list of remotes:
 
 ```
 $ rad remote list
-bob z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (fetch)
+bob [=bob] (fetch)
 rad (canonical upstream)                             (fetch)
-rad z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (push)
+rad [=alice] (push)
 ```
 
 You can see both `bob` and `rad` as remotes.  The `rad` remote is our personal
@@ -22,8 +22,8 @@ We can now see the remote-tracking branch that was setup:
 
 ```
 $ git branch -r -v
-  bob/master f2de534 Second commit
-  rad/master f2de534 Second commit
+  bob/master [base16{7}=:base] Second commit
+  rad/master [=base] Second commit
 ```
 
 When we're finished with the `bob` remote, we can remove it:
@@ -32,16 +32,16 @@ When we're finished with the `bob` remote, we can remove it:
 $ rad remote rm bob
 ✓ Remote `bob` removed
 $ git branch -r -v
-  rad/master f2de534 Second commit
+  rad/master [=base] Second commit
 ```
 
 Now, add another time `bob` but without specify the `name`, so we should be
 able to fetch the node alias from our db!
 
 ```
-$ rad remote add did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-sync
-✓ Remote bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk added
-✓ Remote-tracking branch bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk/master created for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+$ rad remote add did:key:[=bob] --no-sync
+✓ Remote bob@[=bob] added
+✓ Remote-tracking branch bob@[=bob]/master created for [=bob]
 ```
 
 We can also use `rad remote` to list all the remotes that are
@@ -49,7 +49,7 @@ available in the repository by using the `--untracked` flag:
 
 ```
 $ rad remote --untracked
-eve did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+eve did:key:[=eve]
 ```
 
 If we use `--all`, then we can see all the remotes that we have
@@ -57,20 +57,20 @@ created in the working copy, followed by all the available remotes:
 
 ```
 $ rad remote --all
-bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (fetch)
+bob@[=bob] [=bob] (fetch)
 rad                                                  (canonical upstream)                             (fetch)
-rad                                                  z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (push)
+rad                                                  [=alice] (push)
 
-eve did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+eve did:key:[=eve]
 ```
 
 As we can see, we have also have another remote namespace `eve`, so
 let's add them to our set of working copy remotes:
 
 ```
-$ rad remote add did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z --name eve --no-sync
+$ rad remote add did:key:[=eve] --name eve --no-sync
 ✓ Remote eve added
-✓ Remote-tracking branch eve/master created for z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+✓ Remote-tracking branch eve/master created for [=eve]
 ```
 
 After adding `eve`'s remote, we no longer see any entries that are
@@ -78,9 +78,9 @@ untracked:
 
 ```
 $ rad remote --all
-bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (fetch)
-eve                                                  z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z (fetch)
+bob@[=bob] [=bob] (fetch)
+eve                                                  [=eve] (fetch)
 rad                                                  (canonical upstream)                             (fetch)
-rad                                                  z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (push)
+rad                                                  [=alice] (push)
 ```
 

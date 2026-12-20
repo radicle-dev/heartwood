@@ -18,5 +18,5 @@ fn rad_inbox() {
     bob.clone(rid1, environment.work(&bob)).unwrap();
     bob.clone(rid2, environment.work(&bob)).unwrap();
 
-    environment.formula("rad-inbox").unwrap().run().unwrap();
+    environment.formula("rad-inbox").unwrap().assert();
 }

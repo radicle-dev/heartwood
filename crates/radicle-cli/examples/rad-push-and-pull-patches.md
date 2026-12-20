@@ -5,42 +5,44 @@ $ git push rad
 $ git checkout -b bob/1 -q
 $ git commit --allow-empty -m "Changes #1" -q
 $ git push -o patch.message="Changes" rad HEAD:refs/patches
+$ git config branch.bob/1.merge
+refs/heads/patches/[oid=:id]
 ```
 
 ``` ~alice
 $ git checkout -b alice/1 -q
 $ git rev-parse HEAD
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+[oid=:base]
 $ git checkout master -q
-$ rad patch checkout d004b67
-✓ Switched to branch patch/d004b67 at revision d004b67
-✓ Branch patch/d004b67 setup to track rad/patches/d004b67355456c46de10c0d287e4a791ad1a6945
-$ rad remote add z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-✓ Follow policy updated for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad patch checkout [=id:7]
+✓ Switched to branch patch/[=id:7] at revision [=id:7]
+✓ Branch patch/[=id:7] setup to track rad/patches/[=id]
+$ rad remote add [=bob]
+✓ Follow policy updated for [=bob]
+Fetching rad:[rid_key=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-✓ Remote bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk added
-✓ Remote-tracking branch bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk/master created for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+✓ Remote bob@[=bob] added
+✓ Remote-tracking branch bob@[=bob]/master created for [=bob]
 $ git checkout master -q
 $ cat .git/FETCH_HEAD
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354	not-for-merge	branch 'master' of rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-8d5f1bae4b69d8e3f6cbfc6f4bd675ed19990afc	not-for-merge	branch 'patches/d004b67355456c46de10c0d287e4a791ad1a6945' of rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+[=base]	not-for-merge	branch 'master' of rad://[=repo]/[=bob]
+[oid=:h1]	not-for-merge	branch 'patches/[=id]' of rad://[=repo]/[=bob]
 $ git rev-parse master
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+[=base]
 ```
 
 ``` ~alice (stderr)
-$ git checkout patch/d004b67 -q
+$ git checkout patch/[=id:7] -q
 $ git commit --allow-empty -m "Changes #2" -q
 $ git push
-✓ Patch d004b67 updated to revision 2eb705c3da98e05c083df15be5b1bd6856a0bd77
-To compare against your previous revision d004b67, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 8d5f1ba[..] c2aaf1c[..]
+   git range-diff [=base] [=h1] [oid=:h2]
 
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- * [new branch]      patch/d004b67 -> patches/d004b67355456c46de10c0d287e4a791ad1a6945
+To rad://[=repo]/[=alice]
+ * [new branch]      patch/[=id:7] -> patches/[=id]
 ```
 
 ``` ~bob
@@ -51,35 +53,35 @@ $ git push
 ``` ~alice (stderr)
 $ git checkout master -q
 $ git pull
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
- + c2aaf1c...8d5f1ba patches/d004b67355456c46de10c0d287e4a791ad1a6945 -> rad/patches/d004b67355456c46de10c0d287e4a791ad1a6945  (forced update)
+From rad://[=repo]
+ + [=h2:7]...[=h1:7] patches/[=id] -> rad/patches/[=id]  (forced update)
 $ git checkout - -q
 $ git commit --allow-empty -m "Changes #3" -q
 $ git push
-✓ Patch d004b67 updated to revision 7b5015a8dac188bb0d44a334aa68a51298750b07
-To compare against your previous revision d004b67, run:
+✓ Patch [=id:7] updated to revision [oid=:v3]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 8d5f1ba[..] d9f8caf[..]
+   git range-diff [=base] [=h1] [oid=:h3]
 
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   c2aaf1c..d9f8caf  patch/d004b67 -> patches/d004b67355456c46de10c0d287e4a791ad1a6945
+To rad://[=repo]/[=alice]
+   [=h2:7]..[=h3:7]  patch/[=id:7] -> patches/[=id]
 ```
 
 ``` ~alice
 $ cat .git/FETCH_HEAD
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354		branch 'master' of rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-8d5f1bae4b69d8e3f6cbfc6f4bd675ed19990afc	not-for-merge	branch 'patches/d004b67355456c46de10c0d287e4a791ad1a6945' of rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+[=base]		branch 'master' of rad://[=repo]
+[=h1]	not-for-merge	branch 'patches/[=id]' of rad://[=repo]
 ```
 
 ``` ~bob (stderr)
 $ git checkout master -q
 $ git pull
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
- + c2aaf1c...8d5f1ba patches/d004b67355456c46de10c0d287e4a791ad1a6945 -> rad/patches/d004b67355456c46de10c0d287e4a791ad1a6945  (forced update)
+From rad://[=repo]
+ + [=h2:7]...[=h1:7] patches/[=id] -> rad/patches/[=id]  (forced update)
 ```
 
 ``` ~bob
 $ git rev-parse master
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+[=base]
 ```

@@ -9,7 +9,7 @@ $ rad ls
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Name        RID                                 Visibility   Head      Description                        │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ heartwood   rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   public       f2de534   Radicle Heartwood Protocol & Stack │
+│ heartwood   [rid=:repo]   public       [base16{7}=:base]   Radicle Heartwood Protocol & Stack │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -17,23 +17,23 @@ Let's also inspect what remotes are in the repository:
 
 ``` ~alice
 $ rad inspect --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 55be80540a7e9f10478fbc846913f2a6a19abe1d parent
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk e9f48ef90fe8592e1b1c95f96c21a59ca1495300 parent
+[=alice] [oid=:alice_refs] parent
+[=bob] [oid=:bob_refs] parent
 ```
 
 Now let's clean the `heartwood` project:
 
 ``` ~alice
-$ rad clean rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-confirm
-Removed z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-✓ Successfully cleaned rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad clean [=repo] --no-confirm
+Removed [=bob]
+✓ Successfully cleaned [=repo]
 ```
 
 Inspecting the remotes again, we see that Bob is now gone:
 
 ``` ~alice
 $ rad inspect --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 55be80540a7e9f10478fbc846913f2a6a19abe1d parent
+[=alice] [=alice_refs] parent
 ```
 
 Note that Bob will be fetched again if we do not untrack his
@@ -44,23 +44,23 @@ Cleaning a repository again will remove no remotes, since we're
 already at the minimal set of remotes:
 
 ``` ~alice
-$ rad clean rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-confirm
-✓ Successfully cleaned rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad clean [=repo] --no-confirm
+✓ Successfully cleaned [=repo]
 ```
 
 Since Eve did not fork the repository, and has no refs of their own,
 when they run `rad clean` it will remove the project entirely:
 
 ``` ~eve
-$ rad clean rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-confirm
-Removed z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-✓ Successfully cleaned rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+$ rad clean [=repo] --no-confirm
+Removed [=alice]
+✓ Successfully cleaned [=repo]
 ```
 
 And attempting to clean the repository again, or any nonexistent
 repository, has no effect on the storage at all:
 
 ``` ~eve (fail)
-$ rad clean rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --no-confirm
-✗ Error: repository rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji was not found
+$ rad clean [=repo] --no-confirm
+✗ Error: repository [=repo] was not found
 ```

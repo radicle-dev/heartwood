@@ -17,14 +17,14 @@ $ rad inspect --identity
     }
   },
   "delegates": [
-    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+    "did:key:[=alice]"
   ],
   "threshold": 1,
   "visibility": {
     "type": "private",
     "allow": [
-      "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk",
-      "did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z"
+      "did:key:["z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"=:bob]",
+      "did:key:["z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z"=:eve]"
     ]
   }
 }
@@ -33,7 +33,7 @@ $ rad inspect --identity
 To remove a peer's DID, we can use the `--disallow` option. Let's remove both of them again:
 
 ```
-$ rad id update --title "Remove allow list" --disallow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --disallow did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z
+$ rad id update --title "Remove allow list" --disallow did:key:[=bob] --disallow did:key:[=eve]
 ...
 $ rad inspect --identity
 {
@@ -45,7 +45,7 @@ $ rad inspect --identity
     }
   },
   "delegates": [
-    "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+    "did:key:[=alice]"
   ],
   "threshold": 1,
   "visibility": {
@@ -58,19 +58,19 @@ Note that using both `--disallow` and `--allow` with the same DID will result in
 an error:
 
 ``` (fails)
-$ rad id update --title "Remove allow list" --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --disallow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-✗ Error: `--allow` and `--disallow` must not overlap: ["did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"]
+$ rad id update --title "Remove allow list" --allow did:key:[=bob] --disallow did:key:[=bob]
+✗ Error: `--allow` and `--disallow` must not overlap: ["did:key:[=bob]"]
 ```
 
 Allowing or disallowing the same peer twice will result in a message saying that
 the document is already up to date:
 
 ```
-$ rad id update --title "Allow Bob" --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk -q
+$ rad id update --title "Allow Bob" --allow did:key:[=bob] -q
 ...
 ```
 ```
-$ rad id update --title "Allow Bob" --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+$ rad id update --title "Allow Bob" --allow did:key:[=bob]
 Nothing to do. The document is up to date. See `rad inspect --identity`.
 ```
 
@@ -78,7 +78,7 @@ If we attempt to change the list while also changing the repository to `public`,
 then the command will fail since there is no longer an allow list to work with:
 
 ``` (fails)
-$ rad id update --visibility public --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+$ rad id update --visibility public --allow did:key:[=bob]
 ✗ Error: `--allow` and `--disallow` should only be used for private repositories
 ✗ Hint: use `--visibility private` to make the repository private, or perhaps you meant to use `--delegate`/`--rescind`
 ```
@@ -94,7 +94,7 @@ Now, if we attempt to change the `allow` list we also get an error with a
 helpful hint:
 
 ``` (fails)
-$ rad id update --allow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+$ rad id update --allow did:key:[=bob]
 ✗ Error: `--allow` and `--disallow` should only be used for private repositories
 ✗ Hint: use `--visibility private` to make the repository private, or perhaps you meant to use `--delegate`/`--rescind`
 ```

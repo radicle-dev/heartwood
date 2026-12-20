@@ -20,8 +20,8 @@ $ rad node status
 
 ```
 $ rad node config --addresses
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi@41.12.98.112:8776
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi@seed.cloudhead.io:8776
+[=alice]@41.12.98.112:8776
+[=alice]@seed.cloudhead.io:8776
 ```
 
 The node also allows us to query data that it has access to such as
@@ -31,7 +31,7 @@ see.
 
 ```
 $ rad follow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --alias Bob
-✓ Follow policy updated for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (Bob)
+✓ Follow policy updated for ["z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"=:bob] (Bob)
 ```
 
 Now, when we use the `rad seed` command we will see information for
@@ -43,7 +43,7 @@ $ rad seed
 ╭───────────────────────────────────────────────────────────────────╮
 │ Repository                          Name        Policy   Scope    │
 ├───────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   heartwood   allow    followed │
+│ [rid=:repo]   heartwood   allow    followed │
 ╰───────────────────────────────────────────────────────────────────╯
 ```
 
@@ -54,7 +54,7 @@ $ rad follow
 ╭───────────────────────────────────────────────────────────────────────────╮
 │ DID                                                        Alias   Policy │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk   Bob     allow  │
+│ did:key:[=bob                                          ]   Bob     allow  │
 ╰───────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -68,7 +68,7 @@ $ rad node routing
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
 │ RID                                 NID                                              │
 ├──────────────────────────────────────────────────────────────────────────────────────┤
-│ rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji   z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi │
+│ [=repo]   [=alice                                        ] │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -90,8 +90,8 @@ $ rad node stop
 Note that if we unseed a repository, it is no longer part of our inventory:
 
 ```
-$ rad unseed rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Seeding policy for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji removed
+$ rad unseed [=repo]
+✓ Seeding policy for [=repo] removed
 $ rad node inventory
 ```
 
@@ -106,11 +106,11 @@ $ rad node inventory
 But if we start seeding the repository we have locally again, it'll show
 up in our inventory:
 ```
-$ rad seed rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Inventory updated with rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
+$ rad seed [=repo]
+✓ Inventory updated with [=repo]
+✓ Seeding policy updated for [=repo] with scope 'followed'
 $ rad node inventory
-rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+[=repo]
 ```
 
 Some commands also give us a hint if the node isn't running:
@@ -125,8 +125,8 @@ $ rad sync status
 ✗ Error: to sync a repository, your node must be running. To start it, run `rad node start`
 ```
 ``` (fail)
-$ rad node connect z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk@radicle.example:58776
-✗ Connecting to z6Mkt67…v4N1tRk@radicle.example:58776… <canceled>
+$ rad node connect [=bob]@bob.radicle.example:58776
+✗ Connecting to z6Mkt67…v4N1tRk@bob.radicle.example:58776… <canceled>
 ✗ Error: failed to open node control socket "[..]/.radicle/node/control.sock" ([..])
 ✗ Hint: to start your node, run `rad node start`.
 ```

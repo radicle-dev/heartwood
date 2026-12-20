@@ -8,12 +8,12 @@ to have a fork of the project and Alice must be aware of the fork:
 
 ``` ~bob
 $ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --scope followed
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
+✓ Seeding policy updated for ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] with scope 'followed'
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSL…StBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for z6MknSL…StBU8Vi
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -30,10 +30,10 @@ to the default branch, she must set the `threshold` to `2` when adding
 Bob as a delegate:
 
 ``` ~alice (fails)
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Bob" --description "" --threshold 2 --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-confirm -q
-✗ Error: failed to verify delegates for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✗ Error: a threshold of 2 delegates cannot be met, found 1 delegate(s) and the following delegates are missing [did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk]
-✗ Hint: run `rad follow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk` to follow this missing peer
+$ rad id update --repo [=repo] --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+✗ Error: failed to verify delegates for [=repo]
+✗ Error: a threshold of 2 delegates cannot be met, found 1 delegate(s) and the following delegates are missing [did:key:[=bob]]
+✗ Hint: run `rad follow did:key:[=bob]` to follow this missing peer
 ✗ Hint: run `rad sync -f` to attempt to fetch the newly followed peers
 ✗ Error: fatal: refusing to update identity document
 ```
@@ -47,18 +47,18 @@ the storage) can be updated.
 So, instead Alice needs to first follow Bob and fetch his references:
 
 ``` ~alice
-$ rad follow did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --alias bob
-✓ Follow policy updated for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
+$ rad follow did:key:[=bob] --alias bob
+✓ Follow policy updated for [=bob] (bob)
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 1 node(s)
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Bob" --description "" --threshold 2 --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-confirm -q
-069e7d58faa9a7473d27f5510d676af33282796f
+$ rad id update --repo [=repo] --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
+[oid=:add_bob]
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 3 node(s)
 ```
@@ -67,13 +67,13 @@ Bob can confirm that he was made a delegate by fetching the update:
 
 ``` ~bob
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 1 node(s)
 $ rad inspect --delegates
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
+did:key:[=alice] (alice)
+did:key:[=bob] (bob)
 ```
 
 Later, Bob meets Eve at a conference and she wants to take part in the
@@ -81,15 +81,15 @@ project. For Bob to propose Eve, similar steps need to happen as
 between Alice and Bob. Eve first needs to set up a fork:
 
 ``` ~eve
-$ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --scope followed
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
+$ rad clone [=repo] --scope followed
+✓ Seeding policy updated for [=repo] with scope 'followed'
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSL…StBU8Vi
-✓ Remote bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk added
-✓ Remote-tracking branch bob@z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk/master created for z6Mkt67…v4N1tRk
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for z6MknSL…StBU8Vi
+✓ Remote bob@[=bob] added
+✓ Remote-tracking branch bob@[=bob]/master created for z6Mkt67…v4N1tRk
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -104,11 +104,11 @@ $ git push rad master
 Bob then adds Eve as a delegate:
 
 ``` ~bob
-$ rad id update --repo rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --title "Add Eve" --description "" --delegate did:key:z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z --no-confirm -q
-3cd3c7f9900de0fcb19705856a7cc339a38fb0b3
+$ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did:key:[=eve] --no-confirm -q
+[oid=:add_eve]
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 3 node(s)
 ```
@@ -122,33 +122,33 @@ the change to meet a quorum of votes (`votes >= (delegates / 2) + 1`):
 
 ``` ~alice
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Nothing to announce, already in sync with 3 node(s) (see `rad sync status`)
 $ rad id list
 ╭────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title              Author                     Status     Created │
 ├────────────────────────────────────────────────────────────────────────────────┤
-│ ●   3cd3c7f   Add Eve            bob      z6Mkt67…v4N1tRk   active     now     │
-│ ●   069e7d5   Add Bob            alice    (you)             accepted   now     │
-│ ●   0656c21   Initial revision   alice    (you)             accepted   now     │
+│ ●   [=add_eve:7]   Add Eve            bob      z6Mkt67…v4N1tRk   active     now     │
+│ ●   [=add_bob:7]   Add Bob            alice    (you)             accepted   now     │
+│ ●   [base16{7}=:identity]   Initial revision   alice    (you)             accepted   now     │
 ╰────────────────────────────────────────────────────────────────────────────────╯
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 6acd3b370839318d96dbfff43948bab2bcdd3681
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk c40018821dc1b41cad75e91e0c9d00827e815324
-$ rad id accept 3cd3c7f
-✓ Revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3 accepted
+$ rad inspect [=repo] --sigrefs
+[=alice] [oid=:alice_refs]
+[=bob] [oid=:bob_refs]
+$ rad id accept [=add_eve:7]
+✓ Revision [=add_eve] accepted
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add Eve                                                       │
-│ Revision 3cd3c7f9900de0fcb19705856a7cc339a38fb0b3                      │
-│ Blob     74581605d1f75396c331487a10ca61c4815ed685                      │
-│ Author   did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk      │
+│ Revision [=add_eve                              ]                      │
+│ Blob     [oid=:delegates                        ]                      │
+│ Author   did:key:[=bob                                          ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
-│ ✓ did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob         │
+│ ✓ did:key:[=alice                                        ] alice (you) │
+│ ✓ did:key:[=bob                                          ] bob         │
 ╰────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -157,14 +157,14 @@ since she has become a delegate:
 
 ``` ~alice
 $ rad sync --timeout 3s
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 3 node(s)
-$ rad inspect rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji --sigrefs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 1f716870f890be0c13fdd0af9f527af849fec792 parent
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk c40018821dc1b41cad75e91e0c9d00827e815324 parent
-z6Mkux1aUQD2voWWukVb5nNUR7thrHveQG4pDQua8nVhib7Z 95cd447c57de8d232c6154f5dba0451aa593520e parent
+$ rad inspect [=repo] --sigrefs
+[=alice] [oid=:updated_refs] parent
+[=bob] [=bob_refs] parent
+[=eve] [oid=:eve_refs] parent
 ```
 
 Since the network is eventually consistent, if Eve decides to `sync`
@@ -173,17 +173,17 @@ see that both seeds are `synced`:
 
 ``` ~eve
 $ rad sync
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkvVv…Z1Ct4tD@[..]..
-✓ Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from z6MkuPZ…xEuaPUp@[..]..
+✓ Fetching [=repo] from z6MkvVv…Z1Ct4tD@[..]..
+✓ Fetching [=repo] from z6MkuPZ…xEuaPUp@[..]..
 ✓ Fetched repository from 2 seed(s)
 ✓ Synced with 3 node(s)
 $ rad sync status
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   Node                            Address                        Status   Tip       Timestamp │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   eve           (you)                                                     95cd447   now       │
-│ ●   bob           z6Mkt67…v4N1tRk                                  synced   95cd447   now       │
-│ ●   distrustful   z6MkvVv…Z1Ct4tD   distrustful.radicle.xyz:8776   synced   95cd447   now       │
-│ ●   seed          z6MkuPZ…xEuaPUp   seed.radicle.xyz:8776          synced   95cd447   now       │
+│ ●   eve           (you)                                                     [=eve_refs:7]   now       │
+│ ●   bob           z6Mkt67…v4N1tRk                                  synced   [=eve_refs:7]   now       │
+│ ●   distrustful   z6MkvVv…Z1Ct4tD   distrustful.radicle.xyz:8776   synced   [=eve_refs:7]   now       │
+│ ●   seed          z6MkuPZ…xEuaPUp   seed.radicle.xyz:8776          synced   [=eve_refs:7]   now       │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

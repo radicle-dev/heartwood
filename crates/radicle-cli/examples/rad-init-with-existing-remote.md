@@ -14,7 +14,7 @@ $ git remote add origin file://$PWD/remote
 $ git push -u origin master:master
 ...
 $ git branch -vv
-* master f2de534 [origin/master] Second commit
+* master [base16{7}=:base] [origin/master] Second commit
 ```
 
 Then we initialize.
@@ -26,7 +26,7 @@ Initializing public Radicle 👾 repository in [..]
 
 ✓ Repository heartwood created.
 
-Your Repository ID (RID) is rad:z2D6wQnKapY7dn5meBnbH2rUKNZbT
+Your Repository ID (RID) is [rid=:repo]
 You can show it any time by running `rad .` from this directory.
 
 Your repository will be announced to the network when you start your node.

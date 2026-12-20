@@ -4,20 +4,20 @@ pushed to their default branch.
 Here we start off with Alice adding Bob as a delegate:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk -q
-7be665f9fccba97abb21b2fa85a6fd3181c72858
+$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] -q
+[oid=:add_bob]
 ```
 
 Bob clones the repository so that he can start working on it with Alice:
 
 ``` ~bob
 $ rad clone rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-✓ Seeding policy updated for rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji with scope 'followed'
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+✓ Seeding policy updated for rad:["z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] with scope 'followed'
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Creating checkout in ./heartwood..
-✓ Remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi added
-✓ Remote-tracking branch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote alice@[=alice] added
+✓ Remote-tracking branch alice@[=alice]/master created for [=alice]
 ✓ Repository successfully cloned under [..]/heartwood/
 ╭────────────────────────────────────╮
 │ heartwood                          │
@@ -35,15 +35,15 @@ $ git checkout -b flux-capacitor-power
 $ touch REQUIREMENTS
 $ git add REQUIREMENTS
 $ git commit -v -m "Define power requirements"
-[flux-capacitor-power 3e674d1] Define power requirements
+[flux-capacitor-power [base16{7}=:reqs]] Define power requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 REQUIREMENTS
 ```
 
 ``` ~alice (stderr)
 $ git push rad -o no-sync -o patch.message="Define power requirements" -o patch.message="See details." HEAD:refs/patches
-✓ Patch df868fc7985fa7217aaef8423d73a077868c02b3 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -52,21 +52,21 @@ first he syncs the repository:
 
 ``` ~bob
 $ rad sync -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 
 He then checks out the patch and merges the changes in:
 
 ``` ~bob
-$ rad patch checkout df868fc
-✓ Switched to branch patch/df868fc at revision df868fc
-✓ Branch patch/df868fc setup to track rad/patches/df868fc7985fa7217aaef8423d73a077868c02b3
+$ rad patch checkout [=id:7]
+✓ Switched to branch patch/[=id:7] at revision [=id:7]
+✓ Branch patch/[=id:7] setup to track rad/patches/[=id]
 $ git checkout master
 Your branch is up to date with 'rad/master'.
-$ git merge patch/df868fc
-Updating f2de534..3e674d1
+$ git merge patch/[=id:7]
+Updating [base16{7}=:base]..[=reqs]
 Fast-forward
  REQUIREMENTS | 0
  1 file changed, 0 insertions(+), 0 deletions(-)
@@ -78,33 +78,33 @@ references in storage:
 
 ``` ~bob
 $ rad inspect --refs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+[=alice]
 └── refs
     ├── cobs
     │   ├── xyz.radicle.id
-    │   │   └── 0656c217f917c3e06234771e9ecae53aba5e173e
+    │   │   └── [oid=:identity]
     │   └── xyz.radicle.patch
-    │       └── df868fc7985fa7217aaef8423d73a077868c02b3
+    │       └── [=id]
     ├── heads
     │   ├── master
     │   └── patches
-    │       └── df868fc7985fa7217aaef8423d73a077868c02b3
+    │       └── [=id]
     └── rad
         ├── id
         ├── root
         └── sigrefs
 ```
 
-Notice that there are no references for `z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk`, Bob's NID.
+Notice that there are no references for Bob's node ID.
 
 Now that the changes are merged, he can push and have the patch merged:
 
 ``` ~bob (stderr)
 $ git push rad master
-✓ Patch df868fc7985fa7217aaef8423d73a077868c02b3 merged
-✓ Canonical reference refs/heads/master updated to target commit 3e674d1a1df90807e934f9ae5da2591dd6848a33
+✓ Patch [=id] merged
+✓ Canonical reference refs/heads/master updated to target commit [=reqs][base16{33}=:reqs_tail]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new branch]      master -> master
 ```
 
@@ -112,26 +112,26 @@ We can check the references again to see Bob's namespace now appear with `master
 
 ``` ~bob
 $ rad inspect --refs
-z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+[=alice]
 └── refs
     ├── cobs
     │   ├── xyz.radicle.id
-    │   │   └── 0656c217f917c3e06234771e9ecae53aba5e173e
+    │   │   └── [=identity]
     │   └── xyz.radicle.patch
-    │       └── df868fc7985fa7217aaef8423d73a077868c02b3
+    │       └── [=id]
     ├── heads
     │   ├── master
     │   └── patches
-    │       └── df868fc7985fa7217aaef8423d73a077868c02b3
+    │       └── [=id]
     └── rad
         ├── id
         ├── root
         └── sigrefs
-z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+[=bob]
 └── refs
     ├── cobs
     │   └── xyz.radicle.patch
-    │       └── df868fc7985fa7217aaef8423d73a077868c02b3
+    │       └── [=id]
     ├── heads
     │   └── master
     └── rad

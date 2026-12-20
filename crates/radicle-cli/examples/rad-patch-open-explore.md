@@ -4,12 +4,12 @@ When preferred seeds are configured, opening a patch outputs the patch URL.
 $ git checkout -b changes -q
 $ git commit --allow-empty -q -m "Changes"
 $ git push rad HEAD:refs/patches
-✓ Patch acab0ec777a97d013f30be5d5d1aec32562ecb02 opened
+✓ Patch [oid=:id] opened
 ✓ Synced with 1 seed(s)
 
-  https://radicle.network/nodes/[..]/rad:z3yXbb1sR6UG6ixxV2YF9jUP7ABra/patches/acab0ec777a97d013f30be5d5d1aec32562ecb02
+  https://radicle.network/nodes/[..]/rad:[rid_key=:repo]/patches/[=id]
 
-To rad://z3yXbb1sR6UG6ixxV2YF9jUP7ABra/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -18,17 +18,17 @@ If we update the patch, the URL is also output.
 ``` (stderr)
 $ git commit --amend --allow-empty -q -m "Other changes"
 $ git push -f
-✓ Patch acab0ec updated to revision f7a830d829d0cdf398f63a32b0d5ee31f08e21ab
-To compare against your previous revision acab0ec, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] e12525d[..] b2b6432[..]
+   git range-diff [oid=:base] [oid=:original] [oid=:amended]
 
 ✓ Synced with 1 seed(s)
 
-  https://radicle.network/nodes/[..]/rad:z3yXbb1sR6UG6ixxV2YF9jUP7ABra/patches/acab0ec777a97d013f30be5d5d1aec32562ecb02
+  https://radicle.network/nodes/[..]/rad:[=repo]/patches/[=id]
 
-To rad://z3yXbb1sR6UG6ixxV2YF9jUP7ABra/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
- + e12525d...b2b6432 changes -> patches/acab0ec777a97d013f30be5d5d1aec32562ecb02 (forced update)
+To rad://[=repo]/[=bob]
+ + [=original:7]...[=amended:7] changes -> patches/[=id] (forced update)
 ```
 
 While simply pushing a commit outputs a URL to the new source tree.
@@ -37,14 +37,14 @@ While simply pushing a commit outputs a URL to the new source tree.
 $ git checkout master -q
 $ git merge changes -q
 $ git push rad master
-✓ Patch acab0ec777a97d013f30be5d5d1aec32562ecb02 merged
-✓ Canonical reference refs/heads/master updated to target commit b2b6432af93f8fe188e32d400263021b602cfec8
+✓ Patch [=id] merged
+✓ Canonical reference refs/heads/master updated to target commit [=amended]
 ✓ Synced with 1 seed(s)
 
-  https://radicle.network/nodes/[..]/rad:z3yXbb1sR6UG6ixxV2YF9jUP7ABra/tree/b2b6432af93f8fe188e32d400263021b602cfec8
+  https://radicle.network/nodes/[..]/rad:[=repo]/tree/[=amended]
 
-To rad://z3yXbb1sR6UG6ixxV2YF9jUP7ABra/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-   f2de534..b2b6432  master -> master
+To rad://[=repo]/[=bob]
+   [=base:7]..[=amended:7]  master -> master
 ```
 
 Pushing an annotated tag outputs a URL to the source tree of the tagged commit,
@@ -55,8 +55,8 @@ $ git tag -a v1.0 -m "Release v1.0"
 $ git push rad v1.0
 ✓ Synced with 1 seed(s)
 
-  https://radicle.network/nodes/[..]/rad:z3yXbb1sR6UG6ixxV2YF9jUP7ABra/tree/b2b6432af93f8fe188e32d400263021b602cfec8
+  https://radicle.network/nodes/[..]/rad:[=repo]/tree/[=amended]
 
-To rad://z3yXbb1sR6UG6ixxV2YF9jUP7ABra/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new tag]         v1.0 -> v1.0
 ```

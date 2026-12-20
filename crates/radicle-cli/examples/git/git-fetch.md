@@ -1,30 +1,30 @@
 ```
 $ cd heartwood
 $ git branch -r
-  alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master
+  alice@[=alice]/master
   rad/master
 ```
 
 ```
-$ git ls-remote alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi 'refs/heads/*'
-145e1e69bef3ad93d14946ea212249c2fa9b9828	refs/heads/alice/1
-f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354	refs/heads/master
+$ git ls-remote alice@[=alice] 'refs/heads/*'
+[oid=:amended]	refs/heads/alice/1
+[oid=:base]	refs/heads/master
 ```
 
 ``` (stderr)
-$ git fetch alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- * [new branch]      alice/1    -> alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/alice/1
+$ git fetch alice@[=alice]
+From rad://[rid_key=:repo]/[=alice]
+ * [new branch]      alice/1    -> alice@[=alice]/alice/1
 ```
 
 ```
 $ git branch -r
-  alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/alice/1
-  alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/master
+  alice@[=alice]/alice/1
+  alice@[=alice]/master
   rad/master
 ```
 
 ```
-$ git rev-parse alice@z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi/alice/1
-145e1e69bef3ad93d14946ea212249c2fa9b9828
+$ git rev-parse alice@[=alice]/alice/1
+[=amended]
 ```

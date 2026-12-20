@@ -6,7 +6,7 @@ Initializing public Radicle 👾 repository in [..]
 
 ✓ Repository heartwood created.
 
-Your Repository ID (RID) is rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
+Your Repository ID (RID) is [rid=:repo]
 You can show it any time by running `rad .` from this directory.
 
 Your repository will be announced to the network when you start your node.
@@ -19,11 +19,11 @@ $ rad node inventory
 
 If we then seed it, it becomes advertised in our inventory:
 ```
-$ rad seed rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
-✓ Inventory updated with rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
-✓ Seeding policy updated for rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK with scope 'followed'
+$ rad seed [=repo]
+✓ Inventory updated with [=repo]
+✓ Seeding policy updated for [=repo] with scope 'followed'
 ```
 ```
 $ rad node inventory
-rad:zhbMU4DUXrzB8xT6qAJh6yZ7bFMK
+[=repo]
 ```

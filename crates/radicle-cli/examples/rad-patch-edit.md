@@ -9,15 +9,15 @@ $ git checkout -b changes
 $ touch README.md
 $ git add README.md
 $ git commit --message "Add README, just for the fun"
-[changes 03c02af] Add README, just for the fun
+[changes [base16{7}=:docs]] Add README, just for the fun
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 README.md
 ```
 
 ``` (stderr)
 $ git push rad -o patch.message="Add README, just for the fun" HEAD:refs/patches
-✓ Patch 89f7afb1511b976482b21f6b2f39aef7f4fb88a2 opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:id] opened
+To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
 ```
 
@@ -25,42 +25,42 @@ To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkE
 $ touch LICENSE
 $ git add LICENSE
 $ git commit -v -m "Define the LICENSE"
-[changes 8945f61] Define the LICENSE
+[changes [base16{7}=:code]] Define the LICENSE
  1 file changed, 0 insertions(+), 0 deletions(-)
  create mode 100644 LICENSE
 ```
 
 ``` (stderr)
 $ git push -f -o patch.message="Add License"
-✓ Patch 89f7afb updated to revision 5d78dd5376453e25df5988ec86951c99cb73742c
-To compare against your previous revision 89f7afb, run:
+✓ Patch [=id:7] updated to revision [oid=:v2]
+To compare against your previous revision [=id:7], run:
 
-   git range-diff f2de534[..] 03c02af[..] 8945f61[..]
+   git range-diff [oid=:base] [=docs][base16{33}=:docs_tail] [=code][base16{33}=:code_tail]
 
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   03c02af..8945f61  changes -> patches/89f7afb1511b976482b21f6b2f39aef7f4fb88a2
+To rad://[=repo]/[=alice]
+   [=docs]..[=code]  changes -> patches/[=id]
 ```
 
 Let's look at the patch, to see what it looks like before editing it:
 
 ```
-$ rad patch show 89f7afb
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Add README, just for the fun                   │
-│ Patch     89f7afb1511b976482b21f6b2f39aef7f4fb88a2       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      8945f6189adf027892c85ac57f7e9341049c2537       │
+│ Head      [=code][=code_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
 │ Branches  changes                                        │
 │ Commits   ahead 2, behind 0                              │
 │ Status    open                                           │
 ├──────────────────────────────────────────────────────────┤
-│ 8945f61 Define the LICENSE                               │
-│ 03c02af Add README, just for the fun                     │
+│ [=code] Define the LICENSE                               │
+│ [=docs] Add README, just for the fun                     │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 89f7afb @ [..   ]..03c02af by alice (you) now │
-│ ↑ Revision 5d78dd5 @ [..   ]..8945f61 by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=docs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=code] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
@@ -68,13 +68,13 @@ We can change the title and description of the patch itself by using a
 multi-line message (using two `--message` options here):
 
 ```
-$ rad patch edit 89f7afb --message "Add Metadata" --message "Add README & LICENSE" --no-announce
-$ rad patch show 89f7afb
+$ rad patch edit [=id:7] --message "Add Metadata" --message "Add README & LICENSE" --no-announce
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Add Metadata                                   │
-│ Patch     89f7afb1511b976482b21f6b2f39aef7f4fb88a2       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      8945f6189adf027892c85ac57f7e9341049c2537       │
+│ Head      [=code][=code_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
 │ Branches  changes                                        │
@@ -83,11 +83,11 @@ $ rad patch show 89f7afb
 │                                                          │
 │ Add README & LICENSE                                     │
 ├──────────────────────────────────────────────────────────┤
-│ 8945f61 Define the LICENSE                               │
-│ 03c02af Add README, just for the fun                     │
+│ [=code] Define the LICENSE                               │
+│ [=docs] Add README, just for the fun                     │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 89f7afb @ [..   ]..03c02af by alice (you) now │
-│ ↑ Revision 5d78dd5 @ [..   ]..8945f61 by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=docs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=code] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
@@ -98,13 +98,13 @@ If we want to change a specific revision's description, we can use the
 `--revision` option:
 
 ```
-$ rad patch edit 89f7afb --revision 5d78dd5 --message "Changes: Adds LICENSE file" --no-announce
-$ rad patch show 89f7afb
+$ rad patch edit [=id:7] --revision [=v2:7] --message "Changes: Adds LICENSE file" --no-announce
+$ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Add Metadata                                   │
-│ Patch     89f7afb1511b976482b21f6b2f39aef7f4fb88a2       │
+│ Patch     [=id                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      8945f6189adf027892c85ac57f7e9341049c2537       │
+│ Head      [=code][=code_tail                     ]       │
 │ Base      [..                                    ]       │
 │ Target    master                                         │
 │ Branches  changes                                        │
@@ -113,11 +113,11 @@ $ rad patch show 89f7afb
 │                                                          │
 │ Add README & LICENSE                                     │
 ├──────────────────────────────────────────────────────────┤
-│ 8945f61 Define the LICENSE                               │
-│ 03c02af Add README, just for the fun                     │
+│ [=code] Define the LICENSE                               │
+│ [=docs] Add README, just for the fun                     │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 89f7afb @ [..   ]..03c02af by alice (you) now │
-│ ↑ Revision 5d78dd5 @ [..   ]..8945f61 by alice (you) now │
+│ ● Revision [=id:7] @ [..   ]..[=docs] by alice (you) now │
+│ ↑ Revision [=v2:7] @ [..   ]..[=code] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 

@@ -6,12 +6,12 @@ a tracking branch in our working copy. The `rad remote add` command does all
 of this.
 
 ```
-$ rad remote add z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --name bob --sync --fetch
-✓ Follow policy updated for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad remote add [=bob] --name bob --sync --fetch
+✓ Follow policy updated for [=bob] (bob)
+Fetching rad:[rid_key=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Remote bob added
-✓ Remote-tracking branch bob/master created for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+✓ Remote-tracking branch bob/master created for [=bob]
 ```
 
 The contributor's changes are now visible to us.
@@ -21,18 +21,18 @@ $ rad inbox --sort-by id
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ heartwood                                                                  │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ 001   ●   9037b7a   flux capacitor underpowered   issue   open   bob   now │
-│ 002   ●   e4934b6   Define power requirements     patch   open   bob   now │
+│ 001   ●   [base16{7}=:issue]   flux capacitor underpowered   issue   open   bob   now │
+│ 002   ●   [base16{7}=:id]   Define power requirements     patch   open   bob   now │
 ╰────────────────────────────────────────────────────────────────────────────╯
 $ git branch -r
-  bob/patches/e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+  bob/patches/[=id][base16{33}=:id_tail]
   rad/master
-$ rad patch show e4934b6
+$ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────────────╮
 │ Title    Define power requirements                               │
-│ Patch    e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46                │
+│ Patch    [=id][=id_tail                         ]                │
 │ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     27857ec9eb04c69cacab516e8bf4b5fd36090f66                │
+│ Head     [oid=:docs                             ]                │
 │ Base     [..                                          ]          │
 │ Target   master                                                  │
 │ Commits  ahead 2, behind 0                                       │
@@ -40,11 +40,11 @@ $ rad patch show e4934b6
 │                                                                  │
 │ See details.                                                     │
 ├──────────────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                             │
-│ 3e674d1 Define power requirements                                │
+│ [=docs:7] Add README, just for the fun                             │
+│ [base16{7}=:reqs] Define power requirements                                │
 ├──────────────────────────────────────────────────────────────────┤
-│ ● Revision e4934b6 @ [..   ]..3e674d1 by bob z6Mkt67…v4N1tRk now │
-│ ↑ Revision 773b9aa @ [..   ]..27857ec by bob z6Mkt67…v4N1tRk now │
+│ ● Revision [=id  ] @ [..   ]..[=reqs] by bob z6Mkt67…v4N1tRk now │
+│ ↑ Revision [base16{7}=:v2] @ [..   ]..[=docs:7] by bob z6Mkt67…v4N1tRk now │
 ╰──────────────────────────────────────────────────────────────────╯
 ```
 
@@ -54,36 +54,36 @@ way will tell others about the corrections we needed before merging the
 changes.
 
 ```
-$ rad patch checkout e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
-✓ Switched to branch patch/e4934b6 at revision 773b9aa
-✓ Branch patch/e4934b6 setup to track rad/patches/e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+$ rad patch checkout [=id][=id_tail]
+✓ Switched to branch patch/[=id] at revision [=v2]
+✓ Branch patch/[=id] setup to track rad/patches/[=id][=id_tail]
 $ git mv REQUIREMENTS REQUIREMENTS.md
 $ git commit -m "Use markdown for requirements"
-[patch/e4934b6 f567f69] Use markdown for requirements
+[patch/[=id] [base16{7}=:edit]] Use markdown for requirements
  1 file changed, 0 insertions(+), 0 deletions(-)
  rename REQUIREMENTS => REQUIREMENTS.md (100%)
 ```
 ``` (stderr)
 $ git push rad -o no-sync -o patch.message="Use markdown for requirements"
-✓ Patch e4934b6 updated to revision 9d62420e779e5cfe1dc02c51eddec9a0907aa844
-To compare against your previous revision 773b9aa, run:
+✓ Patch [=id] updated to revision [oid=:v3]
+To compare against your previous revision [=v2], run:
 
-   git range-diff f2de534[..] 27857ec[..] f567f69[..]
+   git range-diff [oid=:base] [=docs] [=edit][base16{33}=:edit_tail]
 
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
- * [new branch]      patch/e4934b6 -> patches/e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46
+To rad://[=repo]/[=alice]
+ * [new branch]      patch/[=id] -> patches/[=id][=id_tail]
 ```
 
 Great, all fixed up, lets accept and merge the code.
 
 ```
-$ rad patch review e4934b6 --revision 9d62420 --accept
-✓ Patch e4934b6 accepted
+$ rad patch review [=id] --revision [=v3:7] --accept
+✓ Patch [=id] accepted
 ✓ Synced with 1 seed(s)
 $ git checkout master
 Your branch is up to date with 'rad/master'.
-$ git merge patch/e4934b6
-Updating f2de534..f567f69
+$ git merge patch/[=id]
+Updating [=base:7]..[=edit]
 Fast-forward
  README.md       | 0
  REQUIREMENTS.md | 0
@@ -93,22 +93,22 @@ Fast-forward
 ```
 ``` (stderr)
 $ git push rad master
-✓ Patch e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46 merged at revision 9d62420
-✓ Canonical reference refs/heads/master updated to target commit f567f695d25b4e8fb63b5f5ad2a584529826e908
+✓ Patch [=id][=id_tail] merged at revision [=v3:7]
+✓ Canonical reference refs/heads/master updated to target commit [=edit][=edit_tail]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-   f2de534..f567f69  master -> master
+To rad://[=repo]/[=alice]
+   [=base:7]..[=edit]  master -> master
 ```
 
 The patch is now merged and closed :).
 
 ```
-$ rad patch show e4934b6
+$ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────────────╮
 │ Title    Define power requirements                               │
-│ Patch    e4934b6d9dbe01ce3c7fbb5b77a80d5f1dacdc46                │
+│ Patch    [=id][=id_tail                         ]                │
 │ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     27857ec9eb04c69cacab516e8bf4b5fd36090f66                │
+│ Head     [=docs                                 ]                │
 │ Base     [..                                          ]          │
 │ Target   master                                                  │
 │ Commits  ahead 0, behind 1                                       │
@@ -116,12 +116,12 @@ $ rad patch show e4934b6
 │                                                                  │
 │ See details.                                                     │
 ├──────────────────────────────────────────────────────────────────┤
-│ 27857ec Add README, just for the fun                             │
-│ 3e674d1 Define power requirements                                │
+│ [=docs:7] Add README, just for the fun                             │
+│ [=reqs] Define power requirements                                │
 ├──────────────────────────────────────────────────────────────────┤
-│ ● Revision e4934b6 @ [..   ]..3e674d1 by bob z6Mkt67…v4N1tRk now │
-│ ↑ Revision 773b9aa @ [..   ]..27857ec by bob z6Mkt67…v4N1tRk now │
-│ ↑ Revision 9d62420 @ [..   ]..f567f69 by alice (you) now         │
+│ ● Revision [=id  ] @ [..   ]..[=reqs] by bob z6Mkt67…v4N1tRk now │
+│ ↑ Revision [=v2  ] @ [..   ]..[=docs:7] by bob z6Mkt67…v4N1tRk now │
+│ ↑ Revision [=v3:7] @ [..   ]..[=edit] by alice (you) now         │
 │   └─ ✓ accepted                       by alice (you) now         │
 │   └─ ✓ merged                         by alice (you)             │
 ╰──────────────────────────────────────────────────────────────────╯
@@ -137,7 +137,7 @@ Finally, we will close the issue that was opened for this
 patch, marking it as solved:
 
 ```
-$ rad issue state 9037b7a --solved
-✓ Issue 9037b7a is now solved
+$ rad issue state [=issue] --solved
+✓ Issue [=issue] is now solved
 ✓ Synced with 1 seed(s)
 ```

@@ -22,7 +22,7 @@ $ git commit --allow-empty -m "Initialize accepted branch"
 ``` (stderr)
 $ git push rad accepted
 ✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new branch]      accepted -> accepted
 ```
 
@@ -37,20 +37,20 @@ Pushing to the magic reference:
 
 ``` (stderr)
 $ git push rad HEAD:refs/for/accepted
-✓ Patch [..] opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p1] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/for/accepted
 ```
 
 We can see the patch is open:
 
 ```
-$ rad patch show 01dad54
+$ rad patch show [=p1:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Initialize accepted branch                     │
-│ Patch     01dad54873ada4efa61541e7d90702266d5ced89       │
+│ Patch     [=p1                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      46fd342edc149468ec08b0b25291083aa05d4449       │
+│ Head      [oid=:h1                               ]       │
 │ Base      [..                                    ]       │
 │ Target    accepted                                       │
 │ Branches  feature/1                                      │
@@ -59,10 +59,10 @@ $ rad patch show 01dad54
 │                                                          │
 │ Add new feature                                          │
 ├──────────────────────────────────────────────────────────┤
-│ 46fd342 Add new feature                                  │
-│ f9a3b89 Initialize accepted branch                       │
+│ [=h1:7] Add new feature                                  │
+│ [base16{7}=:accepted] Initialize accepted branch                       │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 01dad54 @ f2de534..46fd342 by alice (you) now │
+│ ● Revision [=p1:7] @ [base16{7}=:base]..[=h1:7] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 $ rad patch list --open
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -87,21 +87,21 @@ Fast-forward
 
 ``` (stderr)
 $ git push rad accepted
-✓ Patch [..] merged
+✓ Patch [=p1] merged
 ✓ Canonical reference refs/heads/accepted updated to target commit [..]
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[=repo]/[=alice]
    [..]..[..]  accepted -> accepted
 ```
 
 We can now verify that the patch has been successfully marked as merged:
 
 ```
-$ rad patch show 01dad54
+$ rad patch show [=p1:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Initialize accepted branch                     │
-│ Patch     01dad54873ada4efa61541e7d90702266d5ced89       │
+│ Patch     [=p1                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      46fd342edc149468ec08b0b25291083aa05d4449       │
+│ Head      [=h1                                   ]       │
 │ Base      [..                                    ]       │
 │ Target    accepted                                       │
 │ Branches  accepted, feature/1                            │
@@ -110,10 +110,10 @@ $ rad patch show 01dad54
 │                                                          │
 │ Add new feature                                          │
 ├──────────────────────────────────────────────────────────┤
-│ 46fd342 Add new feature                                  │
-│ f9a3b89 Initialize accepted branch                       │
+│ [=h1:7] Add new feature                                  │
+│ [=accepted] Initialize accepted branch                       │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 01dad54 @ f2de534..46fd342 by alice (you) now │
+│ ● Revision [=p1:7] @ [=base]..[=h1:7] by alice (you) now │
 │   └─ ✓ merged                         by alice (you)     │
 ╰──────────────────────────────────────────────────────────╯
 $ rad patch list --merged
@@ -129,7 +129,7 @@ Alternative, attempting to provide conflicting targets fails:
 ``` (fail) (stderr)
 $ git push -o patch.target=master rad HEAD:refs/for/accepted
 error: conflicting merge targets: push option 'refs/heads/master' and magic ref 'refs/heads/accepted' specified
-error: failed to push some refs to 'rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi'
+error: failed to push some refs to 'rad://[=repo]/[=alice]'
 ```
 
 However, if the push option and the magic ref match, it succeeds:
@@ -141,18 +141,18 @@ $ git commit -m "Add another feature" --allow-empty -q
 
 ``` (stderr)
 $ git push -o patch.target=accepted rad HEAD:refs/for/accepted
-✓ Patch [..] opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p2] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/for/accepted
 ```
 ```
-$ rad patch show 965855f
+$ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
 │ Title     Initialize accepted branch                     │
-│ Patch     965855f69bc5a86f7e1787ed80cd065013b6504c       │
+│ Patch     [=p2                                   ]       │
 │ Author    alice (you)                                    │
-│ Head      7e6814e99fe7084a213faeb69ca1eacc26935e3c       │
-│ Base      f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354       │
+│ Head      [oid=:h2                               ]       │
+│ Base      [=base][base16{33}=:base_tail          ]       │
 │ Target    accepted                                       │
 │ Branches  feature/2                                      │
 │ Commits   ahead 1, behind 0                              │
@@ -163,11 +163,11 @@ $ rad patch show 965855f
 │                                                          │
 │ Add another feature                                      │
 ├──────────────────────────────────────────────────────────┤
-│ 7e6814e Add another feature                              │
-│ 46fd342 Add new feature                                  │
-│ f9a3b89 Initialize accepted branch                       │
+│ [=h2:7] Add another feature                              │
+│ [=h1:7] Add new feature                                  │
+│ [=accepted] Initialize accepted branch                       │
 ├──────────────────────────────────────────────────────────┤
-│ ● Revision 965855f @ f2de534..7e6814e by alice (you) now │
+│ ● Revision [=p2:7] @ [=base]..[=h2:7] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
@@ -179,21 +179,21 @@ $ git commit -m "Add a third feature" --allow-empty -q
 ```
 ``` (stderr)
 $ git push rad HEAD:refs/for/refs/heads/accepted
-✓ Patch [..] opened
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Patch [oid=:p3] opened
+To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/for/refs/heads/accepted
 ```
 
 This will create a third feature branch and verify that pushing to `refs/for/refs/heads/accepted` successfully opens a patch.
 
 ```
-$ rad patch show c846bb5 -v
+$ rad patch show [=p3:7] -v
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Title     Initialize accepted branch                                                                                                                                 │
-│ Patch     c846bb5f8298802e8de589174549d78c1d9aa00f                                                                                                                   │
+│ Patch     [=p3                                   ]                                                                                                                   │
 │ Author    alice (you)                                                                                                                                                │
-│ Head      99c1d5a04c17ba854f1f4d59985c980c0faf16e7                                                                                                                   │
-│ Base      f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354                                                                                                                   │
+│ Head      [oid=:h3                               ]                                                                                                                   │
+│ Base      [=base][=base_tail                     ]                                                                                                                   │
 │ Target    refs/heads/accepted                                                                                                                                        │
 │ Branches  feature/3                                                                                                                                                  │
 │ Commits   ahead 2, behind 0                                                                                                                                          │
@@ -207,11 +207,11 @@ $ rad patch show c846bb5 -v
 │                                                                                                                                                                      │
 │ Add a third feature                                                                                                                                                  │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 99c1d5a Add a third feature                                                                                                                                          │
-│ 7e6814e Add another feature                                                                                                                                          │
-│ 46fd342 Add new feature                                                                                                                                              │
-│ f9a3b89 Initialize accepted branch                                                                                                                                   │
+│ [=h3:7] Add a third feature                                                                                                                                          │
+│ [=h2:7] Add another feature                                                                                                                                          │
+│ [=h1:7] Add new feature                                                                                                                                              │
+│ [=accepted] Initialize accepted branch                                                                                                                                   │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ● Revision c846bb5f8298802e8de589174549d78c1d9aa00f with range f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354..99c1d5a04c17ba854f1f4d59985c980c0faf16e7 by alice (you) now │
+│ ● Revision [=p3                                   ] with range [=base][=base_tail                     ]..[=h3                                   ] by alice (you) now │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

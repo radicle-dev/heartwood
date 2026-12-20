@@ -1,15 +1,15 @@
 First let's add Bob as a delegate, and sync the changes to Bob:
 
 ``` ~alice
-$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --threshold 2 -q
-0ca42d376bd566631083c8913cf86bec722da392
+$ rad id update --title "Add Bob" --description "Add Bob as a delegate" --delegate did:key:[=bob] --threshold 2 -q
+[oid=:add_bob]
 ```
 ``` ~bob
 $ cd heartwood
 $ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching ["rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji"=:repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 
 One thing that can happen is that two delegates propose a revision at the same
@@ -17,11 +17,11 @@ time:
 
 ``` ~alice
 $ rad id update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"heart"' -q
-12d7300d1bbba84e4e5760c8c61999bf5fefb81a
+[oid=:alice_edit]
 ```
 ``` ~bob
 $ rad id update --title "Edit project name" --description "" --payload "xyz.radicle.project" "name" '"wood"' -q
-89b2623e7f2ddf5748661b15b9975ab0b4ee17ab
+[oid=:bob_edit]
 ```
 
 When Alice syncs with Bob, she notices the problem: there are two active
@@ -29,18 +29,18 @@ revisions, and because she's created one of them she has implicitly voted
 for it.
 
 ``` ~alice
-$ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad sync --fetch [=repo]
+Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+🌱 Fetched from [=bob]
 $ rad id list
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title               Author                                                      Status     Created   Parent  │
 ├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   89b2623   Edit project name   bob      z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk   active     now       0ca42d3 │
-│ ●   12d7300   Edit project name   alice    (you)                                              active     now       0ca42d3 │
-│ ●   0ca42d3   Add Bob             alice    (you)                                              accepted   now       0656c21 │
-│ ●   0656c21   Initial revision    alice    (you)                                              accepted   now       none    │
+│ ●   [=bob_edit:7]   Edit project name   bob      [=bob                                          ]   active     now       [=add_bob:7] │
+│ ●   [=alice_edit:7]   Edit project name   alice    (you)                                              active     now       [=add_bob:7] │
+│ ●   [=add_bob:7]   Add Bob             alice    (you)                                              accepted   now       [base16{7}=:identity] │
+│ ●   [=identity]   Initial revision    alice    (you)                                              accepted   now       none    │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 Hints:
@@ -48,18 +48,18 @@ Hints:
   ● accepted
   ● rejected:
     ✘ … by delegate votes   ↥ … by parent   ⇄ … by sibling
-$ rad id show 12d7300
+$ rad id show [=alice_edit:7]
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Edit project name                                             │
-│ Revision 12d7300d1bbba84e4e5760c8c61999bf5fefb81a                      │
-│ Parent   0ca42d376bd566631083c8913cf86bec722da392                      │
-│ Blob     e93aa3e3c5c448bacd3537a81daf1437eccd046a                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=alice_edit                           ]                      │
+│ Parent   [=add_bob                              ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    active                                                        │
 │ Quorum   no                                                            │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
-│ ? did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk bob         │
+│ ✓ did:key:[=alice                                        ] alice (you) │
+│ ? did:key:[=bob                                          ] bob         │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,14 +1,14 @@
@@ -73,8 +73,8 @@ $ rad id show 12d7300
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
-     "did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk"
+     "did:key:[=alice]",
+     "did:key:[=bob]"
    ],
    "threshold": 2
  }
@@ -83,8 +83,8 @@ $ rad id show 12d7300
 If she tries to accept Bob's revision she'll receive an appropriate error:
 
 ``` ~alice (fail)
-$ rad id accept 89b2623
-✗ Error: apply failed: delegate already accepted a sibling revision '12d7300d1bbba84e4e5760c8c61999bf5fefb81a'
+$ rad id accept [=bob_edit:7]
+✗ Error: apply failed: delegate already accepted a sibling revision '[=alice_edit]'
 ```
 
 However this isn't a problem as long as we don't try to accept both. Alice 
@@ -92,15 +92,15 @@ decides to go with Bob's proposal, so she redacts her own first and then
 accepts his:
 
 ``` ~alice
-$ rad id redact 12d7300 -q
-$ rad id accept 89b2623 -q
+$ rad id redact [=alice_edit:7] -q
+$ rad id accept [=bob_edit:7] -q
 $ rad id list
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ●   ID        Title               Author                                                      Status     Created   Parent  │
 ├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ●   89b2623   Edit project name   bob      z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk   accepted   now       0ca42d3 │
-│ ●   0ca42d3   Add Bob             alice    (you)                                              accepted   now       0656c21 │
-│ ●   0656c21   Initial revision    alice    (you)                                              accepted   now       none    │
+│ ●   [=bob_edit:7]   Edit project name   bob      [=bob                                          ]   accepted   now       [=add_bob:7] │
+│ ●   [=add_bob:7]   Add Bob             alice    (you)                                              accepted   now       [=identity] │
+│ ●   [=identity]   Initial revision    alice    (you)                                              accepted   now       none    │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 Hints:
@@ -114,12 +114,12 @@ Alice's revision was redacted and is no longer visible. Bob syncs and sees
 that the conflict is resolved:
 
 ``` ~bob
-$ rad sync --fetch rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad sync --fetch [=repo]
+Fetching [=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+🌱 Fetched from [=alice]
 ```
 ``` ~bob (fail)
-$ rad id show 12d7300
-✗ Error: revision `12d7300d1bbba84e4e5760c8c61999bf5fefb81a` not found
+$ rad id show [=alice_edit:7]
+✗ Error: revision `[=alice_edit]` not found
 ```

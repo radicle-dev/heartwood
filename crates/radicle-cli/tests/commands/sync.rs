@@ -21,8 +21,9 @@ fn rad_sync_without_node() {
     environment
         .formula("rad-sync-without-node")
         .unwrap()
-        .run()
-        .unwrap();
+        .bind("repo", rid)
+        .unwrap()
+        .assert();
 }
 
 #[test]

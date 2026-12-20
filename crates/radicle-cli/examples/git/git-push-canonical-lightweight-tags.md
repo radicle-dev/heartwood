@@ -3,15 +3,15 @@ To illustrate, we will use lightweight Git tags as an example. The storage of th
 should look something like this by the end of the example:
 
 ~~~
-storage/z6cFWeWpnZNHh9rUW8phgA3b5yGt/refs
+storage/<rid>/refs
 ├── heads
 │   └── main
 ├── namespaces
-│   ├── z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+│   ├── <alice>
 │   │   └── refs
 │   │       ├── cobs
 │   │       │   └── xyz.radicle.id
-│   │       │       └── 865c48204bd7bb7f088b8db90ffdccb48cfa0a50
+│   │       │       └── <identity>
 │   │       ├── heads
 │   │       │   └── master
 │   │       ├── tags
@@ -20,7 +20,7 @@ storage/z6cFWeWpnZNHh9rUW8phgA3b5yGt/refs
 │   │       └── rad
 │   │           ├── id
 │   │           └── sigrefs
-│   └── z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+│   └── <bob>
 │       └── refs
 │           ├── heads
 │           │   └── master
@@ -47,17 +47,17 @@ case, we will have two rules: one for `refs/tags/*` and one for `refs/tags/qa/*`
 
 ``` ~alice
 $ rad id update --title "Add canonical reference rules" --payload xyz.radicle.crefs rules '{ "refs/tags/*": { "threshold": 1, "allow": "delegates" }, "refs/tags/qa/*": { "threshold": 1, "allow": "delegates" }}'
-✓ Identity revision [..] created
+✓ Identity revision [oid=:rules] created
 ╭────────────────────────────────────────────────────────────────────────╮
 │ Title    Add canonical reference rules                                 │
-│ Revision c3349f07bfe6a82bbeb2989d2de4a918408f9831                      │
-│ Parent   0656c217f917c3e06234771e9ecae53aba5e173e                      │
-│ Blob     85fa09e2de93b825d5231778dbb34143004a4bca                      │
-│ Author   did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi      │
+│ Revision [=rules                                ]                      │
+│ Parent   [oid=:identity                         ]                      │
+│ Blob     [oid=:blob                             ]                      │
+│ Author   did:key:[=alice                                        ]      │
 │ State    accepted                                                      │
 │ Quorum   yes                                                           │
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✓ did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi alice (you) │
+│ ✓ did:key:[=alice                                        ] alice (you) │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 @@ -1,13 +1,25 @@
@@ -82,7 +82,7 @@ $ rad id update --title "Add canonical reference rules" --payload xyz.radicle.cr
      }
    },
    "delegates": [
-     "did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
+     "did:key:[=alice]"
    ],
    "threshold": 1
  }
@@ -96,9 +96,9 @@ $ git tag v1.0-hotfix
 
 ``` ~alice (stderr)
 $ git push rad --tags
-✓ Canonical reference refs/tags/v1.0-hotfix updated to target commit f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+✓ Canonical reference refs/tags/v1.0-hotfix updated to target commit [oid=:base]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[rid_key=:repo]/[=alice]
  * [new tag]         v1.0-hotfix -> v1.0-hotfix
 ```
 
@@ -106,7 +106,7 @@ Notice that the output included a message about a canonical reference being
 updated:
 
 ~~~
-✓ Canonical reference refs/tags/v1.0-hotfix updated to target commit f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+✓ Canonical reference refs/tags/v1.0-hotfix updated to target commit [=base]
 ~~~
 
 On the other side, Bob performs a fetch and now has the tags locally:
@@ -114,7 +114,7 @@ On the other side, Bob performs a fetch and now has the tags locally:
 ``` ~bob (stderr)
 $ cd heartwood
 $ git fetch rad
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji
+From rad://[=repo]
  * [new tag]         v1.0-hotfix -> rad/tags/v1.0-hotfix
  * [new tag]         v1.0-hotfix -> v1.0-hotfix
 ```
@@ -132,26 +132,26 @@ adds him as a remote, and adds him to the identity delegates, as well as setting
 the `threshold` to `2` for the `refs/tags/*` rule:
 
 ``` ~bob
-$ rad remote add z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi --name alice
-✓ Follow policy updated for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi (alice)
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad remote add [=alice] --name alice
+✓ Follow policy updated for [=alice] (alice)
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Remote alice added
-✓ Remote-tracking branch alice/master created for z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+✓ Remote-tracking branch alice/master created for [=alice]
 $ git push rad master
 ```
 
 ``` ~alice
-$ rad remote add z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --name bob
-✓ Follow policy updated for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk (bob)
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+$ rad remote add [=bob] --name bob
+✓ Follow policy updated for [=bob] (bob)
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
 ✓ Remote bob added
-✓ Remote-tracking branch bob/master created for z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
-$ rad id update --title "Add Bob" --delegate did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk --no-confirm -q
-27ab0d77a95581c59ca9d30e679ceb06a9f758db
+✓ Remote-tracking branch bob/master created for [=bob]
+$ rad id update --title "Add Bob" --delegate did:key:[=bob] --no-confirm -q
+[oid=:add_bob]
 $ rad id update --title "Update canonical reference rules" --payload xyz.radicle.crefs rules '{ "refs/tags/*": { "threshold": 2, "allow": "delegates" }, "refs/tags/qa/*": { "threshold": 1, "allow": "delegates" } }' -q
-dace164ba43fa51802697ec28d0b1965a9d7808b
+[oid=:update]
 ```
 
 **Note:** here we have to specify all the rules again to update the `threshold`.
@@ -160,10 +160,10 @@ editor instead.
 
 ``` ~bob
 $ rad sync -f
-Fetching rad:z42hL2jL4XNk6K8oHQaSWfMgCL7ji from the network, found 1 potential seed(s).
+Fetching rad:[=repo] from the network, found 1 potential seed(s).
 ✓ Target met: 1 seed(s)
-🌱 Fetched from z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
-$ rad id accept dace164ba43fa51802697ec28d0b1965a9d7808b -q
+🌱 Fetched from [=alice]
+$ rad id accept [=update] -q
 ```
 
 When Bob creates a new tag and pushes it, we see that there's a warning that
@@ -175,7 +175,7 @@ $ git push rad --tags
 warn: could not determine target for canonical reference 'refs/tags/v2.0', no object with at least 2 vote(s) found (threshold not met)
 warn: it is recommended to find an object (either commit or tag) to agree upon
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new tag]         v1.0-hotfix -> v1.0-hotfix
  * [new tag]         v2.0 -> v2.0
 ```
@@ -185,7 +185,7 @@ it:
 
 ``` ~alice (stderr)
 $ git fetch bob
-From rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+From rad://[=repo]/[=bob]
  * [new tag]         v1.0-hotfix -> bob/tags/v1.0-hotfix
  * [new tag]         v2.0        -> bob/tags/v2.0
 ```
@@ -199,9 +199,9 @@ $ git tag v2.0 bob/tags/v2.0
 
 ``` ~alice (stderr)
 $ git push rad --tags
-✓ Canonical reference refs/tags/v2.0 updated to target commit f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+✓ Canonical reference refs/tags/v2.0 updated to target commit [=base]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+To rad://[=repo]/[=alice]
  * [new tag]         v2.0 -> v2.0
 ```
 
@@ -216,8 +216,8 @@ reference is created:
 ``` ~bob (stderr)
 $ git tag qa/v2.1
 $ git push rad --tags
-✓ Canonical reference refs/tags/qa/v2.1 updated to target commit f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354
+✓ Canonical reference refs/tags/qa/v2.1 updated to target commit [=base]
 ✓ Synced with 1 seed(s)
-To rad://z42hL2jL4XNk6K8oHQaSWfMgCL7ji/z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+To rad://[=repo]/[=bob]
  * [new tag]         qa/v2.1 -> qa/v2.1
 ```

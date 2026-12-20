@@ -6,7 +6,7 @@ $ touch file.bin
 
 ``` ~bob
 $ rad self --did
-did:key:z6Mkt67GdsW7715MEfRuP4pSZxJRJh6kj6Y48WRqVv4N1tRk
+did:key:[=bob]
 $ pwd
 [..]/bob/work
 $ mkdir src
@@ -17,7 +17,7 @@ $ pwd
 
 ``` ~alice
 $ rad self --did
-did:key:z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi
+did:key:[=alice]
 $ pwd
 [..]/alice/work
 ```
