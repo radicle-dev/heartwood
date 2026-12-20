@@ -146,16 +146,16 @@ curl -sSf https://radicle.dev/install | sh -s -- --no-modify-path --version=1.5.
 
 This release contains 69 commit(s) by 5 contributor(s).
 
-* `7b00bf2e3` **cli/patch/review: Obsoletion Warning** *<lorenz.leutgeb@radicle.xyz>*
-* `8dd17e2a6` **cli/warning: Add `fn obsolete`** *<lorenz.leutgeb@radicle.xyz>*
-* `7d1db6a01` **cli/diff: Deprecation Warning** *<lorenz.leutgeb@radicle.xyz>*
-* `8558cc223` **cli/self: `--nid` deprecation warning to stderr** *<lorenz.leutgeb@radicle.xyz>*
-* `3fb04623a` **cli/warning: Add `fn deprecate`** *<lorenz.leutgeb@radicle.xyz>*
-* `2635562c9` **cli/node/status: Add `--only nid`** *<lorenz.leutgeb@radicle.xyz>*
+* `7b00bf2e3` **cli/patch/review: Obsoletion Warning** *<lorenz.leutgeb@radicle.dev>*
+* `8dd17e2a6` **cli/warning: Add `fn obsolete`** *<lorenz.leutgeb@radicle.dev>*
+* `7d1db6a01` **cli/diff: Deprecation Warning** *<lorenz.leutgeb@radicle.dev>*
+* `8558cc223` **cli/self: `--nid` deprecation warning to stderr** *<lorenz.leutgeb@radicle.dev>*
+* `3fb04623a` **cli/warning: Add `fn deprecate`** *<lorenz.leutgeb@radicle.dev>*
+* `2635562c9` **cli/node/status: Add `--only nid`** *<lorenz.leutgeb@radicle.dev>*
 * `8afd55ff6` **build: update release files location** *<fintan.halpenny@gmail.com>*
 * `d2e10fdef` **cli/tests/commands: Clean up test `rad_patch`** *<erik@zirkular.io>*
 * `19210faab` **protocol/service: Change `Routing table updated..` from info to debug** *<me@sebastinez.dev>*
-* `86472fdcc` **remote-helper/fetch: Improve error handling** *<lorenz.leutgeb@radicle.xyz>*
+* `86472fdcc` **remote-helper/fetch: Improve error handling** *<lorenz.leutgeb@radicle.dev>*
 [..]
 
 ## Checksums
@@ -215,8 +215,8 @@ be made to port the changes to the `main` branch.
 
 ### Announcement
 
-The announcement post is prepared using the [`radicle.xyz`
-repository][radicle-xyz], and should appear in the [Updates][updates] section of
+The announcement post is prepared using the [`radicle.dev`
+repository][radicle-dev], and should appear in the [Updates][updates] section of
 the website. The announcement is essentially the same as the
 `heartwood/CHANGELOG.md` entry, but should include some preamble about the
 effort of the release – have fun with it!
@@ -246,7 +246,7 @@ branch.
 [radicle-infra]: https://radicle.network/nodes/seed.radicle.dev/rad:z254T5p17bdFPmzfDojsdjo4HjpoZ
 [radicle-nix]: https://github.com/radicle-nix/radicle-nix
 [get-started]: https://radicle.dev/#get-started
-[radicle-xyz]: https://radicle.network/nodes/seed.radicle.dev/rad:z371PVmDHdjJucejRoRYJcDEvD5pp
+[radicle-dev]: https://radicle.network/nodes/seed.radicle.dev/rad:z371PVmDHdjJucejRoRYJcDEvD5pp
 [updates]: https://radicle.dev/#updates
 [zulip]: https://radicle.zulipchat.com/#narrow/channel/409174-announcements
 [mastodon]: https://toot.radicle.dev/@radicle
