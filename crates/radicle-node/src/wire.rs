@@ -39,6 +39,23 @@ use crate::worker;
 use crate::worker::channels::{ChannelEvent, ChannelsConfig};
 use crate::worker::{Task, TaskResult};
 
+/// A gossip frame contains exactly one length-delimited message. The frame
+/// decoder has consumed the entire payload before calling this decoder, so
+/// ignoring an unsupported repository cannot affect the following frame.
+#[derive(Debug)]
+struct Incoming(Option<service::Message>);
+
+impl Decode for Incoming {
+    fn decode(buf: &mut impl bytes::Buf) -> Result<Self, protocol::wire::Error> {
+        match service::Message::decode(buf) {
+            Ok(msg) => Ok(Self(Some(msg))),
+            #[cfg(not(feature = "unstable-sha256"))]
+            Err(protocol::wire::Error::Invalid(Invalid::UnsupportedRepoId)) => Ok(Self(None)),
+            Err(err) => Err(err),
+        }
+    }
+}
+
 /// NoiseXK handshake pattern.
 pub const NOISE_XK: HandshakePattern = HandshakePattern {
     initiator: cyphernet::encrypt::noise::InitiatorPattern::Xmitted,
@@ -187,7 +204,7 @@ enum Peer {
         addr: NetAddr<HostName>,
         link: Link,
         nid: NodeId,
-        inbox: Deserializer<MAX_INBOX_SIZE, Frame>,
+        inbox: Deserializer<MAX_INBOX_SIZE, Frame<Incoming>>,
         streams: Streams,
     },
     /// The peer was scheduled for disconnection. Once the transport is handed over
@@ -773,11 +790,15 @@ where
                                 }
                             }
                             Ok(Some(Frame {
-                                data: FrameData::Gossip(msg),
+                                data: FrameData::Gossip(Incoming(msg)),
                                 ..
                             })) => {
                                 metrics.received_gossip_messages += 1;
-                                self.service.received_message(*nid, msg);
+                                if let Some(msg) = msg {
+                                    self.service.received_message(*nid, msg);
+                                } else {
+                                    self.service.received_bytes(*nid);
+                                }
                             }
                             Ok(Some(Frame {
                                 stream,
@@ -1311,6 +1332,47 @@ mod test {
 
     use crate::wire;
     use crate::wire::varint;
+
+    #[test]
+    fn sha256_gossip_preserves_following_frame() {
+        let mut info = Vec::new();
+        u16::from(MessageType::Info).encode(&mut info);
+        u16::from(message::InfoType::RefsAlreadySynced).encode(&mut info);
+        [1u8; 32].as_slice().encode(&mut info);
+        [2u8; 32].as_slice().encode(&mut info);
+
+        let mut refs = Vec::new();
+        u16::from(MessageType::RefsAnnouncement).encode(&mut refs);
+        arbitrary::r#gen::<NodeId>(1).encode(&mut refs);
+        [0u8; 64].encode(&mut refs);
+        [1u8; 32].as_slice().encode(&mut refs);
+        0u16.encode(&mut refs);
+        node::Timestamp::EPOCH.encode(&mut refs);
+
+        let mut stream = Vec::new();
+        for payload in [info, refs] {
+            frame::PROTOCOL_VERSION_STRING.encode(&mut stream);
+            StreamId::gossip(Link::Outbound).encode(&mut stream);
+            varint::payload::encode(&payload, &mut stream);
+        }
+        let pong = Message::Pong {
+            zeroes: ZeroBytes::new(42),
+        };
+        Frame::gossip(Link::Outbound, pong.clone()).encode(&mut stream);
+
+        let mut de = Deserializer::<1024, Frame<Incoming>>::new(1024);
+        de.input(&stream).unwrap();
+        for _ in 0..2 {
+            let frame = de.deserialize_next().unwrap().unwrap();
+            let FrameData::Gossip(Incoming(msg)) = frame.data else {
+                panic!("expected gossip")
+            };
+            assert_eq!(msg.is_some(), cfg!(feature = "unstable-sha256"));
+        }
+        assert!(matches!(de.deserialize_next().unwrap().unwrap().data,
+            FrameData::Gossip(Incoming(Some(msg))) if msg == pong));
+        assert!(de.is_empty());
+    }
 
     #[test]
     fn pong_message_with_extension() {

@@ -59,6 +59,9 @@ pub enum Invalid {
         )
     )]
     Oid { actual: usize },
+    #[cfg(not(feature = "unstable-sha256"))]
+    #[error("SHA-256 repository IDs are unsupported by this build")]
+    UnsupportedRepoId,
     #[error(transparent)]
     Bounded(#[from] crate::bounded::Error),
     #[error("invalid filter size: {actual}")]
@@ -486,9 +489,13 @@ impl Decode for String {
 
 impl Decode for RepoId {
     fn decode(buf: &mut impl Buf) -> Result<Self, Error> {
-        let oid: git::Oid = Decode::decode(buf)?;
-
-        Ok(Self::from(oid))
+        let len = Size::decode(buf)? as usize;
+        #[cfg(not(feature = "unstable-sha256"))]
+        if len == 32 {
+            <[u8; 32]>::decode(buf)?;
+            return Err(Invalid::UnsupportedRepoId.into());
+        }
+        Ok(Self::from(decode_oid(buf, len)?))
     }
 }
 
