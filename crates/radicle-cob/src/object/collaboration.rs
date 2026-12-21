@@ -15,7 +15,10 @@ mod create;
 pub use create::{Create, create};
 
 mod get;
-pub use get::{get, get_from_objects, get_from_objects_with_reachability, get_with_reachability};
+pub use get::{
+    get, get_from_objects, get_from_objects_with_reachability, get_with_reachability,
+    get_with_restore,
+};
 
 pub mod info;
 
@@ -35,7 +38,8 @@ pub struct Loaded<T> {
     pub object: T,
     /// Authors with at least one change unreachable from their public ref
     /// for this object. Fetching their signed refs may establish reachability.
-    /// These changes can still be part of the evaluated object.
+    /// Unreachable tree-signed changes and their dependents are pruned
+    /// before evaluation.
     pub unreachable_authors: BTreeSet<crypto::PublicKey>,
 }
 

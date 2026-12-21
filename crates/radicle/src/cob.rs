@@ -25,7 +25,8 @@ pub use radicle_cob::{
     history::EntryId, object, object::collaboration::error, type_name::TypeNameParse,
 };
 pub use radicle_cob::{
-    create, get, get_with_reachability, list, list_with_reachability, remove, update,
+    create, get, get_with_reachability, get_with_restore, list, list_with_reachability, remove,
+    update,
 };
 
 /// The exact identifier for a particular COB.

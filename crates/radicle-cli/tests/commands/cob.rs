@@ -249,6 +249,18 @@ fn show_suggests_following_unreachable_authors() {
         .unwrap()
         .id();
 
+    // Only tree-signed changes need a supporting ref from their author.
+    let legacy = |ty: &radicle::cob::TypeName, id: radicle::cob::ObjectId| {
+        let root = radicle::test::cob::as_tree_only(&repo, &bob.secret_key, *id);
+        let id = root.into();
+        radicle::test::cob::publish(&repo, &bob.secret_key, ty, &id, root);
+        id
+    };
+    let issue = legacy(&issue::TYPENAME, issue);
+    let patch = legacy(&patch::TYPENAME, patch);
+    issues.write(&issue).unwrap();
+    patches.write(&patch).unwrap();
+
     for (command, ty, id, title) in [
         ("issue", &*issue::TYPENAME, issue, "Bug report"),
         ("patch", &*patch::TYPENAME, patch, "Bug fix"),

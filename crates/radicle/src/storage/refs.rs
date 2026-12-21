@@ -456,6 +456,24 @@ impl SignedRefs {
         Self::load_internal(remote, repo, sigrefs::read::Tip::Reference(remote))
     }
 
+    /// Walk verified snapshots newest first, stopping at the first error.
+    pub fn history<R>(
+        remote: RemoteId,
+        repo: &R,
+    ) -> impl Iterator<Item = Result<Self, sigrefs::read::error::Read>>
+    where
+        R: HasRepoId + sigrefs::git::object::Reader + sigrefs::git::reference::Reader,
+    {
+        let mut next = Some(sigrefs::read::Tip::Reference(remote));
+        std::iter::from_fn(move || {
+            let signed = Self::load_internal(remote, repo, next.take()?).transpose()?;
+            if let Ok(signed) = &signed {
+                next = signed.parent().copied().map(sigrefs::read::Tip::Commit);
+            }
+            Some(signed)
+        })
+    }
+
     pub fn load_at<R>(
         oid: Oid,
         remote: RemoteId,

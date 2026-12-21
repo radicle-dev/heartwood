@@ -31,6 +31,8 @@ pub use crate::cob::{ObjectId, Store, store};
 #[derive(Error, Debug)]
 pub enum ObjectsError {
     #[error(transparent)]
+    SignedRefs(#[from] storage::refs::sigrefs::read::error::Read),
+    #[error(transparent)]
     Convert(#[from] cob::object::storage::convert::Error),
     #[error(transparent)]
     Git(#[from] git::raw::Error),
@@ -121,6 +123,33 @@ impl cob::object::Storage for Repository {
                 }
                 Ok(objects)
             })
+    }
+
+    fn restore(
+        &self,
+        author: &NodeId,
+        typename: &cob::TypeName,
+        object_id: &ObjectId,
+    ) -> Result<Option<Oid>, Self::ObjectsError> {
+        use git::raw::ErrorExt as _;
+
+        let name = git::refs::storage::cob_with_namespace(author, typename, object_id);
+        match self.backend.find_reference(&name) {
+            Ok(_) => return Ok(None),
+            Err(err) if err.is_not_found() => {}
+            Err(err) => return Err(err.into()),
+        }
+        let qualified = name.strip_namespace();
+        for signed in storage::refs::SignedRefs::history(*author, self) {
+            if let Some(target) = signed?.refs().get(&qualified) {
+                // Never fall back to an older target or overwrite a concurrent update.
+                self.backend.find_commit(target.into())?;
+                self.backend
+                    .reference(&name, target.into(), false, "COB auto-restore")?;
+                return Ok(Some(target));
+            }
+        }
+        Ok(None)
     }
 
     fn types(

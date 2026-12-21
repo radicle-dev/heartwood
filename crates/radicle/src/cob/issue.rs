@@ -1449,6 +1449,63 @@ mod test {
     }
 
     #[test]
+    fn auto_restore_follows_signed_history_before_pruning() {
+        use crate::storage::SignRepository as _;
+
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let alice = &node.signer;
+        let bob = SigningKey::mock(42);
+        let id = ObjectId::from(legacy_entry(&repo, alice, vec![], &[comment("Issue")]));
+        publish(&repo, alice, &id, *id);
+        repo.sign_refs(alice).unwrap();
+
+        // Only Alice's latest published tip reveals Bob's tree-signed reply.
+        let reply = legacy_entry(&repo, &bob, vec![*id], &[comment("Reply")]);
+        publish(&repo, &bob, &id, reply);
+        repo.sign_refs(&bob).unwrap();
+        let tip = legacy_entry(&repo, alice, vec![reply], &[close()]);
+        publish(&repo, alice, &id, tip);
+        repo.sign_refs(alice).unwrap();
+        for signer in [alice, &bob] {
+            cob::object::Storage::remove(&*repo, signer.public_key(), &TYPENAME, &id).unwrap();
+            repo.sign_refs(signer).unwrap();
+        }
+        publish(&repo, &SigningKey::mock(43), &id, *id);
+
+        let load =
+            |enabled| cob::get_with_restore::<Issue, _>(&*repo, &TYPENAME, &id, enabled).unwrap();
+        assert!(load(false).is_none());
+        assert_eq!(repo.objects(&TYPENAME, &id).unwrap().iter().count(), 1);
+        let restored = load(true).unwrap();
+        assert_eq!(restored.history.len(), 3);
+        assert_eq!(restored.object.comments().count(), 2);
+        assert_eq!(repo.objects(&TYPENAME, &id).unwrap().iter().count(), 3);
+        assert_eq!(load(false).unwrap().history.len(), 3);
+    }
+
+    #[test]
+    fn auto_restore_does_not_fall_back_to_an_older_target() {
+        use crate::storage::{SignRepository as _, refs::sigrefs::git::Committer};
+
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let alice = &node.signer;
+        let author = alice.public_key();
+        let (id, tip) = legacy_closed_issue(&repo, alice);
+        let mut refs = repo.sign_refs(alice).unwrap().refs().clone();
+        let name = crate::git::refs::storage::cob_with_namespace(author, &TYPENAME, &id);
+        let missing = "1111111111111111111111111111111111111111".parse().unwrap();
+        refs.insert(name.strip_namespace().to_ref_string(), missing);
+        refs.save(*author, Committer::from_env_or_now(author), &*repo, alice)
+            .unwrap();
+        cob::object::Storage::remove(&*repo, author, &TYPENAME, &id).unwrap();
+        publish(&repo, &SigningKey::mock(42), &id, tip);
+
+        let issue = cob::get_with_restore::<Issue, _>(&*repo, &TYPENAME, &id, true).unwrap();
+        assert!(issue.is_none());
+        assert_eq!(repo.objects(&TYPENAME, &id).unwrap().iter().count(), 1);
+    }
+
+    #[test]
     fn legacy_entry_replayed_on_a_tree_only_issue_is_dropped() {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let issues = Cache::no_cache(&*repo, &node.signer).unwrap();
@@ -1971,7 +2028,7 @@ mod test {
         let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
         let (id, tip) = legacy_closed_issue(&repo, &node.signer);
         let bob = SigningKey::mock(42);
-        let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
+        let reply = legacy_entry(&repo, &bob, vec![tip], &[comment("Reply")]);
         write_cob_ref(&repo, &node.signer, &id, reply);
 
         let issues = Issues::open(&*repo, store::access::ReadOnly).unwrap();

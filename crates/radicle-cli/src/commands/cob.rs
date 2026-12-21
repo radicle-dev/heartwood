@@ -392,20 +392,8 @@ fn signed_history(
     repo: &storage::git::Repository,
     id: NodeId,
 ) -> impl Iterator<Item = anyhow::Result<SignedRefs>> {
-    use storage::refs::sigrefs::read::Tip;
-
-    let mut next = Some(Tip::Reference(id));
-    std::iter::from_fn(move || {
-        let signed = match next.take()? {
-            Tip::Reference(id) => SignedRefs::load(id, repo),
-            Tip::Commit(oid) => SignedRefs::load_at(oid, id, repo),
-        }
-        .with_context(|| format!("Cannot read signed refs for {}", Did::from(id)))
-        .transpose()?;
-        if let Ok(signed) = &signed {
-            next = signed.parent().copied().map(Tip::Commit);
-        }
-        Some(signed)
+    SignedRefs::history(id, repo).map(move |signed| {
+        signed.with_context(|| format!("Cannot read signed refs for {}", Did::from(id)))
     })
 }
 

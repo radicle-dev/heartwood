@@ -75,6 +75,17 @@ pub trait Storage {
         object_id: &ObjectId,
     ) -> Result<Objects, Self::ObjectsError>;
 
+    /// Try to recreate a missing public ref from the author's verified
+    /// signed history. Return the restored tip, or None if unavailable.
+    fn restore(
+        &self,
+        _author: &crypto::PublicKey,
+        _typename: &TypeName,
+        _object_id: &ObjectId,
+    ) -> Result<Option<Oid>, Self::ObjectsError> {
+        Ok(None)
+    }
+
     /// Get all references to objects of a given type within a particular
     /// identity
     fn types(&self, typename: &TypeName) -> Result<BTreeMap<ObjectId, Objects>, Self::TypesError>;

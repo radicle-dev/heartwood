@@ -503,6 +503,33 @@ mod git {
     }
 
     #[test]
+    fn auto_restore_attempts_each_missing_namespace_once() {
+        use crate::change_graph::ChangeGraph;
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let first = f.store_tree_only_as(&bob, vec![root.id], b"first", 200);
+        let second = f.store_tree_only_as(&bob, vec![first.id], b"second", 300);
+        f.publish(object, second.id);
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+
+        for (target, count) in [(None, 1), (Some(first.id), 2), (Some(second.id), 3)] {
+            let mut attempts = Vec::new();
+            let (graph, missing) =
+                ChangeGraph::load_with_restore(&f.storage, &refs, &f.typename, &object, |author| {
+                    attempts.push(*author);
+                    target
+                });
+            assert_eq!(attempts, [*bob.public_key()]);
+            assert_eq!(graph.unwrap().number_of_nodes(), count);
+            assert_eq!(missing.contains(bob.public_key()), count < 3);
+        }
+    }
+
+    #[test]
     fn load_reports_all_unreachable_authors() {
         use crate::change_graph::ChangeGraph;
         use crate::object::Storage as _;
@@ -531,12 +558,17 @@ mod git {
             authors
         );
 
+        f.publish(object, root.id);
+        let (graph, authors) = load();
+        assert_eq!(graph.unwrap().number_of_nodes(), 1);
+        assert_eq!(authors, BTreeSet::from([*bob.public_key()]));
+
         let loaded =
             crate::get_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename, &object)
                 .unwrap()
                 .unwrap();
         assert_eq!(loaded.unreachable_authors, authors);
-        assert_eq!(loaded.object.object.len(), 3);
+        assert_eq!(loaded.object.object.len(), 1);
 
         let other = f.store_tree_only_as(&f.signer, vec![], b"other", 400);
         f.publish(other.id.into(), other.id);
@@ -552,11 +584,6 @@ mod git {
                 (ObjectId::from(other.id), BTreeSet::new()),
             ])
         );
-
-        f.publish(object, root.id);
-        let (graph, authors) = load();
-        assert_eq!(graph.unwrap().number_of_nodes(), 1);
-        assert_eq!(authors, BTreeSet::from([*bob.public_key()]));
 
         f.publish_as(bob.public_key(), object, second.id);
         let (graph, authors) = load();

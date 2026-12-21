@@ -34,12 +34,19 @@ fn rad_issue_follow() {
         )
         .unwrap()
         .id();
-    let mut bob_issues = alice.home.issues_mut(&repo, &bob.secret_key).unwrap();
-    let reply = bob_issues
-        .get_mut(&id)
-        .unwrap()
-        .comment("Try a clean build.", *id, [])
-        .unwrap();
+    let reply = radicle::test::cob::store_tree_only_entry(
+        &repo,
+        &bob.secret_key,
+        &issue::TYPENAME,
+        vec![*id],
+        &[issue::Action::Comment {
+            body: "Try a clean build.".to_owned(),
+            reply_to: Some(*id),
+            embeds: vec![],
+        }],
+        vec![],
+    );
+    radicle::test::cob::publish(&repo, &bob.secret_key, &issue::TYPENAME, &id, reply);
     issues
         .get_mut(&id)
         .unwrap()

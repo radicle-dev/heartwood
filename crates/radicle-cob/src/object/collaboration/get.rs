@@ -56,6 +56,48 @@ where
     get_from_objects_with_reachability(storage, typename, oid, &objects)
 }
 
+/// Like [`get`], optionally restoring missing author refs before pruning.
+/// This can write refs and walk the entire local signed history once per
+/// missing namespace. Failed attempts leave normal reachability checks in place.
+pub fn get_with_restore<T, S>(
+    storage: &S,
+    typename: &TypeName,
+    oid: &ObjectId,
+    auto_restore: bool,
+) -> Result<Option<CollaborativeObject<T>>, error::Retrieve>
+where
+    T: Evaluate<S>,
+    S: crate::object::Storage,
+    S: crate::change::Storage<
+            ObjectId = crate::object::Oid,
+            Parent = crate::object::Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
+    if !auto_restore {
+        return get(storage, typename, oid);
+    }
+    let objects = storage
+        .objects(typename, oid)
+        .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
+
+    let restore = |author: &crypto::PublicKey| {
+        storage
+            .restore(author, typename, oid)
+            .unwrap_or_else(|err| {
+                log::warn!(target: "cob",
+                    "Unable to restore {typename}/{oid} for {author}: {err}"
+                );
+                None
+            })
+    };
+    let (graph, _) = ChangeGraph::load_with_restore(storage, &objects, typename, oid, restore);
+    graph
+        .map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate))
+        .transpose()
+}
+
 /// Get a [`CollaborativeObject`] from given `objects`.
 ///
 /// The corresponding higher-level function is [`get`], which will resolve

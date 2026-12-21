@@ -70,13 +70,16 @@ struct TreeChanges {
 }
 
 impl TreeChanges {
-    fn record(&mut self, entry: &Entry) {
-        if !entry.has_commit_signature() {
-            self.by_author
-                .entry(*entry.author())
-                .or_default()
-                .insert(entry.id);
+    /// Return the author on their first tree-signed change only.
+    fn record(&mut self, entry: &Entry) -> Option<crypto::PublicKey> {
+        if entry.has_commit_signature() {
+            return None;
         }
+        let author = *entry.author();
+        let ids = self.by_author.entry(author).or_default();
+        let first = ids.is_empty();
+        ids.insert(entry.id);
+        first.then_some(author)
     }
 }
 
@@ -99,10 +102,61 @@ impl ChangeGraph {
     {
         let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
-        let mut graph = Self::load_raw(storage, typename, oid, tips, |entry| changes.record(entry));
+        let graph = Self::load_raw(storage, typename, oid, tips, |entry| {
+            changes.record(entry);
+            None
+        });
+        Self::prune(
+            graph,
+            changes,
+            public_tips(refs, typename, oid),
+            typename,
+            oid,
+        )
+    }
+
+    /// A restored tip can introduce further authors. Queue it just like a
+    /// parent so all their changes are checked before pruning.
+    pub(crate) fn load_with_restore<S>(
+        storage: &S,
+        refs: &object::Objects,
+        typename: &TypeName,
+        oid: &ObjectId,
+        mut restore: impl FnMut(&crypto::PublicKey) -> Option<Oid>,
+    ) -> (Option<Self>, BTreeSet<crypto::PublicKey>)
+    where
+        S: change::Storage<
+                ObjectId = Oid,
+                Parent = Oid,
+                PublicKey = crypto::PublicKey,
+                Signature = crypto::Signature,
+            >,
+    {
+        let mut changes = TreeChanges::default();
+        let tips = refs.iter().map(|r| r.target.id);
+        let mut public = public_tips(refs, typename, oid).collect::<BTreeMap<_, _>>();
+        let graph = Self::load_raw(storage, typename, oid, tips, |entry| {
+            let author = changes.record(entry)?;
+            if public.contains_key(&author) {
+                return None;
+            }
+            let tip = restore(&author)?;
+            public.insert(author, tip);
+            Some(tip)
+        });
+        Self::prune(graph, changes, public, typename, oid)
+    }
+
+    fn prune(
+        mut graph: Dag<Oid, Entry>,
+        changes: TreeChanges,
+        public: impl IntoIterator<Item = (crypto::PublicKey, Oid)>,
+        typename: &TypeName,
+        oid: &ObjectId,
+    ) -> (Option<Self>, BTreeSet<crypto::PublicKey>) {
         let mut pending = changes.by_author;
 
-        for (author, tip) in public_tips(refs, typename, oid) {
+        for (author, tip) in public {
             if pending.is_empty() {
                 break;
             }
@@ -144,7 +198,7 @@ impl ChangeGraph {
 
         // A draft or incoming tip may have no corresponding public ref.
         let roots = refs.iter().map(|r| r.target.id).chain(tips.iter().copied());
-        let graph = Self::load_raw(storage, typename, oid, roots, |_| {});
+        let graph = Self::load_raw(storage, typename, oid, roots, |_| None);
         let mut protected = TreeChanges::default();
         for entry in ancestors(&graph, tips.to_vec()) {
             protected.record(entry);
@@ -166,7 +220,7 @@ impl ChangeGraph {
         typename: &TypeName,
         oid: &ObjectId,
         tips: impl Iterator<Item = Oid>,
-        mut visit: impl FnMut(&Entry),
+        mut visit: impl FnMut(&Entry) -> Option<Oid>,
     ) -> Dag<Oid, Entry>
     where
         S: change::Storage<
@@ -195,7 +249,7 @@ impl ChangeGraph {
                         log::debug!(target: "cob", "Skipping {child_id}: expected {typename}, found {}", change.type_name());
                         continue;
                     }
-                    visit(&change);
+                    child_ids.extend(visit(&change));
                     for parent_id in &change.parents {
                         edges_to_add.push((child_id, *parent_id));
                         child_ids.push(*parent_id);
@@ -308,6 +362,7 @@ impl ChangeGraph {
         let tips = refs.iter().map(|r| r.target.id);
         let raw = Self::load_raw(storage, typename, oid, tips, |entry| {
             all.insert(entry.id);
+            None
         });
         drop(raw);
         let (graph, _) = Self::load(storage, refs, typename, oid);
