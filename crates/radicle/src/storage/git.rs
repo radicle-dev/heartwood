@@ -144,8 +144,12 @@ impl ReadStorage for Storage {
                 }
             }
 
-            let rid = RepoId::try_from(path.file_name())
-                .map_err(|_| Error::InvalidId(path.file_name()))?;
+            let rid = match RepoId::try_from(path.file_name()) {
+                Ok(rid) => rid,
+                #[cfg(not(feature = "unstable-sha256"))]
+                Err(crate::identity::IdError::Length { actual: 32 }) => continue,
+                Err(_) => return Err(Error::InvalidId(path.file_name())),
+            };
 
             let repo = match self.repository(rid) {
                 Ok(repo) => repo,
@@ -1366,6 +1370,28 @@ mod tests {
     use crate::crypto::{Signer as _, SigningKey};
     use crate::storage::{ReadRepository, ReadStorage};
     use crate::test::fixtures;
+
+    #[test]
+    fn scan_skips_unsupported_repositories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = Storage::open(tmp.path().join("storage"), fixtures::user()).unwrap();
+        let (rid, _, _, _) =
+            fixtures::project(tmp.path().join("project"), &storage, &SigningKey::mock(54)).unwrap();
+        let dir = storage
+            .path()
+            .join(multibase::encode(multibase::Base::Base58Btc, [1; 32]));
+        fs::create_dir(&dir).unwrap();
+        let repos = storage.repositories().unwrap();
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos.first().unwrap().rid, rid);
+        assert!(dir.exists());
+
+        let invalid = multibase::encode(multibase::Base::Base58Btc, [1; 21]);
+        fs::create_dir(storage.path().join(&invalid)).unwrap();
+        assert!(
+            matches!(storage.repositories(), Err(Error::InvalidId(name)) if name == invalid.as_str())
+        );
+    }
 
     #[test]
     fn identity_cache_tracks_tip_owners() {
