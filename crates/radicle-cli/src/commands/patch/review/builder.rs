@@ -227,10 +227,16 @@ impl ReviewItem {
             Self::FileAdded { header, .. } => header.clone(),
             Self::FileDeleted { header, .. } => header.clone(),
             Self::FileMoved { moved } => FileHeader::Moved {
+                similarity: moved.similarity,
+                old: moved.old.clone(),
+                new: moved.new.clone(),
                 old_path: moved.old_path.clone(),
                 new_path: moved.new_path.clone(),
             },
             Self::FileCopied { copied } => FileHeader::Copied {
+                similarity: copied.similarity,
+                old: copied.old.clone(),
+                new: copied.new.clone(),
                 old_path: copied.old_path.clone(),
                 new_path: copied.new_path.clone(),
             },

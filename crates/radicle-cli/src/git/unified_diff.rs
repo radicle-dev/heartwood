@@ -53,6 +53,9 @@ pub enum FileHeader {
         binary: bool,
     },
     Copied {
+        similarity: Option<u16>,
+        old: DiffFile,
+        new: DiffFile,
         old_path: PathBuf,
         new_path: PathBuf,
     },
@@ -68,6 +71,9 @@ pub enum FileHeader {
         binary: bool,
     },
     Moved {
+        similarity: Option<u16>,
+        old: DiffFile,
+        new: DiffFile,
         old_path: PathBuf,
         new_path: PathBuf,
     },
@@ -89,6 +95,9 @@ impl std::convert::From<&FileDiff> for FileHeader {
                 binary: matches!(v.diff, DiffContent::Binary),
             },
             FileDiff::Copied(c) => FileHeader::Copied {
+                similarity: c.similarity,
+                old: c.old.clone(),
+                new: c.new.clone(),
                 old_path: c.old_path.clone(),
                 new_path: c.new_path.clone(),
             },
@@ -98,6 +107,9 @@ impl std::convert::From<&FileDiff> for FileHeader {
                 binary: matches!(v.diff, DiffContent::Binary),
             },
             FileDiff::Moved(v) => FileHeader::Moved {
+                similarity: v.similarity,
+                old: v.old.clone(),
+                new: v.new.clone(),
                 old_path: v.old_path.clone(),
                 new_path: v.new_path.clone(),
             },
@@ -306,7 +318,6 @@ impl Encode for FileDiff {
                 w.encode(&f.diff)?;
             }
             FileDiff::Moved(f) => {
-                // Nb. We only display diffs as moves when the file was not changed.
                 w.encode(&f.diff)?;
             }
         }
@@ -362,7 +373,6 @@ impl Encode for FileHeader {
                 w.meta("--- /dev/null")?;
                 w.meta(format!("+++ b/{}", path.display()))?;
             }
-            FileHeader::Copied { .. } => todo!(),
             FileHeader::Deleted { path, old, .. } => {
                 w.meta(format!(
                     "diff --git a/{} b/{}",
@@ -383,15 +393,53 @@ impl Encode for FileHeader {
                 w.meta(format!("--- a/{}", path.display()))?;
                 w.meta("+++ /dev/null".to_string())?;
             }
-            FileHeader::Moved { old_path, new_path } => {
+            FileHeader::Moved {
+                old_path,
+                new_path,
+                old,
+                new,
+                similarity,
+            }
+            | FileHeader::Copied {
+                old_path,
+                new_path,
+                old,
+                new,
+                similarity,
+            } => {
+                let action = if matches!(self, FileHeader::Moved { .. }) {
+                    "rename"
+                } else {
+                    "copy"
+                };
                 w.meta(format!(
                     "diff --git a/{} b/{}",
                     old_path.display(),
                     new_path.display()
                 ))?;
-                w.meta("similarity index 100%")?;
-                w.meta(format!("rename from {}", old_path.display()))?;
-                w.meta(format!("rename to {}", new_path.display()))?;
+                if old.mode != new.mode {
+                    w.meta(format!("old mode {:o}", u32::from(old.mode.clone())))?;
+                    w.meta(format!("new mode {:o}", u32::from(new.mode.clone())))?;
+                }
+                if let Some(score) = similarity {
+                    w.meta(format!("similarity index {score}%"))?;
+                }
+                w.meta(format!("{action} from {}", old_path.display()))?;
+                w.meta(format!("{action} to {}", new_path.display()))?;
+                if old.oid != new.oid {
+                    let old_id = term::format::oid(old.oid);
+                    let new_id = term::format::oid(new.oid);
+                    if old.mode == new.mode {
+                        w.meta(format!(
+                            "index {old_id}..{new_id} {:o}",
+                            u32::from(old.mode.clone())
+                        ))?;
+                    } else {
+                        w.meta(format!("index {old_id}..{new_id}"))?;
+                    }
+                    w.meta(format!("--- a/{}", old_path.display()))?;
+                    w.meta(format!("+++ b/{}", new_path.display()))?;
+                }
             }
         };
         Ok(())
@@ -627,6 +675,17 @@ impl<'a> Writer<'a> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn edited_moves_and_copies_roundtrip() {
+        for action in ["rename", "copy"] {
+            let input = format!(
+                "diff --git a/old b/new\nsimilarity index 75%\n{action} from old\n{action} to new\nindex 1234567..abcdef0 100644\n--- a/old\n+++ b/new\n@@ -1 +1 @@\n-old\n+new\n"
+            );
+            let diff = Diff::parse(&input, git::ObjectFormat::Sha1).unwrap();
+            assert_eq!(diff.to_unified_string().unwrap(), input);
+        }
+    }
 
     #[test]
     fn diff_encode_decode_diff() {
