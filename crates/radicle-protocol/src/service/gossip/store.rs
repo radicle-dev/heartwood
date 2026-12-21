@@ -421,7 +421,7 @@ mod test {
         })
         .signed(&secret_key);
         let inv = AnnouncementMessage::Inventory(InventoryAnnouncement {
-            inventory: BoundedVec::new(),
+            inventory: BoundedVec::new().into(),
             timestamp,
         })
         .signed(&secret_key);

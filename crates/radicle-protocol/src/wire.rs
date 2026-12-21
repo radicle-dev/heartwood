@@ -93,6 +93,8 @@ pub enum Invalid {
     InfoMessageType { actual: u16 },
     #[error("refs announcement is too large ({size} bytes before signing)")]
     RefsAnnouncementTooLarge { size: usize },
+    #[error("inventory announcement is too large ({size} bytes of repository IDs)")]
+    InventoryTooLarge { size: usize },
 
     // Protocol version handling
     #[error("invalid protocol version string: {actual:x?}")]
@@ -399,33 +401,16 @@ where
 impl Decode for git::Oid {
     fn decode(buf: &mut impl Buf) -> Result<Self, Error> {
         let len = Size::decode(buf)? as usize;
+        decode_oid(buf, len)
+    }
+}
 
-        #[cfg(not(feature = "unstable-sha256"))]
-        {
-            if len != git::Oid::LEN_SHA1 {
-                return Err(Invalid::Oid { actual: len }.into());
-            }
-
-            let buf: [u8; git::Oid::LEN_SHA1] = Decode::decode(buf)?;
-            let oid = git::Oid::Sha1(buf);
-
-            Ok(oid)
-        }
-
+fn decode_oid(buf: &mut impl Buf, len: usize) -> Result<git::Oid, Error> {
+    match len {
+        git::Oid::LEN_SHA1 => Ok(git::Oid::Sha1(Decode::decode(buf)?)),
         #[cfg(feature = "unstable-sha256")]
-        {
-            if len == git::Oid::LEN_SHA1 {
-                let buf: [u8; git::Oid::LEN_SHA1] = Decode::decode(buf)?;
-                let oid = git::Oid::Sha1(buf);
-                Ok(oid)
-            } else if len == git::Oid::LEN_SHA256 {
-                let buf: [u8; git::Oid::LEN_SHA256] = Decode::decode(buf)?;
-                let oid = git::Oid::Sha256(buf);
-                Ok(oid)
-            } else {
-                Err(Invalid::Oid { actual: len }.into())
-            }
-        }
+        git::Oid::LEN_SHA256 => Ok(git::Oid::Sha256(Decode::decode(buf)?)),
+        actual => Err(Invalid::Oid { actual }.into()),
     }
 }
 

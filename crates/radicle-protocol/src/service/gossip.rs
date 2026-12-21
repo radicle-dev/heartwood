@@ -94,6 +94,6 @@ pub fn inventory(
 
     InventoryAnnouncement {
         timestamp,
-        inventory,
+        inventory: inventory.into(),
     }
 }

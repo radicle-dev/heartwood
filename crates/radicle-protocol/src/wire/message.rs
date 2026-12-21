@@ -130,16 +130,42 @@ impl wire::Decode for RefsAnnouncement {
     }
 }
 
+impl wire::Encode for InventoryEntry {
+    fn encode(&self, buf: &mut impl BufMut) {
+        match self {
+            Self::Repository(id) => id.encode(buf),
+            #[cfg(not(feature = "unstable-sha256"))]
+            Self::Sha256(bytes) => bytes.as_slice().encode(buf),
+        }
+    }
+}
+
+impl wire::Decode for InventoryEntry {
+    fn decode(buf: &mut impl Buf) -> Result<Self, wire::Error> {
+        let len = wire::Size::decode(buf)? as usize;
+        #[cfg(not(feature = "unstable-sha256"))]
+        if len == 32 {
+            return Ok(Self::Sha256(wire::Decode::decode(buf)?));
+        }
+        Ok(Self::Repository(wire::decode_oid(buf, len)?.into()))
+    }
+}
+
 impl wire::Encode for InventoryAnnouncement {
     fn encode(&self, buf: &mut impl BufMut) {
-        self.inventory.encode(buf);
+        self.inventory.0.encode(buf);
         self.timestamp.encode(buf);
     }
 }
 
 impl wire::Decode for InventoryAnnouncement {
     fn decode(buf: &mut impl Buf) -> Result<Self, wire::Error> {
-        let inventory = BoundedVec::decode(buf)?;
+        let start = buf.remaining();
+        let inventory = Inventory(BoundedVec::decode(buf)?);
+        let size = start - buf.remaining() - mem::size_of::<wire::Size>();
+        if size > INVENTORY_LIMIT_BYTES {
+            return Err(wire::Invalid::InventoryTooLarge { size }.into());
+        }
         let timestamp = Timestamp::decode(buf)?;
 
         Ok(Self {
@@ -465,6 +491,61 @@ mod tests {
     }
 
     #[test]
+    fn signed_mixed_inventory() {
+        use wire::Decode as _;
+
+        let mut bytes = Vec::new();
+        3u16.encode(&mut bytes);
+        Oid::Sha1([1; 20]).encode(&mut bytes);
+        [2u8; 32].as_slice().encode(&mut bytes);
+        Oid::Sha1([3; 20]).encode(&mut bytes);
+        Timestamp::EPOCH.encode(&mut bytes);
+
+        let inventory = InventoryAnnouncement::decode_exact(&bytes).unwrap();
+        assert_eq!(inventory.encode_to_vec(), bytes);
+        let ids = inventory.inventory.iter().copied().collect::<Vec<_>>();
+        let expected = vec![
+            RepoId::from(Oid::Sha1([1; 20])),
+            #[cfg(feature = "unstable-sha256")]
+            RepoId::from(Oid::Sha256([2; 32])),
+            RepoId::from(Oid::Sha1([3; 20])),
+        ];
+        assert_eq!(ids, expected);
+        let signer = radicle::crypto::SigningKey::mock(147);
+        let msg = Message::inventory(inventory, &signer);
+        let Message::Announcement(ann) = Message::decode_exact(&msg.encode_to_vec()).unwrap()
+        else {
+            panic!("expected announcement");
+        };
+        assert!(ann.verify());
+    }
+
+    #[test]
+    fn inventory_rejects_invalid_lengths() {
+        use wire::Decode as _;
+
+        let mut bytes = Vec::new();
+        1u16.encode(&mut bytes);
+        [0u8; 21].as_slice().encode(&mut bytes);
+        Timestamp::EPOCH.encode(&mut bytes);
+        assert!(matches!(
+            InventoryAnnouncement::decode_exact(&bytes),
+            Err(wire::Invalid::Oid { actual: 21 })
+        ));
+
+        let mut bytes = Vec::new();
+        1924u16.encode(&mut bytes);
+        for _ in 0..1924 {
+            [0u8; 32].as_slice().encode(&mut bytes);
+        }
+        Timestamp::EPOCH.encode(&mut bytes);
+        assert!(matches!(
+            InventoryAnnouncement::decode_exact(&bytes),
+            Err(wire::Invalid::InventoryTooLarge { .. })
+        ));
+    }
+
+    #[test]
     fn inv_ann_max_size() {
         let signer = radicle::crypto::SigningKey::mock(147);
         let mut inv: [RepoId; INVENTORY_LIMIT_SHA1] = [Oid::ZERO_SHA1.into(); INVENTORY_LIMIT_SHA1];
@@ -479,7 +560,7 @@ mod tests {
         }
 
         let ann = AnnouncementMessage::Inventory(InventoryAnnouncement {
-            inventory: BoundedVec::collect_from(&mut inv.into_iter()),
+            inventory: BoundedVec::collect_from(&mut inv.into_iter()).into(),
             timestamp: arbitrary::r#gen(1),
         });
         let ann = ann.signed(&signer);

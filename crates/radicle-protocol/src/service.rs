@@ -1551,7 +1551,7 @@ where
             AnnouncementMessage::Inventory(message) => {
                 self.emitter.emit(Event::InventoryAnnounced {
                     nid: *announcer,
-                    inventory: message.inventory.to_vec(),
+                    inventory: message.inventory.iter().copied().collect(),
                     timestamp: message.timestamp,
                 });
                 match self.sync_routing(
@@ -1576,7 +1576,7 @@ where
                 // Here we handle the special case where the inventory we received is that of
                 // a connected peer, as opposed to being relayed to us.
                 if let Some(sess) = self.sessions.get_mut(announcer) {
-                    for id in message.inventory.as_slice() {
+                    for id in message.inventory.iter() {
                         // If we are connected to the announcer of this inventory, update the peer's
                         // subscription filter to include all inventory items. This way, we'll
                         // relay messages relating to the peer's inventory.

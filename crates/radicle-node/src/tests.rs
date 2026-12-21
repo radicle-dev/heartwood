@@ -88,7 +88,7 @@ fn inventory_decode() {
     timestamp.encode(&mut buf);
 
     let m = InventoryAnnouncement::decode(&mut buf.as_slice()).expect("message decodes");
-    assert_eq!(inventory.as_slice(), m.inventory.as_slice());
+    assert!(inventory.iter().eq(m.inventory.iter()));
     assert_eq!(timestamp, m.timestamp);
 }
 
@@ -433,7 +433,7 @@ fn inventory_relay_bad_timestamp() {
         *bob.nid(),
         Message::inventory(
             InventoryAnnouncement {
-                inventory: BoundedVec::new(),
+                inventory: BoundedVec::new().into(),
                 timestamp,
             },
             bob.secret_key(),
@@ -1119,7 +1119,7 @@ fn inventory_relay() {
         *bob.nid(),
         Message::inventory(
             InventoryAnnouncement {
-                inventory: inv.clone(),
+                inventory: inv.clone().into(),
                 timestamp: now,
             },
             bob.secret_key(),
@@ -1146,7 +1146,7 @@ fn inventory_relay() {
         *bob.nid(),
         Message::inventory(
             InventoryAnnouncement {
-                inventory: inv.clone(),
+                inventory: inv.clone().into(),
                 timestamp: now,
             },
             bob.secret_key(),
@@ -1164,7 +1164,7 @@ fn inventory_relay() {
         *bob.nid(),
         Message::inventory(
             InventoryAnnouncement {
-                inventory: inv.clone(),
+                inventory: inv.clone().into(),
                 timestamp: now + 1,
             },
             bob.secret_key(),
@@ -1188,7 +1188,7 @@ fn inventory_relay() {
         *cid.nid(),
         Message::inventory(
             InventoryAnnouncement {
-                inventory: inv,
+                inventory: inv.into(),
                 timestamp: now,
             },
             cid.secret_key(),
@@ -2215,7 +2215,7 @@ fn announcement_message_amplification() {
                     message: AnnouncementMessage::Inventory(i),
                     ..
                 }))
-                if node == amy.nid() && i.inventory.to_vec() == vec![rid] && i.timestamp == timestamp
+                if node == amy.nid() && i.inventory.iter().eq([&rid]) && i.timestamp == timestamp
             )
         });
         results.push(received.count());

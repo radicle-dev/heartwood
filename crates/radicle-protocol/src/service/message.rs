@@ -248,12 +248,56 @@ impl RefsStatus {
     }
 }
 
+/// Keep the entire signed inventory for verification and relay. Only expose
+/// repositories that this build can use to the service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inventory(pub(crate) BoundedVec<InventoryEntry, INVENTORY_LIMIT_SHA1>);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum InventoryEntry {
+    Repository(RepoId),
+    #[cfg(not(feature = "unstable-sha256"))]
+    Sha256([u8; 32]),
+}
+
+impl InventoryEntry {
+    fn repository(&self) -> Option<&RepoId> {
+        match self {
+            Self::Repository(id) => Some(id),
+            #[cfg(not(feature = "unstable-sha256"))]
+            Self::Sha256(_) => None,
+        }
+    }
+}
+
+impl Inventory {
+    pub fn iter(&self) -> impl Iterator<Item = &RepoId> {
+        self.0.iter().filter_map(InventoryEntry::repository)
+    }
+}
+
+impl From<BoundedVec<RepoId, INVENTORY_LIMIT_SHA1>> for Inventory {
+    fn from(ids: BoundedVec<RepoId, INVENTORY_LIMIT_SHA1>) -> Self {
+        Self(BoundedVec::collect_from(
+            ids.into_iter().map(InventoryEntry::Repository),
+        ))
+    }
+}
+
+impl TryFrom<Vec<RepoId>> for Inventory {
+    type Error = crate::bounded::Error;
+
+    fn try_from(ids: Vec<RepoId>) -> Result<Self, Self::Error> {
+        BoundedVec::try_from(ids).map(Self::from)
+    }
+}
+
 /// Node announcing its inventory to the network.
 /// This should be the whole inventory every time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InventoryAnnouncement {
     /// Node inventory.
-    pub inventory: BoundedVec<RepoId, INVENTORY_LIMIT_SHA1>,
+    pub inventory: Inventory,
     /// Time of announcement.
     pub timestamp: Timestamp,
 }
@@ -533,7 +577,7 @@ impl Message {
                 }) => {
                     format!(
                         "{verb} inventory announcement of {node} with {} item(s) {prep} {remote} (t={timestamp})",
-                        inventory.len()
+                        inventory.0.len()
                     )
                 }
             },
@@ -641,7 +685,7 @@ impl qcheck::Arbitrary for Message {
             1 => Announcement {
                 node: NodeId::arbitrary(g),
                 message: InventoryAnnouncement {
-                    inventory: BoundedVec::arbitrary(g),
+                    inventory: BoundedVec::arbitrary(g).into(),
                     timestamp: Timestamp::arbitrary(g),
                 }
                 .into(),
