@@ -68,6 +68,8 @@ pub mod error {
 
     #[derive(Debug, Error)]
     pub enum FromTag {
+        #[error("unsupported Git object format: {0}")]
+        ObjectFormat(git2::ObjectFormat),
         #[error(transparent)]
         RefFormat(#[from] radicle_git_ref_format::Error),
         #[error(transparent)]
@@ -95,7 +97,7 @@ impl TryFrom<&git2::Tag<'_>> for Tag {
     type Error = error::FromTag;
 
     fn try_from(tag: &git2::Tag) -> Result<Self, Self::Error> {
-        let id = tag.id().into();
+        let id = Oid::try_from(&tag.id()).map_err(error::FromTag::ObjectFormat)?;
         let target = tag.target_id().into();
         let name = {
             let name = str::from_utf8(tag.name_bytes())?;
@@ -134,7 +136,7 @@ impl TryFrom<&git2::Reference<'_>> for Tag {
             {
                 let commit = reference.peel_to_commit()?;
                 Ok(Tag::Light {
-                    id: commit.id().into(),
+                    id: Oid::try_from(&commit.id()).map_err(error::FromTag::ObjectFormat)?,
                     name,
                 })
             }

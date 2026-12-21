@@ -456,7 +456,11 @@ impl FileReviewBuilder {
         }
     }
 
-    fn item_diff(&mut self, item: ReviewItem) -> Result<git::raw::Diff<'_>, Error> {
+    fn item_diff(
+        &mut self,
+        item: ReviewItem,
+        format: git::raw::ObjectFormat,
+    ) -> Result<git::raw::Diff<'_>, Error> {
         let mut buf = Vec::new();
         let mut writer = unified_diff::Writer::new(&mut buf);
         writer.encode(&self.header)?;
@@ -475,7 +479,7 @@ impl FileReviewBuilder {
         }
         drop(writer);
 
-        git::raw::Diff::from_buffer(&buf).map_err(Error::from)
+        git::raw::Diff::from_buffer_ext(&buf, format).map_err(Error::from)
     }
 }
 
@@ -694,7 +698,7 @@ impl<'a> ReviewBuilder<'a> {
                 // and apply it to the `brain`.
                 Some(ReviewAction::Accept) => {
                     // Compute hunk diff and update brain by applying it.
-                    let diff = file.item_diff(item)?;
+                    let diff = file.item_diff(item, repo.object_format())?;
                     brain.accept(diff, repo)?;
 
                     if self.hunk.is_some() {

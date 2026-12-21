@@ -58,6 +58,8 @@ pub mod error {
     #[derive(Debug, Error)]
     #[non_exhaustive]
     pub enum Diff {
+        #[error("unsupported Git object format: {0}")]
+        ObjectFormat(git2::ObjectFormat),
         #[error(transparent)]
         Addition(#[from] Addition),
         #[error(transparent)]
@@ -83,12 +85,12 @@ pub mod error {
 }
 
 impl TryFrom<git2::DiffFile<'_>> for DiffFile {
-    type Error = error::FileMode;
+    type Error = error::Diff;
 
     fn try_from(value: git2::DiffFile) -> Result<Self, Self::Error> {
         Ok(Self {
             mode: value.mode().try_into()?,
-            oid: value.id().into(),
+            oid: radicle_oid::Oid::try_from(&value.id()).map_err(error::Diff::ObjectFormat)?,
         })
     }
 }

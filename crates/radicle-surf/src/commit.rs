@@ -8,6 +8,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeStru
 
 #[derive(Debug, Error)]
 pub enum Error {
+    #[error("unsupported Git object format: {0}")]
+    ObjectFormat(git2::ObjectFormat),
     /// When trying to get the summary for a [`git2::Commit`] some action
     /// failed.
     #[error("an error occurred trying to get a commit's summary")]
@@ -172,7 +174,7 @@ impl TryFrom<git2::Commit<'_>> for Commit {
     type Error = Error;
 
     fn try_from(commit: git2::Commit) -> Result<Self, Self::Error> {
-        let id = commit.id().into();
+        let id = Oid::try_from(&commit.id()).map_err(Error::ObjectFormat)?;
         let author = Author::try_from(commit.author())?;
         let committer = Author::try_from(commit.committer())?;
         let message_raw = commit.message_bytes();

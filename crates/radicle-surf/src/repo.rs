@@ -25,6 +25,8 @@ pub mod error {
     #[derive(Debug, Error)]
     #[non_exhaustive]
     pub enum Repo {
+        #[error("unsupported Git object format: {0}")]
+        ObjectFormat(git2::ObjectFormat),
         #[error("path not found for: {0}")]
         PathNotFound(PathBuf),
     }
@@ -51,14 +53,14 @@ impl Repository {
     /// * [`Error::Git`]
     pub fn open(repo_uri: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         let repo = git2::Repository::open(repo_uri)?;
-        Ok(Self { inner: repo })
+        Self::try_from(repo)
     }
 
     /// Attempt to open a git repository at or above `repo_uri` in the file
     /// system.
     pub fn discover(repo_uri: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         let repo = git2::Repository::discover(repo_uri)?;
-        Ok(Self { inner: repo })
+        Self::try_from(repo)
     }
 
     /// What is the current namespace we're browsing in.
@@ -361,7 +363,7 @@ impl Repository {
     /// # Arguments
     ///
     /// `field` - the name of the header field containing the signature block;
-    ///           pass `None` to extract the default 'gpgsig'
+    ///           pass `None` for the repository format's Git signature field
     pub fn extract_signature(
         &self,
         commit: impl ToCommit,
@@ -375,6 +377,9 @@ impl Repository {
             .to_commit(self)
             .map_err(|e| Error::ToCommit(e.into()))?;
 
+        let field = field.or_else(|| {
+            (self.object_format() == git2::ObjectFormat::Sha256).then_some("gpgsig-sha256")
+        });
         match self.inner.extract_signature(&commit.id.into(), field) {
             Err(error) => {
                 if error.code() == git2::ErrorCode::NotFound {
@@ -559,9 +564,13 @@ impl Repository {
     }
 }
 
-impl From<git2::Repository> for Repository {
-    fn from(repo: git2::Repository) -> Self {
-        Repository { inner: repo }
+impl TryFrom<git2::Repository> for Repository {
+    type Error = Error;
+
+    fn try_from(repo: git2::Repository) -> Result<Self, Error> {
+        radicle_oid::ObjectFormat::try_from(repo.object_format())
+            .map_err(error::Repo::ObjectFormat)?;
+        Ok(Repository { inner: repo })
     }
 }
 

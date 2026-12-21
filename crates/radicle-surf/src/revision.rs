@@ -53,7 +53,6 @@ impl Revision for &str {
     fn object_id(&self, _repo: &Repository) -> Result<Oid, Self::Error> {
         use std::str::FromStr as _;
 
-        // TODO: Support for SHA-256.
         Oid::from_str(self)
     }
 }
