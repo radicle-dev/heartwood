@@ -7,10 +7,8 @@ use sqlite::Value;
 use crate::node;
 use crate::node::{Address, UserAgent};
 
-pub(crate) fn supported_repo(
-    row: &sql::Row,
-    column: &str,
-) -> sql::Result<Option<crate::prelude::RepoId>> {
+/// Read a repository ID, skipping IDs unsupported by this build.
+pub fn supported_repo(row: &sql::Row, column: &str) -> sql::Result<Option<crate::prelude::RepoId>> {
     match crate::prelude::RepoId::from_urn(row.try_read(column)?) {
         Ok(id) => Ok(Some(id)),
         #[cfg(not(feature = "unstable-sha256"))]

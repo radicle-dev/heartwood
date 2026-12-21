@@ -240,7 +240,7 @@ impl Store for Database {
         to: Timestamp,
     ) -> Result<Box<dyn Iterator<Item = Result<Announcement, Error>> + 'a>, Error> {
         let mut stmt = self.db.prepare(
-            "SELECT rowid, node, type, message, signature, timestamp
+            "SELECT rowid, node, repo, type, message, signature, timestamp
              FROM announcements
              WHERE timestamp >= ?1 and timestamp < ?2
              ORDER BY timestamp, node, type",
@@ -248,15 +248,11 @@ impl Store for Database {
         stmt.bind((1, &from))?;
         stmt.bind((2, &to))?;
 
-        Ok(Box::new(
-            stmt.into_iter()
-                .filter_map(|row| parse::announcement(row).transpose())
-                .map(|result| result.map(|(_, ann)| ann))
-                .filter(|ann| match ann {
-                    Ok(a) => a.matches(filter),
-                    Err(_) => true,
-                }),
-        ))
+        Ok(Box::new(stmt.into_iter().filter_map(move |row| {
+            row.map_err(Error::from)
+                .and_then(|row| parse::filtered(row, filter))
+                .transpose()
+        })))
     }
 }
 
@@ -398,6 +394,16 @@ impl TryFrom<&sql::Value> for GossipType {
 
 mod parse {
     use super::*;
+
+    pub fn filtered(row: sql::Row, filter: &Filter) -> Result<Option<Announcement>, Error> {
+        // Check the stored repository ID before decoding the signed payload.
+        if row.try_read::<GossipType, _>("type")? == GossipType::Refs
+            && !radicle::sql::supported_repo(&row, "repo")?.is_some_and(|rid| filter.contains(&rid))
+        {
+            return Ok(None);
+        }
+        Ok(announcement(Ok(row))?.map(|(_, ann)| ann))
+    }
 
     pub fn announcement(
         row: sql::Result<sql::Row>,
@@ -591,6 +597,29 @@ mod test {
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(history, vec![inv]);
+    }
+
+    #[test]
+    fn filter_before_decoding_refs() {
+        let mut db = Database::memory().unwrap();
+        let rid = arbitrary::r#gen::<RepoId>(1);
+        let ann = AnnouncementMessage::Refs(RefsAnnouncement {
+            rid,
+            refs: BoundedVec::new(),
+            timestamp: LocalTime::now().into(),
+        })
+        .signed(&SigningKey::mock(100));
+        db.announced(&ann.node, &ann).unwrap();
+        db.execute("UPDATE announcements SET message = X''")
+            .unwrap();
+
+        let first = |filter: &Filter| {
+            db.filtered(filter, Timestamp::MIN, Timestamp::MAX)
+                .unwrap()
+                .next()
+        };
+        assert!(first(&Filter::empty()).is_none());
+        assert!(matches!(first(&Filter::new([rid])), Some(Err(_))));
     }
 
     #[test]
