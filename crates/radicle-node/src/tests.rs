@@ -734,6 +734,75 @@ fn subscribe_replays_updates_from_late_peer() {
 }
 
 #[test]
+fn reconcile_relayed_refs_when_announcer_connects() {
+    let mut amy = Peer::amy();
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    let rid = r#gen::<RepoId>(1);
+    amy.seed(&rid, policy::Scope::All).unwrap();
+    amy.connect_to(&bob);
+    amy.import_addresses([&cid]);
+    let first = RefsAt {
+        remote: *cid.nid(),
+        at: arbitrary::oid(rid.object_format()),
+    };
+    let other = RefsAt {
+        remote: *bob.nid(),
+        at: arbitrary::oid(rid.object_format()),
+    };
+    let latest = RefsAt {
+        at: arbitrary::oid(rid.object_format()),
+        ..first
+    };
+
+    // Bob relays three updates, but only Cid is known to have the refs.
+    for (i, update) in [first, other, latest].into_iter().enumerate() {
+        amy.receive(
+            *bob.nid(),
+            cid.announcement(RefsAnnouncement {
+                rid,
+                refs: vec![update].try_into().unwrap(),
+                timestamp: Timestamp::from(cid.local_time()) + i as u64,
+            }),
+        );
+    }
+    // A change in seeding policy before the direct connection takes precedence.
+    let unseeded = r#gen::<RepoId>(1);
+    amy.seed(&unseeded, policy::Scope::All).unwrap();
+    amy.receive(
+        *bob.nid(),
+        cid.announcement(RefsAnnouncement {
+            rid: unseeded,
+            refs: vec![other].try_into().unwrap(),
+            timestamp: cid.local_time().into(),
+        }),
+    );
+    amy.unseed(&unseeded).unwrap();
+    assert!(!amy.outbox().any(|io| matches!(io, Io::Fetch { .. })));
+    amy.connect_from(&cid);
+    assert!(!amy.fetcher().queued_fetches().contains_key(cid.nid()));
+    let mut fetches = amy.outbox().filter_map(|io| {
+        if let Io::Fetch {
+            remote,
+            refs_at,
+            rid: fetched,
+            ..
+        } = io
+        {
+            assert_eq!(fetched, rid);
+            assert_eq!(remote, *cid.nid());
+            refs_at
+        } else {
+            None
+        }
+    });
+    let refs = fetches.next().unwrap();
+    assert_eq!(refs.len(), 2);
+    assert!(refs.contains(&latest) && refs.contains(&other));
+    assert!(fetches.next().is_none());
+}
+
+#[test]
 fn subscribe_since_advances_for_the_responding_peer_only() {
     let now = LocalTime::now();
     let start = now - LocalDuration::from_mins(10);

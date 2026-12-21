@@ -324,6 +324,24 @@ impl<D> From<D> for Stores<D> {
     }
 }
 
+/// Latest relayed tips by repository and namespace for one absent announcer.
+#[derive(Debug, Default)]
+struct DeferredRefs {
+    tips: HashMap<(RepoId, NodeId), (Timestamp, radicle::git::Oid)>,
+}
+
+impl DeferredRefs {
+    fn record(&mut self, ann: &RefsAnnouncement) {
+        for tip in ann.refs.iter() {
+            let key = (ann.rid, tip.remote);
+            // Bound retained tips to one full announcement per absent peer.
+            if self.tips.len() < REF_REMOTE_LIMIT || self.tips.contains_key(&key) {
+                self.tips.insert(key, (ann.timestamp, tip.at));
+            }
+        }
+    }
+}
+
 /// The node service.
 #[derive(Debug)]
 pub struct Service<D, S> {
@@ -344,6 +362,8 @@ pub struct Service<D, S> {
     /// The latest version of each announcement we have seen, and who relayed that version to us.
     /// We keep track of this to ensure that we do not relay it back to them.
     relayed_by: HashMap<AnnouncementSubject, AnnouncementRelayers>,
+    /// Refs heard through relays before we could fetch from their announcer.
+    deferred_refs: HashMap<NodeId, DeferredRefs>,
     /// I/O outbox.
     outbox: Outbox,
     /// Cached local node announcement.
@@ -592,6 +612,7 @@ where
             fetcher,
             filter: Filter::empty(),
             relayed_by: HashMap::default(),
+            deferred_refs: HashMap::new(),
             last_idle: LocalTime::default(),
             last_gossip: LocalTime::default(),
             last_sync: LocalTime::default(),
@@ -803,6 +824,11 @@ where
                 warn!(target: "service", "Failed to prune routing entries: {err}");
             }
             let cutoff = now - LocalDuration::from(self.config.limits.gossip_max_age);
+            self.deferred_refs.retain(|_, refs| {
+                refs.tips
+                    .retain(|_, (time, _)| time.to_local_time() >= cutoff);
+                !refs.tips.is_empty()
+            });
             self.replay_since
                 .retain(|_, time| time.to_local_time() >= cutoff);
             if let Err(err) = self.db.gossip_mut().prune(cutoff.into()) {
@@ -1344,6 +1370,38 @@ where
                 }
             }
         }
+        if self.sessions.is_connected(&remote) {
+            self.reconcile_refs(remote);
+        }
+    }
+
+    /// A replay of a relayed announcement is discarded as a duplicate. Recheck
+    /// the tips against current seeding policy and storage on direct connection.
+    fn reconcile_refs(&mut self, remote: NodeId) {
+        let Some(deferred) = self.deferred_refs.remove(&remote) else {
+            return;
+        };
+        let mut repos = HashMap::<RepoId, NonEmpty<RefsAt>>::new();
+        for ((rid, namespace), (_, at)) in deferred.tips {
+            let tip = RefsAt {
+                remote: namespace,
+                at,
+            };
+            repos
+                .entry(rid)
+                .and_modify(|refs| refs.push(tip))
+                .or_insert_with(|| NonEmpty::new(tip));
+        }
+        for (rid, refs) in repos {
+            match self.policies.seed_policy(&rid) {
+                Ok(entry) => {
+                    if let SeedingPolicy::Allow { scope } = entry.policy {
+                        self.fetch_refs_at(rid, remote, refs, scope, self.fetch_config());
+                    }
+                }
+                Err(e) => warn!(target: "service", "Failed to check seeding policy for {rid}: {e}"),
+            }
+        }
     }
 
     pub fn disconnected(&mut self, remote: NodeId, link: Link, reason: &DisconnectReason) {
@@ -1712,17 +1770,14 @@ where
                 // Eve announces refs, and Bob relays these announcements to Alice.
                 // Then, Alice might determine that Bob does not have Eve's refs,
                 // and therefore connect directly to Eve in order to fetch.
-                let Some(remote) = self.sessions.get(announcer).cloned() else {
-                    trace!(
-                        target: "service",
-                        "Skipping fetch of {}, no sessions connected to {announcer}",
-                        message.rid
-                    );
-                    return Ok(relay);
-                };
-                // Finally, start the fetch.
-                self.fetch_refs_at(message.rid, remote.id, refs, scope, self.fetch_config());
-
+                if self.sessions.is_connected(announcer) {
+                    self.fetch_refs_at(message.rid, *announcer, refs, scope, self.fetch_config());
+                } else {
+                    self.deferred_refs
+                        .entry(*announcer)
+                        .or_default()
+                        .record(message);
+                }
                 return Ok(relay);
             }
             AnnouncementMessage::Node(
