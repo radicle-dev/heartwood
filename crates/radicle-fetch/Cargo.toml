@@ -8,6 +8,13 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+unstable-sha256 = [
+  "gix-hash/sha256",
+  "gix-protocol/sha256",
+  "radicle/unstable-sha256",
+]
+
 [dependencies]
 bstr = { workspace = true }
 either = "1.9.0"

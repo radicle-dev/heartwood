@@ -74,6 +74,10 @@ pub fn init(
     let doc = identity::Doc::initial(proj, delegate, visibility);
 
     let format = repo.object_format();
+    // Cargo can enable SHA-256 on radicle-oid through another dependent.
+    if !cfg!(feature = "unstable-sha256") && format != git::raw::ObjectFormat::Sha1 {
+        return Err(InitError::ObjectFormat(format));
+    }
     let format = git::ObjectFormat::try_from(format).map_err(InitError::ObjectFormat)?;
     let (project, identity) = Repository::init(&doc, storage, signer, format)?;
     let url = git::Url::from(project.id);

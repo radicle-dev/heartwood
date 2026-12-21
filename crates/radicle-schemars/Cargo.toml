@@ -12,6 +12,9 @@ rust-version.workspace = true
 name = "radicle-schemars"
 path = "src/main.rs"
 
+[features]
+unstable-sha256 = ["radicle/unstable-sha256"]
+
 [dependencies]
 radicle = { workspace = true, features = ["schemars"]}
 schemars = { workspace = true }

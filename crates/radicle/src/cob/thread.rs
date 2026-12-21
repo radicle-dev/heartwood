@@ -696,6 +696,35 @@ mod tests {
 
     impl<T> SignerThreadOpExt for T where T: SignerOpExt {}
 
+    #[cfg(feature = "unstable-sha256")]
+    #[test]
+    fn mixed_format_edit_leaves_thread_unchanged() {
+        let repo = MockRepository::new(git::Oid::ZERO_SHA1.into(), r#gen(1));
+        let format = repo.object_format();
+        let mut alice = SigningKey::mock(49);
+        let root = alice.comment("Original", None, format);
+        let id = root.id;
+        let mut thread = Thread::from_root(root, &repo).unwrap();
+        let before = thread.clone();
+        let update = alice.op::<Thread>(
+            [
+                Action::Edit {
+                    id,
+                    body: "Edited".into(),
+                },
+                Action::Redact {
+                    id: git::Oid::ZERO_SHA256,
+                },
+            ],
+            format,
+        );
+        assert!(matches!(
+            thread.op(update, [], &repo),
+            Err(Error::ObjectFormat(_))
+        ));
+        assert_eq!(thread, before);
+    }
+
     #[test]
     fn redact_comment() {
         let radicle::test::setup::Node { signer, .. } = radicle::test::setup::Node::default();

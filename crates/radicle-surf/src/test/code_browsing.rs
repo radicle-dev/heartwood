@@ -98,3 +98,31 @@ fn commit_signature() {
     let signature = repo.extract_signature(commit_nonexist, None);
     assert!(signature.is_err());
 }
+
+#[test]
+#[cfg(feature = "unstable-sha256")]
+fn sha256_commit_signature() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = git2::Repository::init_opts(
+        dir.path(),
+        git2::RepositoryInitOptions::new().object_format(git2::ObjectFormat::Sha256),
+    )
+    .unwrap();
+    let tree = raw.treebuilder(None).unwrap().write().unwrap();
+    let commit = format!(
+        "tree {tree}\nauthor A <a@example.com> 0 +0000\ncommitter A <a@example.com> 0 +0000\ngpgsig-sha256 signature\n\nSigned commit\n"
+    );
+    let id = raw
+        .odb()
+        .unwrap()
+        .write(git2::ObjectType::Commit, commit.as_bytes())
+        .unwrap();
+    let repo = Repository::try_from(raw).unwrap();
+    let id = radicle_oid::Oid::from(id);
+    assert!(repo.extract_signature(id, None).unwrap().is_some());
+    assert!(
+        repo.extract_signature(id, Some("gpgsig"))
+            .unwrap()
+            .is_none()
+    );
+}

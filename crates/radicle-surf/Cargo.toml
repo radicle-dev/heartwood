@@ -16,6 +16,7 @@ rust-version.workspace = true
 # certain branches to be setup. So we use this feature flag
 # to ignore the test on CI.
 gh-actions = []
+unstable-sha256 = ["radicle-oid/sha256"]
 serde = ["dep:serde", "radicle-git-ref-format/serde", "radicle-oid/serde", "url/serde"]
 
 [dependencies]

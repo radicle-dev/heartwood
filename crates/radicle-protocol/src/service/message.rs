@@ -28,6 +28,13 @@ pub const REF_REMOTE_LIMIT: usize = 1024;
 /// that can be announced to other nodes.
 pub const INVENTORY_LIMIT_SHA1: usize = 2973;
 
+/// Maximum size of an inventory consisting only of SHA-256 repositories
+/// that can be announced to other nodes.
+///
+/// Calculated as `INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1) / (2 + git::Oid::LEN_SHA256)`
+#[cfg(feature = "unstable-sha256")]
+pub const INVENTORY_LIMIT_SHA_256: usize = 1923;
+
 /// Maximum size of an inventory in bytes,
 /// that can be announced to other nodes.
 ///
@@ -723,6 +730,12 @@ mod tests {
         check_ref_remote_limit(git::Oid::ZERO_SHA1, 1024);
     }
 
+    #[test]
+    #[cfg(feature = "unstable-sha256")]
+    fn ref_remote_limit_sha256() {
+        check_ref_remote_limit(git::Oid::ZERO_SHA256, 990);
+    }
+
     fn check_ref_remote_limit(at: git::Oid, limit: usize) {
         let signer = SigningKey::mock(18);
         let rid = RepoId::from(at);
@@ -757,6 +770,47 @@ mod tests {
                 timestamp: LocalTime::now().into(),
             },
             &crypto::SigningKey::mock(217),
+        );
+        let mut buf: Vec<u8> = Vec::new();
+        msg.encode(&mut buf);
+
+        let decoded = Message::decode_exact(buf.as_slice());
+        assert!(
+            decoded.is_ok(),
+            "INVENTORY_LIMIT is a valid limit for decoding"
+        );
+        assert_eq!(
+            msg,
+            decoded.unwrap(),
+            "encoding and decoding should be safe for message at INVENTORY_LIMIT",
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "unstable-sha256")]
+    fn inventory_limit_sha_256_definition() {
+        assert_eq!(
+            INVENTORY_LIMIT_SHA_256,
+            INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1) / (2 + git::Oid::LEN_SHA256)
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "unstable-sha256")]
+    fn inventory_limit_sha256() {
+        let mut inventory = Vec::with_capacity(INVENTORY_LIMIT_SHA_256);
+        for _ in 0..INVENTORY_LIMIT_SHA_256 {
+            inventory.push(RepoId::from(radicle::test::arbitrary::oid(
+                git::ObjectFormat::Sha256,
+            )));
+        }
+
+        let msg = Message::inventory(
+            InventoryAnnouncement {
+                inventory: inventory.try_into().expect("size within bounds limit"),
+                timestamp: LocalTime::now().into(),
+            },
+            &crypto::SigningKey::mock(218),
         );
         let mut buf: Vec<u8> = Vec::new();
         msg.encode(&mut buf);

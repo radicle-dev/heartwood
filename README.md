@@ -53,6 +53,11 @@ Or directly from our seed node:
         --git https://seed.radicle.dev/z3gqcJUoA1n9HaHKufZs5FCSGazv5.git \
         crates/radicle-cli crates/radicle-node crates/radicle-remote-helper
 
+Support for Git repositories that use SHA-256 is experimental and
+disabled by default. To try it, add `--features unstable-sha256` when
+installing the CLI, node and remote helper. We welcome
+[feedback](#feedback) on your experience.
+
 ## Running
 
 *Systemd* unit files are provided for the node under the `/systemd` folder.

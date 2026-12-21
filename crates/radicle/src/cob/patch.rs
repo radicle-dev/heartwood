@@ -3223,6 +3223,72 @@ mod test {
 
     use cob::migrate;
 
+    #[cfg(feature = "unstable-sha256")]
+    #[test]
+    fn mixed_format_operation_is_rejected_atomically() {
+        let mut alice = SigningKey::mock(14);
+        for (format, other) in [
+            (ObjectFormat::Sha1, ObjectFormat::Sha256),
+            (ObjectFormat::Sha256, ObjectFormat::Sha1),
+        ] {
+            let repo = MockRepository::new(arbitrary::oid(format).into(), r#gen(1));
+            let foreign = arbitrary::oid(other);
+            let root = alice.op::<Patch>(
+                [
+                    Action::Revision {
+                        description: String::new(),
+                        base: arbitrary::oid(format),
+                        oid: arbitrary::oid(format),
+                        resolves: BTreeSet::new(),
+                    },
+                    Action::Edit {
+                        title: cob::Title::new("Original title").unwrap(),
+                        target: MergeTarget::Delegates,
+                    },
+                ],
+                format,
+            );
+            let mut invalid_root = root.clone();
+            let Action::Revision { resolves, .. } = &mut invalid_root.actions.head else {
+                unreachable!()
+            };
+            resolves.insert((root.id, foreign));
+            assert!(matches!(
+                Patch::from_root(invalid_root, &repo),
+                Err(Error::ObjectFormat(op::ObjectFormatMismatch { oid, expected })) if oid == foreign && expected == format
+            ));
+
+            let revision = root.id.into();
+            let mut patch = Patch::from_root(root, &repo).unwrap();
+            let before = patch.clone();
+            let update = alice.op::<Patch>(
+                [
+                    Action::Lifecycle {
+                        state: Lifecycle::Draft,
+                    },
+                    Action::RevisionComment {
+                        revision,
+                        body: String::from("See this line"),
+                        location: Some(CodeLocation {
+                            commit: foreign,
+                            path: "README".into(),
+                            old: None,
+                            new: None,
+                        }),
+                        reply_to: None,
+                        embeds: vec![],
+                    },
+                ],
+                format,
+            );
+            assert!(matches!(
+                patch.op(update, [], &repo),
+                Err(Error::ObjectFormat(op::ObjectFormatMismatch { oid, expected })) if oid == foreign && expected == format
+            ));
+            assert_eq!(patch, before);
+        }
+    }
+
     fn revision(format: ObjectFormat) -> (RevisionId, Revision) {
         let author = arbitrary::r#gen::<Did>(1);
         let description = arbitrary::r#gen::<String>(1);

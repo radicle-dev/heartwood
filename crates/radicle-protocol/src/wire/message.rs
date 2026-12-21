@@ -442,6 +442,29 @@ mod tests {
     prop_roundtrip!(Message);
 
     #[test]
+    #[cfg(feature = "unstable-sha256")]
+    fn oversized_refs_announcement_is_rejected() {
+        let at = Oid::ZERO_SHA256;
+        let rid = RepoId::from(at);
+        let tip = radicle::storage::refs::RefsAt {
+            remote: arbitrary::r#gen(1),
+            at,
+        };
+        let ann = RefsAnnouncement {
+            rid,
+            refs: vec![tip; RefsAnnouncement::remote_limit(rid) + 1]
+                .try_into()
+                .unwrap(),
+            timestamp: arbitrary::r#gen(1),
+        };
+        let body = ann.encode_to_vec();
+        assert!(matches!(
+            <RefsAnnouncement as wire::Decode>::decode_exact(&body),
+            Err(wire::Invalid::RefsAnnouncementTooLarge { size }) if size == body.len()
+        ));
+    }
+
+    #[test]
     fn inv_ann_max_size() {
         let signer = radicle::crypto::SigningKey::mock(147);
         let mut inv: [RepoId; INVENTORY_LIMIT_SHA1] = [Oid::ZERO_SHA1.into(); INVENTORY_LIMIT_SHA1];

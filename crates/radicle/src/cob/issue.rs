@@ -974,6 +974,39 @@ mod test {
     use crate::{assert_matches, test};
     use nonempty::NonEmpty;
 
+    #[cfg(feature = "unstable-sha256")]
+    #[test]
+    fn mixed_format_reply_leaves_issue_unchanged() {
+        use crate::cob::test::SignerOpExt as _;
+        use crate::test::storage::MockRepository;
+
+        let repo = MockRepository::new(Oid::ZERO_SHA1.into(), arbitrary::r#gen(1));
+        let format = repo.object_format();
+        let mut alice = SigningKey::mock(49);
+        let comment = |reply_to| Action::Comment {
+            body: "Comment".into(),
+            reply_to,
+            embeds: vec![],
+        };
+        let root = alice.op::<Issue>([comment(None)], format);
+        let mut issue = Issue::from_root(root, &repo).unwrap();
+        let before = issue.clone();
+        let update = alice.op::<Issue>(
+            [
+                Action::Edit {
+                    title: cob::Title::new("Edited").unwrap(),
+                },
+                comment(Some(Oid::ZERO_SHA256)),
+            ],
+            format,
+        );
+        assert!(matches!(
+            issue.op(update, [], &repo),
+            Err(Error::ObjectFormat(_))
+        ));
+        assert_eq!(issue, before);
+    }
+
     #[test]
     fn concurrency() {
         let t = test::setup::Network::default();

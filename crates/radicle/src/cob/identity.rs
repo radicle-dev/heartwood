@@ -1589,6 +1589,43 @@ mod test {
         assert_eq!(format!("\"{did}\""), json);
     }
 
+    #[cfg(feature = "unstable-sha256")]
+    #[test]
+    fn mixed_format_identity_revisions_are_rejected() {
+        use crate::cob::test::SignerOpExt as _;
+
+        let NodeWithRepo { mut node, repo } = NodeWithRepo::default();
+        let format = repo.object_format();
+        let foreign = Oid::ZERO_SHA256;
+        assert_eq!(format, ObjectFormat::Sha1);
+        let mut identity = Identity::load(&*repo).unwrap();
+        let mut root = Op::load(&*repo, identity.root).unwrap();
+        let Action::Revision { blob, .. } = &mut root.actions.head else {
+            unreachable!()
+        };
+        *blob = foreign;
+        assert!(matches!(
+            Identity::from_root(root, &*repo),
+            Err(ApplyError::ObjectFormat(_))
+        ));
+
+        let before = identity.clone();
+        let update = node.signer.op::<Identity>(
+            [
+                Action::RevisionReject {
+                    revision: identity.root,
+                },
+                Action::RevisionRedact { revision: foreign },
+            ],
+            format,
+        );
+        assert!(matches!(
+            identity.op(update, [], &*repo),
+            Err(ApplyError::ObjectFormat(_))
+        ));
+        assert_eq!(identity, before);
+    }
+
     #[test]
     fn identity_updates() {
         let NodeWithRepo { node, repo } = NodeWithRepo::default();

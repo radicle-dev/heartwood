@@ -1,15 +1,20 @@
 #![no_std]
 
 //! This is a `no_std` crate which carries the enum [`Oid`] that represents
-//! Git object identifiers in SHA-1 format.
+//! Git object identifiers in SHA-1 and SHA-256 format.
 //!
 //! # Feature Flags
 //!
-//! The default features are `sha1` and `std`.
+//! The default features are `sha1` and `std`. At least one of
+//! `sha1` or `sha256` must be enabled.
 //!
 //! ## `sha1`
 //!
 //! Enables 20-byte SHA-1 object identifiers.
+//!
+//! ## `sha256`
+//!
+//! Enables 32-byte SHA-256 object identifiers.
 //!
 //! ## `std`
 //!
@@ -64,14 +69,16 @@ extern crate std as doc_std;
 
 extern crate alloc;
 
-#[cfg(not(feature = "sha1"))]
-compile_error!("The `sha1` feature must be enabled.");
+#[cfg(not(any(feature = "sha1", feature = "sha256")))]
+compile_error!("At least one of the `sha1` or `sha256` features must be enabled.");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
 pub enum ObjectFormat {
     #[cfg(feature = "sha1")]
     Sha1 = 1,
+    #[cfg(feature = "sha256")]
+    Sha256 = 2,
 }
 
 impl ObjectFormat {
@@ -84,6 +91,11 @@ impl ObjectFormat {
                 // See <https://github.com/git/git/blob/v2.55.0/hash.c#L201>.
                 "sha1"
             }
+            #[cfg(feature = "sha256")]
+            ObjectFormat::Sha256 => {
+                // See <https://github.com/git/git/blob/v2.55.0/hash.c#L217>.
+                "sha256"
+            }
         }
     }
 }
@@ -93,6 +105,8 @@ impl ObjectFormat {
 pub enum Oid {
     #[cfg(feature = "sha1")]
     Sha1([u8; Self::LEN_SHA1]),
+    #[cfg(feature = "sha256")]
+    Sha256([u8; Self::LEN_SHA256]),
 }
 
 /// Conversions to/from SHA-1.
@@ -120,6 +134,36 @@ impl Oid {
     pub fn into_sha1(&self) -> Option<[u8; Self::LEN_SHA1]> {
         match self {
             Oid::Sha1(digest) => Some(*digest),
+            #[cfg(feature = "sha256")]
+            _ => None,
+        }
+    }
+}
+
+/// Conversions to/from SHA-256.
+#[cfg(feature = "sha256")]
+impl Oid {
+    /// The length of a SHA-256 object identifier in bytes.
+    pub const LEN_SHA256: usize = 32;
+
+    /// A SHA-256 object identifier with all digest bytes set to zero.
+    /// This is sometimes used as a sentinel value to indicate the absence of
+    /// an object.
+    /// To compare whether an object identifier is zero, prefer the method
+    /// [`Oid::is_zero`] over checking equality with this constant.
+    pub const ZERO_SHA256: Self = Self::Sha256([0u8; Self::LEN_SHA256]);
+
+    #[must_use]
+    pub fn from_sha256(digest: [u8; Self::LEN_SHA256]) -> Self {
+        Self::Sha256(digest)
+    }
+
+    #[must_use]
+    pub fn into_sha256(&self) -> Option<[u8; Self::LEN_SHA256]> {
+        match self {
+            Oid::Sha256(digest) => Some(*digest),
+            #[cfg(feature = "sha1")]
+            _ => None,
         }
     }
 }
@@ -138,6 +182,8 @@ impl Oid {
         match format {
             #[cfg(feature = "sha1")]
             ObjectFormat::Sha1 => Self::ZERO_SHA1,
+            #[cfg(feature = "sha256")]
+            ObjectFormat::Sha256 => Self::ZERO_SHA256,
         }
     }
 }
@@ -148,6 +194,8 @@ impl Oid {
         match self {
             #[cfg(feature = "sha1")]
             Oid::Sha1(_) => ObjectFormat::Sha1,
+            #[cfg(feature = "sha256")]
+            Oid::Sha256(_) => ObjectFormat::Sha256,
         }
     }
 
@@ -157,6 +205,8 @@ impl Oid {
         match self {
             #[cfg(feature = "sha1")]
             Oid::Sha1(_) => Self::LEN_SHA1,
+            #[cfg(feature = "sha256")]
+            Oid::Sha256(_) => Self::LEN_SHA256,
         }
     }
 }
@@ -166,6 +216,8 @@ impl AsRef<[u8]> for Oid {
         match self {
             #[cfg(feature = "sha1")]
             Oid::Sha1(array) => array,
+            #[cfg(feature = "sha256")]
+            Oid::Sha256(array) => array,
         }
     }
 }
@@ -175,6 +227,8 @@ impl From<Oid> for alloc::boxed::Box<[u8]> {
         match oid {
             #[cfg(feature = "sha1")]
             Oid::Sha1(array) => alloc::boxed::Box::new(array),
+            #[cfg(feature = "sha256")]
+            Oid::Sha256(array) => alloc::boxed::Box::new(array),
         }
     }
 }
@@ -187,10 +241,16 @@ pub mod str {
     #[cfg(feature = "sha1")]
     pub(super) const SHA1_DIGEST_STR_LEN: usize = Oid::LEN_SHA1 * 2;
 
+    /// Length of the string representation of a SHA-256 digest in hexadecimal notation.
+    #[cfg(feature = "sha256")]
+    pub(super) const SHA256_DIGEST_STR_LEN: usize = Oid::LEN_SHA256 * 2;
+
     /// Hexadecimal digest lengths in ascending order.
     pub(super) const DIGEST_STR_LENS: &[usize] = &[
         #[cfg(feature = "sha1")]
         SHA1_DIGEST_STR_LEN,
+        #[cfg(feature = "sha256")]
+        SHA256_DIGEST_STR_LEN,
     ];
 
     impl str::FromStr for Oid {
@@ -214,6 +274,8 @@ pub mod str {
             match s.len() {
                 #[cfg(feature = "sha1")]
                 SHA1_DIGEST_STR_LEN => decode(s).map(Self::Sha1),
+                #[cfg(feature = "sha256")]
+                SHA256_DIGEST_STR_LEN => decode(s).map(Self::Sha256),
                 len => Err(error::ParseOidError::Len(len)),
             }
         }
@@ -306,9 +368,39 @@ pub mod str {
             }
         }
 
+        #[cfg(feature = "sha256")]
+        mod sha256 {
+            use super::*;
+
+            #[test]
+            fn fixture() {
+                assert_eq!(
+                    "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+                        .parse::<Oid>()
+                        .unwrap(),
+                    Oid::from_sha256([
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                        0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
+                    ])
+                );
+            }
+
+            #[test]
+            fn zero() {
+                assert_eq!(
+                    "0000000000000000000000000000000000000000000000000000000000000000"
+                        .parse::<Oid>()
+                        .unwrap(),
+                    Oid::ZERO_SHA256
+                );
+            }
+        }
+
         #[test]
         fn parses_enabled_formats() {
-            for (digits, enabled) in [(40, cfg!(feature = "sha1")), (64, false)] {
+            for (digits, enabled) in [(40, cfg!(feature = "sha1")), (64, cfg!(feature = "sha256"))]
+            {
                 assert_eq!("0".repeat(digits).parse::<Oid>().is_ok(), enabled);
             }
         }
@@ -379,6 +471,46 @@ mod fmt {
                     unsafe { digest.get_unchecked(18) },
                     unsafe { digest.get_unchecked(19) },
                 ).fmt(f),
+                #[cfg(feature = "sha256")]
+                Oid::Sha256(digest) =>
+                // SAFETY (for all 32 blocks below): The length of `digest` is
+                // known to be `SHA256_DIGEST_LEN`, which is 32.
+                // The indices below are manually verified to not be out of bounds.
+                format!(
+                    "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+                    unsafe { digest.get_unchecked(0) },
+                    unsafe { digest.get_unchecked(1) },
+                    unsafe { digest.get_unchecked(2) },
+                    unsafe { digest.get_unchecked(3) },
+                    unsafe { digest.get_unchecked(4) },
+                    unsafe { digest.get_unchecked(5) },
+                    unsafe { digest.get_unchecked(6) },
+                    unsafe { digest.get_unchecked(7) },
+                    unsafe { digest.get_unchecked(8) },
+                    unsafe { digest.get_unchecked(9) },
+                    unsafe { digest.get_unchecked(10) },
+                    unsafe { digest.get_unchecked(11) },
+                    unsafe { digest.get_unchecked(12) },
+                    unsafe { digest.get_unchecked(13) },
+                    unsafe { digest.get_unchecked(14) },
+                    unsafe { digest.get_unchecked(15) },
+                    unsafe { digest.get_unchecked(16) },
+                    unsafe { digest.get_unchecked(17) },
+                    unsafe { digest.get_unchecked(18) },
+                    unsafe { digest.get_unchecked(19) },
+                    unsafe { digest.get_unchecked(20) },
+                    unsafe { digest.get_unchecked(21) },
+                    unsafe { digest.get_unchecked(22) },
+                    unsafe { digest.get_unchecked(23) },
+                    unsafe { digest.get_unchecked(24) },
+                    unsafe { digest.get_unchecked(25) },
+                    unsafe { digest.get_unchecked(26) },
+                    unsafe { digest.get_unchecked(27) },
+                    unsafe { digest.get_unchecked(28) },
+                    unsafe { digest.get_unchecked(29) },
+                    unsafe { digest.get_unchecked(30) },
+                    unsafe { digest.get_unchecked(31) },
+                ).fmt(f),
             }
         }
     }
@@ -416,6 +548,32 @@ mod fmt {
                 assert_eq!(
                     Oid::ZERO_SHA1.to_string(),
                     "0000000000000000000000000000000000000000"
+                );
+            }
+        }
+
+        #[cfg(feature = "sha256")]
+        mod sha256 {
+            use super::*;
+
+            #[test]
+            fn fixture() {
+                assert_eq!(
+                    Oid::from_sha256([
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                        0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0
+                    ])
+                    .to_string(),
+                    "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+                );
+            }
+
+            #[test]
+            fn zero() {
+                assert_eq!(
+                    Oid::ZERO_SHA256.to_string(),
+                    "0000000000000000000000000000000000000000000000000000000000000000"
                 );
             }
         }
@@ -465,6 +623,8 @@ mod gix {
             match other {
                 #[cfg(feature = "sha1")]
                 Other::Sha1(digest) => Self::Sha1(digest),
+                #[cfg(feature = "sha256")]
+                Other::Sha256(digest) => Self::Sha256(digest),
                 _ => unimplemented!("conversion from {other:?} into radicle_oid::Oid"),
             }
         }
@@ -475,6 +635,8 @@ mod gix {
             match oid {
                 #[cfg(feature = "sha1")]
                 Oid::Sha1(digest) => Other::Sha1(digest),
+                #[cfg(feature = "sha256")]
+                Oid::Sha256(digest) => Other::Sha256(digest),
             }
         }
     }
@@ -496,6 +658,8 @@ mod gix {
             match kind {
                 #[cfg(feature = "sha1")]
                 gix_hash::Kind::Sha1 => Self::Sha1,
+                #[cfg(feature = "sha256")]
+                gix_hash::Kind::Sha256 => Self::Sha256,
                 _ => unimplemented!("conversion from {kind:?} into radicle_oid::ObjectFormat"),
             }
         }
@@ -506,6 +670,8 @@ mod gix {
             match format {
                 #[cfg(feature = "sha1")]
                 ObjectFormat::Sha1 => Self::Sha1,
+                #[cfg(feature = "sha256")]
+                ObjectFormat::Sha256 => Self::Sha256,
             }
         }
     }
@@ -526,6 +692,18 @@ mod gix {
                 assert_eq!(Oid::from(other), Oid::ZERO_SHA1);
             }
         }
+
+        #[cfg(feature = "sha256")]
+        mod sha256 {
+            use super::*;
+
+            #[test]
+            fn zero() {
+                let other = Other::null(Kind::Sha256);
+                assert_eq!(Oid::ZERO_SHA256, other);
+                assert_eq!(Oid::from(other), Oid::ZERO_SHA256);
+            }
+        }
     }
 }
 
@@ -538,6 +716,9 @@ mod git2 {
     #[cfg(feature = "sha1")]
     const EXPECT_SHA1: &str = "git2::Oid must be exactly 20 bytes long";
 
+    #[cfg(feature = "sha256")]
+    const EXPECT_SHA256: &str = "git2::Oid must be exactly 32 bytes long";
+
     impl TryFrom<&Other> for Oid {
         type Error = ::git2::ObjectFormat;
 
@@ -547,6 +728,10 @@ mod git2 {
                 ObjectFormat::Sha1 => {
                     Ok(Self::Sha1(other.as_bytes().try_into().expect(EXPECT_SHA1)))
                 }
+                #[cfg(feature = "sha256")]
+                ObjectFormat::Sha256 => Ok(Self::Sha256(
+                    other.as_bytes().try_into().expect(EXPECT_SHA256),
+                )),
             }
         }
     }
@@ -568,6 +753,8 @@ mod git2 {
             match oid {
                 #[cfg(feature = "sha1")]
                 Oid::Sha1(array) => Other::from_bytes(&array).expect(EXPECT_SHA1),
+                #[cfg(feature = "sha256")]
+                Oid::Sha256(array) => Other::from_bytes(&array).expect(EXPECT_SHA256),
             }
         }
     }
@@ -589,6 +776,8 @@ mod git2 {
             match format {
                 #[cfg(feature = "sha1")]
                 ObjectFormat::Sha1 => Self::Sha1,
+                #[cfg(feature = "sha256")]
+                ObjectFormat::Sha256 => Self::Sha256,
             }
         }
     }
@@ -600,6 +789,8 @@ mod git2 {
             match format {
                 #[cfg(feature = "sha1")]
                 ::git2::ObjectFormat::Sha1 => Ok(Self::Sha1),
+                #[cfg(feature = "sha256")]
+                ::git2::ObjectFormat::Sha256 => Ok(Self::Sha256),
                 other => Err(other),
             }
         }
@@ -611,6 +802,7 @@ mod git2 {
 
         #[test]
         fn zero() {
+            #[cfg(not(feature = "sha256"))]
             assert_eq!(
                 Oid::try_from(&Other::ZERO_SHA256),
                 Err(::git2::ObjectFormat::Sha256)
@@ -632,6 +824,8 @@ mod test {
                 match ObjectFormat::arbitrary(g) {
                     #[cfg(feature = "sha1")]
                     ObjectFormat::Sha1 => Self::Sha1(Arbitrary::arbitrary(g)),
+                    #[cfg(feature = "sha256")]
+                    ObjectFormat::Sha256 => Self::Sha256(Arbitrary::arbitrary(g)),
                 }
             }
         }
@@ -641,6 +835,8 @@ mod test {
                 *g.choose(&[
                     #[cfg(feature = "sha1")]
                     Self::Sha1,
+                    #[cfg(feature = "sha256")]
+                    Self::Sha256,
                 ])
                 .expect("at least one object format is enabled")
             }

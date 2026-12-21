@@ -247,3 +247,42 @@ impl<R: ReadRepository> Evaluate<R> for External {
         self.handle(Op::try_from(entry)?, concurrent, repo)
     }
 }
+
+#[cfg(all(test, feature = "unstable-sha256"))]
+mod test {
+    use super::*;
+    use crate::cob::Timestamp;
+    use crate::test::{arbitrary, storage::MockRepository};
+    use radicle_cob::{Manifest, Version};
+
+    #[test]
+    fn mixed_format_parents_are_rejected_before_invoking_helper() {
+        let repo = MockRepository::new(Oid::ZERO_SHA1.into(), arbitrary::r#gen(1));
+        let op = |parent| {
+            Op::new(
+                Oid::ZERO_SHA1,
+                Action {
+                    parents: vec![parent],
+                    map: HashMap::new(),
+                },
+                arbitrary::r#gen(1),
+                Timestamp::from_secs(0),
+                None,
+                Manifest::new(
+                    "xyz.example.test".parse().expect("valid type name"),
+                    Version::default(),
+                ),
+            )
+        };
+        let mut state = External::default();
+        for (current, concurrent) in [
+            (op(Oid::ZERO_SHA256), vec![]),
+            (op(Oid::ZERO_SHA1), vec![op(Oid::ZERO_SHA256)]),
+        ] {
+            assert!(matches!(
+                state.handle(current, concurrent, &repo),
+                Err(Error::ObjectFormat(_))
+            ));
+        }
+    }
+}
