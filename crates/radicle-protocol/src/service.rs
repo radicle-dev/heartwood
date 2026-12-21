@@ -117,7 +117,7 @@ pub const TARGET_OUTBOUND_PEERS: usize = 8;
 /// Maximum external address limit imposed by message size limits.
 pub use message::ADDRESS_LIMIT;
 /// Maximum inventory limit imposed by message size limits.
-pub use message::INVENTORY_LIMIT;
+pub use message::INVENTORY_LIMIT_SHA1;
 /// Maximum number of project git references imposed by message size limits.
 pub use message::REF_REMOTE_LIMIT;
 
@@ -2140,28 +2140,29 @@ where
     ) -> Result<(Announcement, Vec<RefsAt>), Error> {
         let repo = self.storage.repository(rid)?;
         let timestamp = self.timestamp();
-        let mut refs = BoundedVec::<_, REF_REMOTE_LIMIT>::new();
+        let limit = RefsAnnouncement::remote_limit(rid);
+        let mut refs = Vec::new();
 
         for remote_id in remotes.into_iter() {
-            let refs_at = RefsAt::new(&repo, remote_id).map_err(|err| {
-                radicle::storage::Error::from(radicle::storage::refs::Error::from(err))
-            })?;
-
-            if refs.push(refs_at).is_err() {
+            if refs.len() == limit {
                 warn!(
                     target: "service",
-                    "refs announcement limit ({REF_REMOTE_LIMIT}) exceeded, peers will see only some of your repository references",
+                    "refs announcement limit ({limit}) exceeded, peers will see only some of your repository references",
                 );
                 break;
             }
+            let refs_at = RefsAt::new(&repo, remote_id).map_err(|err| {
+                radicle::storage::Error::from(radicle::storage::refs::Error::from(err))
+            })?;
+            refs.push(refs_at);
         }
 
         let msg = AnnouncementMessage::from(RefsAnnouncement {
             rid,
-            refs: refs.clone(),
+            refs: BoundedVec::collect_from(refs.iter().copied()),
             timestamp,
         });
-        Ok((msg.signed(&self.secret_key), refs.into()))
+        Ok((msg.signed(&self.secret_key), refs))
     }
 
     /// Announce our own refs for the given repo.

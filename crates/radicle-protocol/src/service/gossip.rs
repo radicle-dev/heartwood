@@ -36,7 +36,7 @@ pub fn inventory(
     inventory: impl IntoIterator<Item = RepoId>,
 ) -> InventoryAnnouncement {
     let inventory = inventory.into_iter().collect::<Vec<_>>();
-    if inventory.len() > INVENTORY_LIMIT {
+    if inventory.len() > INVENTORY_LIMIT_SHA1 {
         warn!(
             target: "service",
             "inventory announcement limit ({}) exceeded, other nodes will see only some of your projects",

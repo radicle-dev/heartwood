@@ -80,6 +80,8 @@ pub enum Invalid {
     MessageType { actual: u16 },
     #[error("invalid info message type: {actual:x}")]
     InfoMessageType { actual: u16 },
+    #[error("refs announcement is too large ({size} bytes before signing)")]
+    RefsAnnouncementTooLarge { size: usize },
 
     // Protocol version handling
     #[error("invalid protocol version string: {actual:x?}")]

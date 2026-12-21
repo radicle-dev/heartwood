@@ -21,10 +21,18 @@ use crate::wire::Encode as _;
 
 /// Maximum number of addresses which can be announced to other nodes.
 pub const ADDRESS_LIMIT: usize = 16;
-/// Maximum number of repository remotes that can be included in a [`RefsAnnouncement`] message.
+/// Upper bound on the number of remotes. See [`RefsAnnouncement::remote_limit`]
+/// for the limit in a particular repository.
 pub const REF_REMOTE_LIMIT: usize = 1024;
-/// Maximum number of inventory which can be announced to other nodes.
-pub const INVENTORY_LIMIT: usize = 2973;
+/// Maximum size of an inventory consisting only of SHA-1 repositories
+/// that can be announced to other nodes.
+pub const INVENTORY_LIMIT_SHA1: usize = 2973;
+
+/// Maximum size of an inventory in bytes,
+/// that can be announced to other nodes.
+///
+/// Calculated as `INVENTORY_LIMIT_SHA1 * (2 + git::Oid::LEN_SHA1)`
+pub const INVENTORY_LIMIT_BYTES: usize = 65406;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscribe {
@@ -238,7 +246,7 @@ impl RefsStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InventoryAnnouncement {
     /// Node inventory.
-    pub inventory: BoundedVec<RepoId, INVENTORY_LIMIT>,
+    pub inventory: BoundedVec<RepoId, INVENTORY_LIMIT_SHA1>,
     /// Time of announcement.
     pub timestamp: Timestamp,
 }
@@ -705,54 +713,50 @@ mod tests {
     use localtime::LocalTime;
     use qcheck_macros::quickcheck;
     use radicle::crypto::SigningKey;
-    use radicle::test::arbitrary;
 
     use crate::wire::Decode as _;
 
     use super::*;
 
     #[test]
-    fn ref_remote_limit() {
-        let mut refs = BoundedVec::<_, REF_REMOTE_LIMIT>::new();
+    fn ref_remote_limit_sha1() {
+        check_ref_remote_limit(git::Oid::ZERO_SHA1, 1024);
+    }
+
+    fn check_ref_remote_limit(at: git::Oid, limit: usize) {
         let signer = SigningKey::mock(18);
-        let at = git::Oid::ZERO_SHA1;
-
-        assert_eq!(refs.capacity(), REF_REMOTE_LIMIT);
-
-        for _ in 0..refs.capacity() {
-            refs.push(RefsAt {
-                remote: *signer.public_key(),
-                at,
-            })
-            .unwrap();
-        }
-
-        let msg: Message = AnnouncementMessage::from(RefsAnnouncement {
-            rid: arbitrary::r#gen(1),
-            refs,
+        let rid = RepoId::from(at);
+        assert_eq!(RefsAnnouncement::remote_limit(rid), limit);
+        let tip = RefsAt {
+            remote: *signer.public_key(),
+            at,
+        };
+        let ann = RefsAnnouncement {
+            rid,
+            refs: vec![tip; limit].try_into().unwrap(),
             timestamp: LocalTime::now().into(),
-        })
-        .signed(&crypto::SigningKey::mock(93))
-        .into();
-
-        let mut buf = Vec::new();
-        msg.encode(&mut buf);
-
-        let decoded = Message::decode_exact(buf.as_slice());
-        assert!(decoded.is_ok());
-        assert_eq!(msg, decoded.unwrap());
+        };
+        let msg: Message = AnnouncementMessage::from(ann).signed(&signer).into();
+        let buf = msg.encode_to_vec();
+        assert!(buf.len() <= usize::from(wire::Size::MAX));
+        assert_eq!(Message::decode_exact(&buf).unwrap(), msg);
     }
 
     #[test]
-    fn inventory_limit() {
+    fn inventory_limit_sha1() {
+        let mut inventory = Vec::with_capacity(INVENTORY_LIMIT_SHA1);
+        for _ in 0..INVENTORY_LIMIT_SHA1 {
+            inventory.push(RepoId::from(radicle::test::arbitrary::oid(
+                git::ObjectFormat::Sha1,
+            )));
+        }
+
         let msg = Message::inventory(
             InventoryAnnouncement {
-                inventory: arbitrary::vec(INVENTORY_LIMIT)
-                    .try_into()
-                    .expect("size within bounds limit"),
+                inventory: inventory.try_into().expect("size within bounds limit"),
                 timestamp: LocalTime::now().into(),
             },
-            &crypto::SigningKey::mock(218),
+            &crypto::SigningKey::mock(217),
         );
         let mut buf: Vec<u8> = Vec::new();
         msg.encode(&mut buf);

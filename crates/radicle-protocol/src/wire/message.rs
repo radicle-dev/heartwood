@@ -7,7 +7,7 @@ use cypheraddr::i2p;
 #[cfg(feature = "tor")]
 use cypheraddr::tor;
 use cypheraddr::{HostName, NetAddr};
-use radicle::crypto::Signature;
+use radicle::crypto::{PublicKeyBytes, Signature};
 use radicle::git::Oid;
 use radicle::identity::RepoId;
 use radicle::node::Address;
@@ -88,6 +88,21 @@ impl wire::Encode for AnnouncementMessage {
     }
 }
 
+impl RefsAnnouncement {
+    // Message::MAX_SIZE already excludes the message type. A signed
+    // announcement also carries the signer's public key and signature.
+    const MAX_BODY_SIZE: usize = Message::MAX_SIZE as usize - size_of::<PublicKeyBytes>() - 64;
+
+    /// Maximum number of remotes that can be announced for this repository.
+    #[must_use]
+    pub fn remote_limit(rid: RepoId) -> usize {
+        let oid_size = size_of::<wire::Size>() + rid.len();
+        let header_size = oid_size + size_of::<wire::Size>() + size_of::<u64>();
+        let remote_size = size_of::<PublicKeyBytes>() + oid_size;
+        REF_REMOTE_LIMIT.min((Self::MAX_BODY_SIZE - header_size) / remote_size)
+    }
+}
+
 impl wire::Encode for RefsAnnouncement {
     fn encode(&self, buf: &mut impl BufMut) {
         self.rid.encode(buf);
@@ -98,9 +113,14 @@ impl wire::Encode for RefsAnnouncement {
 
 impl wire::Decode for RefsAnnouncement {
     fn decode(buf: &mut impl Buf) -> Result<Self, wire::Error> {
+        let start = buf.remaining();
         let rid = RepoId::decode(buf)?;
         let refs = BoundedVec::<_, REF_REMOTE_LIMIT>::decode(buf)?;
         let timestamp = Timestamp::decode(buf)?;
+        let size = start - buf.remaining();
+        if size > Self::MAX_BODY_SIZE {
+            return Err(wire::Invalid::RefsAnnouncementTooLarge { size }.into());
+        }
 
         Ok(Self {
             rid,
@@ -410,7 +430,6 @@ impl wire::Decode for ZeroBytes {
 mod tests {
     use qcheck_macros::quickcheck;
     use radicle::node::UserAgent;
-    use radicle::storage::refs::RefsAt;
     use radicle::test::arbitrary;
 
     use crate::deserializer::Deserializer;
@@ -423,25 +442,19 @@ mod tests {
     prop_roundtrip!(Message);
 
     #[test]
-    fn refs_ann_max_size() {
-        let signer = radicle::crypto::SigningKey::mock(235);
-        let refs: [RefsAt; REF_REMOTE_LIMIT] = arbitrary::r#gen(1);
-        let ann = AnnouncementMessage::Refs(RefsAnnouncement {
-            rid: arbitrary::r#gen(1),
-            refs: BoundedVec::collect_from(&mut refs.into_iter()),
-            timestamp: arbitrary::r#gen(1),
-        });
-        let ann = ann.signed(&signer);
-        let msg = Message::Announcement(ann);
-        let data = msg.encode_to_vec();
-
-        assert!(data.len() < wire::Size::MAX as usize);
-    }
-
-    #[test]
     fn inv_ann_max_size() {
         let signer = radicle::crypto::SigningKey::mock(147);
-        let inv: [RepoId; INVENTORY_LIMIT] = arbitrary::r#gen(1);
+        let mut inv: [RepoId; INVENTORY_LIMIT_SHA1] = [Oid::ZERO_SHA1.into(); INVENTORY_LIMIT_SHA1];
+
+        for item in inv.iter_mut() {
+            loop {
+                *item = arbitrary::r#gen(1);
+                if item.object_format() == radicle::git::ObjectFormat::Sha1 {
+                    break;
+                }
+            }
+        }
+
         let ann = AnnouncementMessage::Inventory(InventoryAnnouncement {
             inventory: BoundedVec::collect_from(&mut inv.into_iter()),
             timestamp: arbitrary::r#gen(1),
