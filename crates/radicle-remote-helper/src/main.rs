@@ -279,6 +279,7 @@ fn run_loop<R: BufRead, W: Write, G: service::GitService, N: service::NodeSessio
     url: Url,
 ) -> Result<(), Error> {
     let mut opts = Options::default();
+    let mut report_object_format = false;
     let mut expected_refs = Vec::new();
     let debug = radicle::profile::env::debug();
 
@@ -296,9 +297,14 @@ fn run_loop<R: BufRead, W: Write, G: service::GitService, N: service::NodeSessio
                 writeln!(output, "option")?;
                 writeln!(output, "push")?; // Implies `list` command.
                 writeln!(output, "fetch")?;
+                writeln!(output, "object-format")?;
                 writeln!(output)?;
             }
             Line::Valid(Command::Option { key, value }) => match key.as_str() {
+                "object-format" if value.as_deref() == Some("true") => {
+                    report_object_format = true;
+                    writeln!(output, "ok")?;
+                }
                 "verbosity" => {
                     if let Some(val) = value {
                         match val.parse::<Verbosity>() {
@@ -391,15 +397,15 @@ fn run_loop<R: BufRead, W: Write, G: service::GitService, N: service::NodeSessio
 
                 return Ok(());
             }
-            Line::Valid(Command::List) => {
-                let refs = list::for_fetch(&url, profile, stored)?;
-                for line in refs {
-                    writeln!(output, "{line}")?;
+            Line::Valid(command @ (Command::List | Command::ListForPush)) => {
+                let refs = if matches!(command, Command::ListForPush) {
+                    list::for_push(profile, stored)?
+                } else {
+                    list::for_fetch(&url, profile, stored)?
+                };
+                if report_object_format {
+                    writeln!(output, ":object-format {}", stored.object_format().name())?;
                 }
-                writeln!(output)?;
-            }
-            Line::Valid(Command::ListForPush) => {
-                let refs = list::for_push(profile, stored)?;
                 for line in refs {
                     writeln!(output, "{line}")?;
                 }
