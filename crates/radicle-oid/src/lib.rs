@@ -1,7 +1,7 @@
 #![no_std]
 
-//! This is a `no_std` crate which carries the struct [`Oid`] that represents
-//! Git object identifiers. Currently, only SHA-1 digests are supported.
+//! This is a `no_std` crate which carries the enum [`Oid`] that represents
+//! Git object identifiers in SHA-1 format.
 //!
 //! # Feature Flags
 //!
@@ -9,10 +9,7 @@
 //!
 //! ## `sha1`
 //!
-//! Enabled by default, since SHA-1 is commonly used. Currently, this feature is
-//! also *required* to build the crate. In the future, after support for other
-//! hashes is added, it might become possible to build the crate without support
-//! for SHA-1.
+//! Enables 20-byte SHA-1 object identifiers.
 //!
 //! ## `std`
 //!
@@ -28,8 +25,6 @@
 //! [`git2::Oid`]: ::git2::Oid
 //!
 //! Provides conversions to/from [`git2::Oid`].
-//!
-//! Note that as of version 0.19.0,
 //!
 //! ## `gix`
 //!
@@ -54,7 +49,7 @@
 //!
 //! [`qcheck::Arbitrary`]: ::qcheck::Arbitrary
 //!
-//! Provides an implementation of [`qcheck::Arbitrary`].
+//! Provides implementations of [`qcheck::Arbitrary`].
 //!
 //! ## `radicle-git-ref-format`
 //!
@@ -69,14 +64,34 @@ extern crate std as doc_std;
 
 extern crate alloc;
 
-// Remove this once other hashes (e.g., SHA-256, and potentially others)
-// are supported, and this crate can build without [`Oid::Sha1`].
 #[cfg(not(feature = "sha1"))]
-compile_error!("The `sha1` feature is required.");
+compile_error!("The `sha1` feature must be enabled.");
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
+pub enum ObjectFormat {
+    #[cfg(feature = "sha1")]
+    Sha1 = 1,
+}
+
+impl ObjectFormat {
+    /// The name of this object format, as used in Git.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            #[cfg(feature = "sha1")]
+            ObjectFormat::Sha1 => {
+                // See <https://github.com/git/git/blob/v2.55.0/hash.c#L201>.
+                "sha1"
+            }
+        }
+    }
+}
 
 #[derive(PartialEq, Eq, Ord, PartialOrd, Clone, Copy)]
 #[non_exhaustive]
 pub enum Oid {
+    #[cfg(feature = "sha1")]
     Sha1([u8; Self::LEN_SHA1]),
 }
 
@@ -84,6 +99,7 @@ pub enum Oid {
 // Note that we deliberately do not implement `From<[u8; 20]>` and `Into<[u8; 20]>`,
 // for forwards compatibility: What if another hash with digests of the same
 // length becomes popular?
+#[cfg(feature = "sha1")]
 impl Oid {
     /// The length of a SHA-1 object identifier in bytes.
     pub const LEN_SHA1: usize = 20;
@@ -114,8 +130,33 @@ impl Oid {
     /// See also [`::git2::Oid::is_zero`].
     #[must_use]
     pub fn is_zero(&self) -> bool {
+        <Self as AsRef<[u8]>>::as_ref(self).iter().all(|b| *b == 0)
+    }
+
+    #[must_use]
+    pub fn zero(format: ObjectFormat) -> Self {
+        match format {
+            #[cfg(feature = "sha1")]
+            ObjectFormat::Sha1 => Self::ZERO_SHA1,
+        }
+    }
+}
+
+impl Oid {
+    #[must_use]
+    pub fn object_format(&self) -> ObjectFormat {
         match self {
-            Oid::Sha1(array) => array.iter().all(|b| *b == 0),
+            #[cfg(feature = "sha1")]
+            Oid::Sha1(_) => ObjectFormat::Sha1,
+        }
+    }
+
+    #[allow(clippy::len_without_is_empty)]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        match self {
+            #[cfg(feature = "sha1")]
+            Oid::Sha1(_) => Self::LEN_SHA1,
         }
     }
 }
@@ -123,6 +164,7 @@ impl Oid {
 impl AsRef<[u8]> for Oid {
     fn as_ref(&self) -> &[u8] {
         match self {
+            #[cfg(feature = "sha1")]
             Oid::Sha1(array) => array,
         }
     }
@@ -131,6 +173,7 @@ impl AsRef<[u8]> for Oid {
 impl From<Oid> for alloc::boxed::Box<[u8]> {
     fn from(oid: Oid) -> Self {
         match oid {
+            #[cfg(feature = "sha1")]
             Oid::Sha1(array) => alloc::boxed::Box::new(array),
         }
     }
@@ -141,33 +184,43 @@ pub mod str {
     use core::str;
 
     /// Length of the string representation of a SHA-1 digest in hexadecimal notation.
+    #[cfg(feature = "sha1")]
     pub(super) const SHA1_DIGEST_STR_LEN: usize = Oid::LEN_SHA1 * 2;
+
+    /// Hexadecimal digest lengths in ascending order.
+    pub(super) const DIGEST_STR_LENS: &[usize] = &[
+        #[cfg(feature = "sha1")]
+        SHA1_DIGEST_STR_LEN,
+    ];
 
     impl str::FromStr for Oid {
         type Err = error::ParseOidError;
 
         fn from_str(s: &str) -> Result<Self, Self::Err> {
-            use error::ParseOidError::*;
-
-            let len = s.len();
-            if len != SHA1_DIGEST_STR_LEN {
-                return Err(Len(len));
+            fn decode<const N: usize>(s: &str) -> Result<[u8; N], error::ParseOidError> {
+                let mut bytes = [0; N];
+                for (offset, ch) in s.char_indices() {
+                    let index = offset / 2;
+                    let digit = u8::from_str_radix(ch.encode_utf8(&mut [0; 4]), 16)
+                        .map_err(|source| error::ParseOidError::At { index, source })?;
+                    let byte = bytes
+                        .get_mut(index)
+                        .ok_or(error::ParseOidError::Len(s.len()))?;
+                    *byte = (*byte << 4) | digit;
+                }
+                Ok(bytes)
             }
 
-            let mut bytes = [0u8; Oid::LEN_SHA1];
-            for (i, byte) in bytes.iter_mut().enumerate() {
-                *byte = u8::from_str_radix(&s[i * 2..=i * 2 + 1], 16)
-                    .map_err(|source| At { index: i, source })?;
+            match s.len() {
+                #[cfg(feature = "sha1")]
+                SHA1_DIGEST_STR_LEN => decode(s).map(Self::Sha1),
+                len => Err(error::ParseOidError::Len(len)),
             }
-
-            Ok(Self::Sha1(bytes))
         }
     }
 
     pub mod error {
         use core::{fmt, num};
-
-        use super::SHA1_DIGEST_STR_LEN;
 
         pub enum ParseOidError {
             Len(usize),
@@ -182,7 +235,14 @@ pub mod str {
                 use ParseOidError::*;
                 match self {
                     Len(len) => {
-                        write!(f, "invalid length (have {len}, want {SHA1_DIGEST_STR_LEN})")
+                        write!(f, "invalid length (have {len}, want ")?;
+                        for (i, length) in super::DIGEST_STR_LENS.iter().enumerate() {
+                            if i > 0 {
+                                f.write_str(" or ")?;
+                            }
+                            write!(f, "{length}")?;
+                        }
+                        f.write_str(")")
                     }
                     At { index, source } => write!(
                         f,
@@ -218,32 +278,55 @@ pub mod str {
         use alloc::string::ToString;
         use qcheck_macros::quickcheck;
 
-        #[test]
-        fn fixture() {
-            assert_eq!(
-                "123456789abcdef0123456789abcdef012345678"
-                    .parse::<Oid>()
-                    .unwrap(),
-                Oid::from_sha1([
-                    0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a,
-                    0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
-                ])
-            );
+        #[cfg(feature = "sha1")]
+        mod sha1 {
+            use super::*;
+
+            #[test]
+            fn fixture() {
+                assert_eq!(
+                    "123456789abcdef0123456789abcdef012345678"
+                        .parse::<Oid>()
+                        .unwrap(),
+                    Oid::from_sha1([
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                        0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                    ])
+                );
+            }
+
+            #[test]
+            fn zero() {
+                assert_eq!(
+                    "0000000000000000000000000000000000000000"
+                        .parse::<Oid>()
+                        .unwrap(),
+                    Oid::ZERO_SHA1
+                );
+            }
         }
 
         #[test]
-        fn zero() {
-            assert_eq!(
-                "0000000000000000000000000000000000000000"
-                    .parse::<Oid>()
-                    .unwrap(),
-                Oid::ZERO_SHA1
-            );
+        fn parses_enabled_formats() {
+            for (digits, enabled) in [(40, cfg!(feature = "sha1")), (64, false)] {
+                assert_eq!("0".repeat(digits).parse::<Oid>().is_ok(), enabled);
+            }
+        }
+
+        #[test]
+        fn rejects_non_hex_digits() {
+            for len in [40, 64] {
+                for prefix in ["0é", "+a"] {
+                    let input = alloc::format!("{prefix}{}", "0".repeat(len - prefix.len()));
+                    assert!(input.parse::<Oid>().is_err());
+                }
+            }
         }
 
         #[quickcheck]
         fn git2_roundtrip(oid: Oid) {
             let other = git2::Oid::from(oid);
+            assert_eq!(Oid::from(other), oid);
             let other = other.to_string();
             let other = other.parse::<Oid>().unwrap();
             assert_eq!(oid, other);
@@ -268,6 +351,7 @@ mod fmt {
     impl fmt::Display for Oid {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             match self {
+                #[cfg(feature = "sha1")]
                 Oid::Sha1(digest) =>
                 // SAFETY (for all 20 blocks below): The length of `digest` is
                 // known to be `SHA1_DIGEST_LEN`, which is 20.
@@ -294,7 +378,7 @@ mod fmt {
                     unsafe { digest.get_unchecked(17) },
                     unsafe { digest.get_unchecked(18) },
                     unsafe { digest.get_unchecked(19) },
-                ).fmt(f)
+                ).fmt(f),
             }
         }
     }
@@ -311,24 +395,29 @@ mod fmt {
         use alloc::string::ToString;
         use qcheck_macros::quickcheck;
 
-        #[test]
-        fn fixture() {
-            assert_eq!(
-                Oid::from_sha1([
-                    0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a,
-                    0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
-                ])
-                .to_string(),
-                "123456789abcdef0123456789abcdef012345678"
-            );
-        }
+        #[cfg(feature = "sha1")]
+        mod sha1 {
+            use super::*;
 
-        #[test]
-        fn zero() {
-            assert_eq!(
-                Oid::ZERO_SHA1.to_string(),
-                "0000000000000000000000000000000000000000"
-            );
+            #[test]
+            fn fixture() {
+                assert_eq!(
+                    Oid::from_sha1([
+                        0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                        0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+                    ])
+                    .to_string(),
+                    "123456789abcdef0123456789abcdef012345678"
+                );
+            }
+
+            #[test]
+            fn zero() {
+                assert_eq!(
+                    Oid::ZERO_SHA1.to_string(),
+                    "0000000000000000000000000000000000000000"
+                );
+            }
         }
 
         #[quickcheck]
@@ -368,11 +457,13 @@ mod std {
 mod gix {
     use gix_hash::ObjectId as Other;
 
+    use super::ObjectFormat;
     use super::Oid;
 
     impl From<Other> for Oid {
         fn from(other: Other) -> Self {
             match other {
+                #[cfg(feature = "sha1")]
                 Other::Sha1(digest) => Self::Sha1(digest),
                 _ => unimplemented!("conversion from {other:?} into radicle_oid::Oid"),
             }
@@ -382,6 +473,7 @@ mod gix {
     impl From<Oid> for Other {
         fn from(oid: Oid) -> Other {
             match oid {
+                #[cfg(feature = "sha1")]
                 Oid::Sha1(digest) => Other::Sha1(digest),
             }
         }
@@ -389,17 +481,31 @@ mod gix {
 
     impl core::cmp::PartialEq<Other> for Oid {
         fn eq(&self, other: &Other) -> bool {
-            match (self, other) {
-                (Oid::Sha1(a), Other::Sha1(b)) => a == b,
-                _ => unimplemented!("conversion from {other:?} into radicle_oid::Oid"),
-            }
+            AsRef::<[u8]>::as_ref(self) == other.as_slice()
         }
     }
 
     impl AsRef<gix_hash::oid> for Oid {
         fn as_ref(&self) -> &gix_hash::oid {
-            match self {
-                Oid::Sha1(digest) => gix_hash::oid::from_bytes_unchecked(digest),
+            gix_hash::oid::from_bytes_unchecked(AsRef::<[u8]>::as_ref(self))
+        }
+    }
+
+    impl From<gix_hash::Kind> for ObjectFormat {
+        fn from(kind: gix_hash::Kind) -> Self {
+            match kind {
+                #[cfg(feature = "sha1")]
+                gix_hash::Kind::Sha1 => Self::Sha1,
+                _ => unimplemented!("conversion from {kind:?} into radicle_oid::ObjectFormat"),
+            }
+        }
+    }
+
+    impl From<ObjectFormat> for gix_hash::Kind {
+        fn from(format: ObjectFormat) -> Self {
+            match format {
+                #[cfg(feature = "sha1")]
+                ObjectFormat::Sha1 => Self::Sha1,
             }
         }
     }
@@ -409,9 +515,16 @@ mod gix {
         use super::*;
         use gix_hash::Kind;
 
-        #[test]
-        fn zero() {
-            assert!(Oid::ZERO_SHA1 == Other::null(Kind::Sha1));
+        #[cfg(feature = "sha1")]
+        mod sha1 {
+            use super::*;
+
+            #[test]
+            fn zero() {
+                let other = Other::null(Kind::Sha1);
+                assert_eq!(Oid::ZERO_SHA1, other);
+                assert_eq!(Oid::from(other), Oid::ZERO_SHA1);
+            }
         }
     }
 }
@@ -422,27 +535,46 @@ mod git2 {
 
     use super::*;
 
-    const EXPECT: &str = "git2::Oid must be exactly 20 bytes long";
+    #[cfg(feature = "sha1")]
+    const EXPECT_SHA1: &str = "git2::Oid must be exactly 20 bytes long";
+
+    impl TryFrom<&Other> for Oid {
+        type Error = ::git2::ObjectFormat;
+
+        fn try_from(other: &Other) -> Result<Self, Self::Error> {
+            match ObjectFormat::try_from(other.object_format())? {
+                #[cfg(feature = "sha1")]
+                ObjectFormat::Sha1 => {
+                    Ok(Self::Sha1(other.as_bytes().try_into().expect(EXPECT_SHA1)))
+                }
+            }
+        }
+    }
 
     impl From<Other> for Oid {
+        /// Converts an ID from a repository with a supported object format.
+        ///
+        /// # Panics
+        ///
+        /// Panics for unsupported formats. Use `Oid::try_from(&id)` for IDs
+        /// from repositories whose format has not been checked.
         fn from(other: Other) -> Self {
-            Self::Sha1(other.as_bytes().try_into().expect(EXPECT))
+            Self::try_from(&other).expect("unsupported Git object format")
         }
     }
 
     impl From<Oid> for Other {
         fn from(oid: Oid) -> Self {
             match oid {
-                Oid::Sha1(array) => Other::from_bytes(&array).expect(EXPECT),
+                #[cfg(feature = "sha1")]
+                Oid::Sha1(array) => Other::from_bytes(&array).expect(EXPECT_SHA1),
             }
         }
     }
 
     impl From<&Oid> for Other {
         fn from(oid: &Oid) -> Self {
-            match oid {
-                Oid::Sha1(array) => Other::from_bytes(array).expect(EXPECT),
-            }
+            (*oid).into()
         }
     }
 
@@ -452,12 +584,37 @@ mod git2 {
         }
     }
 
-    #[cfg(test)]
+    impl From<ObjectFormat> for ::git2::ObjectFormat {
+        fn from(format: ObjectFormat) -> Self {
+            match format {
+                #[cfg(feature = "sha1")]
+                ObjectFormat::Sha1 => Self::Sha1,
+            }
+        }
+    }
+
+    impl TryFrom<::git2::ObjectFormat> for ObjectFormat {
+        type Error = ::git2::ObjectFormat;
+
+        fn try_from(format: ::git2::ObjectFormat) -> Result<Self, Self::Error> {
+            match format {
+                #[cfg(feature = "sha1")]
+                ::git2::ObjectFormat::Sha1 => Ok(Self::Sha1),
+                other => Err(other),
+            }
+        }
+    }
+
+    #[cfg(all(feature = "sha1", test))]
     mod test {
         use super::*;
 
         #[test]
         fn zero() {
+            assert_eq!(
+                Oid::try_from(&Other::ZERO_SHA256),
+                Err(::git2::ObjectFormat::Sha256)
+            );
             assert!(Oid::ZERO_SHA1 == Other::ZERO_SHA1);
         }
     }
@@ -472,7 +629,20 @@ mod test {
 
         impl Arbitrary for Oid {
             fn arbitrary(g: &mut Gen) -> Self {
-                Self::Sha1(<[u8; Oid::LEN_SHA1]>::arbitrary(g))
+                match ObjectFormat::arbitrary(g) {
+                    #[cfg(feature = "sha1")]
+                    ObjectFormat::Sha1 => Self::Sha1(Arbitrary::arbitrary(g)),
+                }
+            }
+        }
+
+        impl Arbitrary for ObjectFormat {
+            fn arbitrary(g: &mut Gen) -> Self {
+                *g.choose(&[
+                    #[cfg(feature = "sha1")]
+                    Self::Sha1,
+                ])
+                .expect("at least one object format is enabled")
             }
         }
     }
@@ -513,12 +683,7 @@ mod serde {
                     type Value = Oid;
 
                     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                        write!(
-                            f,
-                            "a Git object identifier (SHA-1 digest in hexadecimal notation; {} characters; {} bytes)",
-                            crate::str::SHA1_DIGEST_STR_LEN,
-                            Oid::LEN_SHA1
-                        )
+                        f.write_str("a hexadecimal Git object identifier")
                     }
 
                     fn visit_str<E>(self, s: &str) -> Result<Self::Value, E>
@@ -558,7 +723,7 @@ mod radicle_git_ref_format {
 
 #[cfg(feature = "schemars")]
 mod schemars {
-    use alloc::{borrow::Cow, format};
+    use alloc::borrow::Cow;
 
     use ::schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 
@@ -574,16 +739,25 @@ mod schemars {
         }
 
         fn json_schema(_: &mut SchemaGenerator) -> Schema {
-            use crate::str::SHA1_DIGEST_STR_LEN;
+            use crate::str::DIGEST_STR_LENS;
+            use alloc::format;
+
+            let Some((&min, rest)) = DIGEST_STR_LENS.split_first() else {
+                unreachable!("at least one object format is enabled");
+            };
+            let max = rest.last().copied().unwrap_or(min);
+            let pattern = if min == max {
+                format!("^[0-9a-fA-F]{{{min}}}$")
+            } else {
+                format!("^([0-9a-fA-F]{{{min}}}|[0-9a-fA-F]{{{max}}})$")
+            };
+
             json_schema!({
-                "description": format!(
-                    "A Git object identifier (SHA-1 digest in hexadecimal notation; {SHA1_DIGEST_STR_LEN} characters; {} bytes)",
-                    Oid::LEN_SHA1,
-                ),
+                "description": "A hexadecimal Git object identifier",
                 "type": "string",
-                "maxLength": SHA1_DIGEST_STR_LEN,
-                "minLength": SHA1_DIGEST_STR_LEN,
-                "pattern":  format!("^[0-9a-fA-F]{{{SHA1_DIGEST_STR_LEN}}}$"),
+                "maxLength": max,
+                "minLength": min,
+                "pattern": pattern,
             })
         }
     }
