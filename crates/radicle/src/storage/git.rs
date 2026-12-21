@@ -171,7 +171,7 @@ impl ReadStorage for Storage {
             };
             // Nb. This will be `None` if they were not found.
             let refs = SignedRefsInfo::new(refs::SignedRefs::load(self.info.key, &repo))
-                .map_err(|err| Error::Refs(refs::Error::Read(err)))?;
+                .map_err(|err| Error::from(refs::Error::from(err)))?;
 
             let synced_at = match &refs {
                 SignedRefsInfo::Some(refs) => Some(node::SyncedAt::new(refs.at, &repo)?),
@@ -206,7 +206,7 @@ impl WriteStorage for Storage {
         // N.b. we remove the repository if the `local` peer has no
         // `rad/sigrefs`. There's no risk of them corrupting data.
         let has_sigrefs = SignedRefs::load(self.info.key, &repo)
-            .map_err(|err| RepositoryError::from(refs::Error::Read(err)))?
+            .map_err(|err| RepositoryError::from(refs::Error::from(err)))?
             .is_some();
         if has_sigrefs {
             repo.clean(&self.info.key)
@@ -264,7 +264,7 @@ impl Storage {
             let head = repo.head().ok().map(|(_, head)| head);
 
             let refs = SignedRefsInfo::new(refs::SignedRefs::load(self.info.key, &repo))
-                .map_err(|err| Error::Refs(refs::Error::Read(err)))?;
+                .map_err(|err| Error::from(refs::Error::from(err)))?;
 
             let synced_at = match &refs {
                 SignedRefsInfo::Some(refs) => Some(node::SyncedAt::new(refs.at, &repo)?),
@@ -740,7 +740,7 @@ impl RemoteRepository for Repository {
     fn remote(&self, remote: &RemoteId) -> Result<Remote, refs::Error> {
         let refs = SignedRefs::load(*remote, self)?;
         let refs = refs.ok_or_else(|| {
-            refs::Error::Read(refs::sigrefs::read::error::Read::MissingSigrefs {
+            refs::Error::from(refs::sigrefs::read::error::Read::MissingSigrefs {
                 namespace: *remote,
             })
         })?;

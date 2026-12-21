@@ -2144,7 +2144,7 @@ where
 
         for remote_id in remotes.into_iter() {
             let refs_at = RefsAt::new(&repo, remote_id).map_err(|err| {
-                radicle::storage::Error::Refs(radicle::storage::refs::Error::Read(err))
+                radicle::storage::Error::from(radicle::storage::refs::Error::from(err))
             })?;
 
             if refs.push(refs_at).is_err() {

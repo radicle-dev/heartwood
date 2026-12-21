@@ -147,7 +147,7 @@ pub enum RepositoryError {
     #[error(transparent)]
     Git(#[from] crate::git::raw::Error),
     #[error(transparent)]
-    Quorum(#[from] canonical::error::QuorumError),
+    Quorum(Box<canonical::error::QuorumError>),
     #[error(transparent)]
     Refs(Box<refs::Error>),
     #[error("missing canonical reference rule for default branch")]
@@ -191,6 +191,12 @@ impl From<refs::Error> for RepositoryError {
     }
 }
 
+impl From<canonical::error::QuorumError> for RepositoryError {
+    fn from(err: canonical::error::QuorumError) -> Self {
+        Self::Quorum(Box::new(err))
+    }
+}
+
 impl RepositoryError {
     #[must_use]
     pub fn is_not_found(&self) -> bool {
@@ -221,13 +227,19 @@ pub enum Error {
     #[error("git reference error: {0}")]
     Ref(#[from] RefError),
     #[error(transparent)]
-    Refs(#[from] refs::Error),
+    Refs(Box<refs::Error>),
     #[error("git: {0}")]
     Git(#[from] crate::git::raw::Error),
     #[error("invalid repository identifier {0:?}")]
     InvalidId(std::ffi::OsString),
     #[error("i/o: {0}")]
     Io(#[from] io::Error),
+}
+
+impl From<refs::Error> for Error {
+    fn from(err: refs::Error) -> Self {
+        Self::Refs(Box::new(err))
+    }
 }
 
 impl Error {
