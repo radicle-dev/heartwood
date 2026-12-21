@@ -124,6 +124,8 @@ pub struct Session {
     pub subscribe: Option<message::Subscribe>,
     /// Last time a message was received from the peer.
     pub last_active: LocalTime,
+    /// Earliest timestamp of any announcement dropped by the rate limiter.
+    pub(super) earliest_dropped: Option<Timestamp>,
 
     /// Connection attempts. For persistent peers, Tracks
     /// how many times we've attempted to connect. We reset this to zero
@@ -177,6 +179,7 @@ impl Session {
             link: Link::Outbound,
             subscribe: None,
             persistent,
+            earliest_dropped: None,
             last_active: LocalTime::default(),
             attempts: 1,
             rng,
@@ -197,6 +200,7 @@ impl Session {
             link: Link::Inbound,
             subscribe: None,
             persistent,
+            earliest_dropped: None,
             last_active: time,
             attempts: 0,
             rng,
@@ -264,6 +268,7 @@ impl Session {
 
     pub fn to_connected(&mut self, since: LocalTime) {
         self.last_active = since;
+        self.earliest_dropped = None;
 
         if let State::Connected { .. } = &self.state {
             log::debug!(target: "service", "Session {} is already in 'connected' state, resetting..", self.id);

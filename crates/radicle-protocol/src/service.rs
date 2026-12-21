@@ -371,8 +371,10 @@ pub struct Service<D, S> {
     last_timestamp: Timestamp,
     /// Time when the service was initialized, or `None` if it wasn't initialized.
     started_at: Option<LocalTime>,
-    /// Time when the service was last online, or `None` if this is the first time.
-    last_online_at: Option<LocalTime>,
+    /// Fallback replay cutoff from the gossip stored at startup.
+    startup_since: Option<Timestamp>,
+    /// Inclusive replay cutoff per peer across connections.
+    replay_since: HashMap<NodeId, Timestamp>,
     /// Publishes events to subscribers.
     emitter: Emitter<Event>,
     /// Local listening addresses.
@@ -409,8 +411,9 @@ where
         #[cfg(feature = "unstable-sha256")]
         self.db.gossip_mut().reconcile_sha256(&nid)?;
 
-        self.last_online_at = match self.db.gossip().last() {
-            Ok(Some(last)) => Some(last.to_local_time()),
+        self.replay_since.clear();
+        self.startup_since = match self.db.gossip().last() {
+            Ok(Some(last)) => Some(last - SUBSCRIBE_BACKLOG_DELTA.as_millis() as u64),
             Ok(None) => None,
             Err(e) => {
                 warn!(target: "service", "Failed to get the latest gossip message from db: {e}");
@@ -594,8 +597,9 @@ where
             last_timestamp,
             last_announce: LocalTime::default(),
             last_inventory: LocalTime::default(),
-            started_at: None,     // Updated on initialize.
-            last_online_at: None, // Updated on initialize.
+            started_at: None, // Updated on initialize.
+            replay_since: HashMap::new(),
+            startup_since: None, // Updated on initialize.
             emitter,
             listening: vec![],
             metrics: Metrics::default(),
@@ -787,11 +791,10 @@ where
             if let Err(err) = self.prune_routing_entries(&now) {
                 warn!(target: "service", "Failed to prune routing entries: {err}");
             }
-            if let Err(err) = self
-                .db
-                .gossip_mut()
-                .prune((now - LocalDuration::from(self.config.limits.gossip_max_age)).into())
-            {
+            let cutoff = now - LocalDuration::from(self.config.limits.gossip_max_age);
+            self.replay_since
+                .retain(|_, time| time.to_local_time() >= cutoff);
+            if let Err(err) = self.db.gossip_mut().prune(cutoff.into()) {
                 warn!(target: "service", "Failed to prune gossip entries: {err}");
             }
 
@@ -1281,7 +1284,7 @@ where
         info!(target: "service", "Connected to {remote} ({addr}) ({link:?})");
         self.emitter.emit(Event::PeerConnected { nid: remote });
 
-        let msgs = self.initial(link);
+        let msgs = self.initial(&remote);
 
         if link.is_outbound() {
             if let Some(peer) = self.sessions.get_mut(&remote) {
@@ -1803,6 +1806,11 @@ where
             .limiter
             .limit(peer.addr.clone().into(), Some(remote), &limit, self.clock)
         {
+            if let Message::Announcement(ann) = &message {
+                let time = ann.timestamp();
+                peer.earliest_dropped =
+                    Some(peer.earliest_dropped.map_or(time, |old| old.min(time)));
+            }
             debug!(target: "service", "Rate limiting message from {remote} ({})", peer.addr);
             return Ok(());
         }
@@ -1828,8 +1836,11 @@ where
                 None
             }
             session::State::Connected {
-                ping, latencies, ..
-            } => Some((ping, latencies)),
+                ping,
+                latencies,
+                since,
+                ..
+            } => Some((ping, latencies, *since)),
         };
 
         trace!(target: "service", "Received message {message:?} from {remote}");
@@ -1916,7 +1927,7 @@ where
                 );
             }
             Message::Pong { zeroes } => {
-                if let Some((ping, latencies)) = connected
+                if let Some((ping, latencies, connected_at)) = connected
                     && let session::PingState::AwaitingResponse {
                         len: ponglen,
                         since,
@@ -1929,6 +1940,18 @@ where
                     if latencies.len() > MAX_LATENCIES {
                         latencies.pop_front();
                     }
+
+                    // A pong follows replay. Allow for clock skew relative to when
+                    // the ping was sent, even if its response was delayed.
+                    let mut next =
+                        Timestamp::from(since) - SUBSCRIBE_BACKLOG_DELTA.as_millis() as u64;
+                    if let Some(dropped) = peer.earliest_dropped {
+                        // Replay includes the lower bound. An unverified timestamp can
+                        // limit progress, but must never rewind a previous subscription.
+                        let previous = self.subscription_since(remote, connected_at);
+                        next = next.min(dropped.max(previous));
+                    }
+                    self.replay_since.insert(*remote, next);
                 }
             }
         }
@@ -1975,25 +1998,24 @@ where
         }
     }
 
+    /// A different peer may never have seen the updates we need from this one.
+    fn subscription_since(&self, remote: &NodeId, connected_at: LocalTime) -> Timestamp {
+        self.replay_since
+            .get(remote)
+            .copied()
+            .or(self.startup_since)
+            .unwrap_or_else(|| {
+                Timestamp::from(connected_at) - INITIAL_SUBSCRIBE_BACKLOG_DELTA.as_millis() as u64
+            })
+    }
+
     /// Set of initial messages to send to a peer.
-    fn initial(&mut self, _link: Link) -> Vec<Message> {
-        let now = self.clock();
+    fn initial(&self, remote: &NodeId) -> Vec<Message> {
         let filter = self.filter();
 
         // TODO: Only subscribe to outbound connections; otherwise, we will consume too
         // much bandwidth.
-
-        // If we've been previously connected to the network, we'll have received gossip messages.
-        // Instead of simply taking the last timestamp we try to ensure we don't miss any
-        // messages due un-synchronized clocks.
-        //
-        // If this is our first connection to the network, we just ask for a fixed backlog
-        // of messages to get us started.
-        let since = if let Some(last) = self.last_online_at {
-            Timestamp::from(last - SUBSCRIBE_BACKLOG_DELTA)
-        } else {
-            (*now - INITIAL_SUBSCRIBE_BACKLOG_DELTA).into()
-        };
+        let since = self.subscription_since(remote, self.clock);
         debug!(target: "service", "Subscribing to messages since timestamp {since}..");
 
         vec![

@@ -624,6 +624,147 @@ fn announcement_rebroadcast_inverted_range() {
 }
 
 #[test]
+fn subscribe_replays_updates_from_late_peer() {
+    use protocol::service::gossip::Store as _;
+
+    let mut amy = Peer::amy();
+    let bob = Peer::bob();
+    let mut cid = Peer::cid();
+    let mut repo = r#gen::<MockRepository>(1);
+    repo.doc.doc = repo
+        .doc
+        .doc
+        .with_edits(|doc| doc.visibility = Visibility::Public)
+        .unwrap();
+    let rid = repo.id;
+    amy.seed(&rid, policy::Scope::All).unwrap();
+    amy.storage_mut().repos.insert(rid, repo.clone());
+    cid.storage_mut().repos.insert(rid, repo);
+
+    // Cid is the only peer with this update to an existing repository.
+    let update = RefsAt {
+        remote: *cid.nid(),
+        at: arbitrary::oid(rid.object_format()),
+    };
+    let ann = AnnouncementMessage::Refs(RefsAnnouncement {
+        rid,
+        refs: vec![update].try_into().unwrap(),
+        timestamp: cid.local_time().into(),
+    })
+    .signed(cid.secret_key());
+    cid.database_mut()
+        .gossip_mut()
+        .announced(&ann.node, &ann)
+        .unwrap();
+    amy.elapse(LocalDuration::from_mins(10));
+    amy.connect_to(&bob);
+    amy.elapse(IDLE_INTERVAL);
+
+    amy.connected(*cid.nid(), cid.address(), Link::Inbound);
+    cid.connect_from(&amy);
+    let sub = amy
+        .messages(*cid.nid())
+        .find(|m| matches!(m, Message::Subscribe(_)))
+        .unwrap();
+    cid.receive(*amy.nid(), sub);
+    amy.receive(*cid.nid(), cid.node_announcement());
+    for msg in cid.messages(*amy.nid()) {
+        amy.receive(*cid.nid(), msg);
+    }
+    assert!(amy.outbox().any(
+        |io| matches!(io, Io::Fetch { remote, refs_at: Some(refs), .. }
+        if remote == *cid.nid() && refs == [update])
+    ));
+}
+
+#[test]
+fn subscribe_since_advances_for_the_responding_peer_only() {
+    let now = LocalTime::now();
+    let start = now - LocalDuration::from_mins(10);
+    let at = |minutes| Timestamp::from(start + LocalDuration::from_mins(minutes));
+    let normal = Timestamp::from(now + KEEP_ALIVE_DELTA - SUBSCRIBE_BACKLOG_DELTA);
+
+    // All offsets are in minutes from the original cutoff. A one-token
+    // bucket is exhausted by the initial node announcement.
+    for (capacity, announcements, expected) in [
+        (10, vec![at(3)], normal), // Nothing dropped.
+        (1, vec![], normal),       // Only the ping was dropped.
+        (1, vec![at(7), at(3), at(5)], at(3)),
+        (1, vec![at(3), at(7)], at(3)),
+        (1, vec![Timestamp::MIN], at(0)),
+        (1, vec![at(60)], normal),
+    ] {
+        let mut amy = Peer::amy_with(|cfg| {
+            cfg.local_time = now;
+            cfg.config.limits.rate.outbound = RateLimit {
+                capacity,
+                fill_rate: 1.0,
+            }
+            .into();
+        });
+        let bob = Peer::bob_with(|cfg| cfg.local_time = start + SUBSCRIBE_BACKLOG_DELTA);
+        let cid = Peer::cid();
+        amy.connect_to(&bob);
+        amy.restart();
+        amy.receive(
+            *bob.nid(),
+            Message::Ping(Ping {
+                ponglen: 1,
+                zeroes: ZeroBytes::new(0),
+            }),
+        );
+        for timestamp in announcements {
+            amy.receive(
+                *bob.nid(),
+                bob.announcement(InventoryAnnouncement {
+                    inventory: BoundedVec::new().into(),
+                    timestamp,
+                }),
+            );
+        }
+        amy.elapse(KEEP_ALIVE_DELTA);
+        let ping = amy
+            .messages(*bob.nid())
+            .find_map(|m| match m {
+                Message::Ping(ping) => Some(ping),
+                Message::Subscribe(_)
+                | Message::Announcement(_)
+                | Message::Info(_)
+                | Message::Pong { .. } => None,
+            })
+            .unwrap();
+        amy.elapse(LocalDuration::from_secs(1));
+        amy.receive(
+            *bob.nid(),
+            Message::Pong {
+                zeroes: ZeroBytes::new(ping.ponglen),
+            },
+        );
+        amy.disconnected(
+            *bob.nid(),
+            Link::Outbound,
+            &DisconnectReason::Session(session::Error::Timeout),
+        );
+        amy.elapse(LocalDuration::from_mins(10));
+
+        for (peer, since) in [(&cid, at(0)), (&bob, expected)] {
+            amy.connected(*peer.nid(), peer.address(), Link::Inbound);
+            let requested = amy
+                .messages(*peer.nid())
+                .find_map(|m| match m {
+                    Message::Subscribe(sub) => Some(sub.since),
+                    Message::Announcement(_)
+                    | Message::Info(_)
+                    | Message::Ping(_)
+                    | Message::Pong { .. } => None,
+                })
+                .unwrap();
+            assert_eq!(requested, since);
+        }
+    }
+}
+
+#[test]
 fn announcement_relay() {
     let mut amy = Peer::amy();
     let mut bob = Peer::bob();
