@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use localtime::LocalTime;
+use localtime::{LocalDuration, LocalTime};
 use radicle::node::{HostName, NodeId, address, config};
 
 /// Peer rate limiter.
@@ -103,7 +103,7 @@ pub struct TokenBucket {
     /// Tokens remaining.
     tokens: u64,
 
-    /// Token number of tokens added per refill.
+    /// Number of tokens added per refill.
     /// If this is zero, the bucket never refills.
     tokens_per_refill: u64,
 
@@ -150,34 +150,21 @@ impl TokenBucket {
 
     #[inline]
     fn refill(&mut self, now: LocalTime) {
-        if self.tokens_per_refill == 0 {
-            // This bucket never refills.
+        let exp = self.refill_interval_exp;
+        if self.tokens_per_refill == 0 || exp >= u64::BITS as usize {
             return;
         }
 
-        let tokens = {
-            let elapsed = now.duration_since(self.refilled_at);
-
-            // Calculate the number of refill intervals the elapsed duration
-            // corresponds to.
-            // Since intervals are durations in seconds as powers of two,
-            // we use a bit shift instead of something much slower
-            // (for example division).
-            let passed = elapsed.as_secs() >> self.refill_interval_exp;
-
-            passed * self.tokens_per_refill
-        };
-
-        if tokens == 0 {
-            // We have not waited long enough to refill.
+        let passed = (now - self.refilled_at).as_secs() >> exp;
+        if passed == 0 {
             return;
         }
 
-        {
-            // Refill.
-            self.tokens = (self.tokens + tokens).min(self.capacity);
-            self.refilled_at = now;
-        }
+        let added = passed.saturating_mul(self.tokens_per_refill);
+        self.tokens = self.tokens.saturating_add(added).min(self.capacity);
+        // Keep the part of the current interval that has already elapsed.
+        self.refilled_at
+            .elapse(LocalDuration::from_secs(passed << exp));
     }
 
     /// Attempts to take `tokens` number of tokens from the bucket.
@@ -212,6 +199,42 @@ mod test {
             assert_eq!(bucket.tokens_per_refill, tokens);
             assert_eq!(bucket.refill_interval_exp, exp);
         }
+    }
+
+    #[test]
+    fn frequent_attempts_preserve_refill_intervals() {
+        let mut bucket = TokenBucket::new(1, 1, 0, ZERO);
+        assert!(bucket.take(1, ZERO));
+        for ms in (100..1000).step_by(100) {
+            assert!(!bucket.take(1, LocalTime::from_millis(ms)));
+        }
+        // The late first refill must not push the second past 2 seconds.
+        assert!(bucket.take(1, LocalTime::from_millis(1500)));
+        assert!(!bucket.take(1, LocalTime::from_millis(1999)));
+        assert!(bucket.take(1, LocalTime::from_secs(2)));
+    }
+
+    #[test]
+    fn scaled_refills_keep_the_remainder() {
+        let mut bucket = TokenBucket::new(4, 2, 2, ZERO);
+        assert!(bucket.take(4, ZERO));
+        assert!(bucket.take(2, LocalTime::from_secs(7)));
+        assert!(bucket.take(2, LocalTime::from_secs(8)));
+    }
+
+    #[test]
+    fn refill_saturates_at_capacity() {
+        let mut bucket = TokenBucket::new(u64::MAX, u64::MAX, 0, ZERO);
+        assert!(bucket.take(1, ZERO));
+        assert!(bucket.take(u64::MAX, ONE));
+        assert!(bucket.take(u64::MAX, LocalTime::from_secs(3)));
+    }
+
+    #[test]
+    fn oversized_refill_interval_never_elapses() {
+        let mut bucket = TokenBucket::new(1, 1, usize::MAX, ZERO);
+        assert!(bucket.take(1, ZERO));
+        assert!(!bucket.take(1, ONE));
     }
 
     #[test]
