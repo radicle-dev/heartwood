@@ -43,6 +43,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     let rid = args.repo;
 
     let Success {
+        destination,
         working_copy: working,
         repository: repo,
         doc,
@@ -104,10 +105,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
 
     term::info!(
         "Run {} to go to the repository directory.",
-        term::format::command(format!(
-            "cd {}",
-            path.strip_prefix(&cwd).unwrap_or(&path).display()
-        )),
+        term::format::command(format!("cd {}", destination.display())),
     );
 
     Ok(())
@@ -189,21 +187,17 @@ impl Checkout {
         })
     }
 
-    fn destination(&self) -> &PathBuf {
-        &self.path
-    }
-
     fn run<S>(self, storage: &S) -> Result<CloneResult, rad::CheckoutError>
     where
         S: storage::ReadStorage,
     {
-        let destination = self.destination().to_path_buf();
+        let destination = self.path;
         // Checkout.
         let mut spinner = term::spinner(format!(
             "Creating checkout in ./{}..",
             term::format::tertiary(destination.display())
         ));
-        match rad::checkout(self.id, &self.remote, self.path, storage, self.bare) {
+        match rad::checkout(self.id, &self.remote, &destination, storage, self.bare) {
             Err(err) => {
                 spinner.message(format!(
                     "Failed to checkout in ./{}",
@@ -215,6 +209,7 @@ impl Checkout {
             Ok(working_copy) => {
                 spinner.finish();
                 Ok(CloneResult::Success(Success {
+                    destination,
                     working_copy,
                     repository: Box::new(self.repository),
                     doc: self.doc,
@@ -314,6 +309,7 @@ enum CloneResult {
 }
 
 struct Success {
+    destination: PathBuf,
     working_copy: raw::Repository,
     repository: Box<storage::git::Repository>,
     doc: Doc,
