@@ -1722,6 +1722,95 @@ fn maintain_connections_transient() {
 }
 
 #[test]
+fn maintain_connections_checks_routes_before_recording_attempts() {
+    let v4 = "192.0.2.1:8776".parse::<node::Address>().unwrap();
+    let v6 = "[2001:db8::1]:8776".parse::<node::Address>().unwrap();
+    for (skipped, reachable) in [(v4.clone(), v6.clone()), (v6, v4)] {
+        let mut amy = Peer::amy();
+        let bob = Peer::bob();
+        let now = Timestamp::from(*amy.clock());
+        amy.database_mut()
+            .addresses_mut()
+            .insert(
+                bob.nid(),
+                protocol::PROTOCOL_VERSION,
+                node::Features::default(),
+                &"bob".parse().unwrap(),
+                0,
+                &node::UserAgent::default(),
+                now,
+                [skipped.clone(), reachable.clone()]
+                    .map(|addr| node::KnownAddress::new(addr, node::address::Source::Peer)),
+            )
+            .unwrap();
+
+        amy.set_route_check(|_, _| false);
+        for _ in 0..2 {
+            amy.elapse(IDLE_INTERVAL);
+            assert!(!amy.outbox().any(|io| matches!(io, Io::Connect(..))));
+        }
+        let stored = amy.database().addresses().get(bob.nid()).unwrap().unwrap();
+        assert_eq!(stored.penalty, node::Penalty::default());
+        assert!(stored.addrs.iter().all(|addr| addr.last_attempt.is_none()));
+
+        // Restoring one family immediately makes that address eligible.
+        if matches!(reachable.host(), node::HostName::Ip(ip) if ip.is_ipv4()) {
+            amy.set_route_check(|a, _| matches!(a.host(), node::HostName::Ip(ip) if ip.is_ipv4()));
+        } else {
+            amy.set_route_check(|a, _| matches!(a.host(), node::HostName::Ip(ip) if ip.is_ipv6()));
+        }
+        amy.elapse(IDLE_INTERVAL);
+        assert!(amy.outbox().any(
+            |io| matches!(io, Io::Connect(id, addr) if id == *bob.nid() && addr == reachable)
+        ));
+        let stored = amy.database().addresses().get(bob.nid()).unwrap().unwrap();
+        assert!(
+            stored
+                .addrs
+                .iter()
+                .find(|a| a.addr == skipped)
+                .unwrap()
+                .last_attempt
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn network_unavailable_does_not_penalize_peers_while_online() {
+    for (reason, penalized) in [
+        (
+            DisconnectReason::Dial(Arc::new(io::Error::from(io::ErrorKind::NetworkUnreachable))),
+            false,
+        ),
+        (
+            DisconnectReason::Connection(Arc::new(io::Error::from(
+                io::ErrorKind::NetworkUnreachable,
+            ))),
+            false,
+        ),
+        (
+            DisconnectReason::Dial(Arc::new(io::Error::from(io::ErrorKind::ConnectionRefused))),
+            true,
+        ),
+    ] {
+        let mut amy = Peer::amy();
+        let bob = Peer::bob();
+        amy.connect_to(&Peer::cid());
+        amy.import_addresses([&bob]);
+        amy.command(Command::Connect(
+            *bob.nid(),
+            bob.address(),
+            ConnectOptions::default(),
+        ));
+        assert!(amy.attempted(*bob.nid(), bob.address()));
+        amy.disconnected(*bob.nid(), Link::Outbound, &reason);
+        let stored = amy.database().addresses().get(bob.nid()).unwrap().unwrap();
+        assert_eq!(stored.penalty > node::Penalty::default(), penalized);
+    }
+}
+
+#[test]
 fn maintain_connections_failed_attempt() {
     let cid = Peer::cid();
     let mut amy = Peer::amy();

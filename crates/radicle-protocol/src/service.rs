@@ -399,6 +399,8 @@ pub struct Service<D, S> {
     replay_since: HashMap<NodeId, Timestamp>,
     /// Publishes events to subscribers.
     emitter: Emitter<Event>,
+    /// Check the route before scheduling a dynamic connection.
+    has_route: fn(&Address, &Config) -> bool,
     /// Local listening addresses.
     listening: Vec<net::SocketAddr>,
     /// Latest metrics for all nodes connected to since the last start.
@@ -406,6 +408,11 @@ pub struct Service<D, S> {
 }
 
 impl<D, S> Service<D, S> {
+    /// Install the runtime's route check for dynamic peer selection.
+    pub fn set_route_check(&mut self, check: fn(&Address, &Config) -> bool) {
+        self.has_route = check;
+    }
+
     /// Get the local service time.
     pub fn local_time(&self) -> LocalTime {
         self.clock
@@ -624,6 +631,7 @@ where
             replay_since: HashMap::new(),
             startup_since: None, // Updated on initialize.
             emitter,
+            has_route: |_, _| true,
             listening: vec![],
             metrics: Metrics::default(),
         }
@@ -1418,7 +1426,13 @@ where
             return;
         }
 
-        info!(target: "service", "Disconnected from {remote} ({reason})");
+        let unavailable = reason.network_unavailable();
+        let level = if unavailable {
+            log::Level::Debug
+        } else {
+            log::Level::Info
+        };
+        log::log!(target: "service", level, "Disconnected from {remote} ({reason})");
         self.emitter.emit(Event::PeerDisconnected {
             nid: remote,
             reason: reason.to_string(),
@@ -1472,7 +1486,7 @@ where
                 DisconnectReason::Dial(_)
                 | DisconnectReason::Fetch(_)
                 | DisconnectReason::Connection(_) => {
-                    if self.is_online() {
+                    if !unavailable && self.is_online() {
                         // If we're "online", there's something wrong with this
                         // peer connection specifically.
                         Severity::Medium
@@ -2736,26 +2750,23 @@ where
         }
 
         // Peers available to connect to.
-        let available = self
-            .available_peers()
-            .into_iter()
-            .filter_map(|peer| {
-                peer.addresses
-                    .into_iter()
-                    .find(|ka| match (ka.last_success, ka.last_attempt) {
-                        // If we succeeded the last time we tried, this is a good address.
-                        // If it's been long enough that we failed to connect, we also try again.
-                        (Some(success), Some(attempt)) => {
-                            success > attempt || now - attempt >= CONNECTION_RETRY_DELTA
-                        }
-                        // If we haven't succeeded yet, and we waited long enough, we can try this address.
-                        (None, Some(attempt)) => now - attempt >= CONNECTION_RETRY_DELTA,
-                        // If we have no failed attempts for this address, it's worth a try.
-                        (_, None) => true,
-                    })
-                    .map(|ka| (peer.nid, ka))
-            })
-            .filter(|(_, ka)| self.is_supported_address(&ka.addr));
+        let available = self.available_peers().into_iter().filter_map(|peer| {
+            peer.addresses
+                .into_iter()
+                .filter(|ka| match (ka.last_success, ka.last_attempt) {
+                    // If we succeeded the last time we tried, this is a good address.
+                    // If it's been long enough that we failed to connect, we also try again.
+                    (Some(success), Some(attempt)) => {
+                        success > attempt || now - attempt >= CONNECTION_RETRY_DELTA
+                    }
+                    // If we haven't succeeded yet, and we waited long enough, we can try this address.
+                    (None, Some(attempt)) => now - attempt >= CONNECTION_RETRY_DELTA,
+                    // If we have no failed attempts for this address, it's worth a try.
+                    (_, None) => true,
+                })
+                .find(|ka| (self.has_route)(&ka.addr, &self.config))
+                .map(|ka| (peer.nid, ka))
+        });
 
         // Peers we are going to attempt connections to.
         let connect = available.take(wanted).collect::<Vec<_>>();
@@ -2938,6 +2949,16 @@ pub enum DisconnectReason {
 }
 
 impl DisconnectReason {
+    /// Whether the underlying socket error indicates a local routing problem.
+    #[must_use]
+    pub fn network_unavailable(&self) -> bool {
+        let (Self::Dial(err) | Self::Connection(err)) = self else {
+            return false;
+        };
+        err.downcast_ref::<std::io::Error>()
+            .is_some_and(address::network_unavailable)
+    }
+
     #[must_use]
     pub fn is_dial_err(&self) -> bool {
         matches!(self, Self::Dial(_))

@@ -134,6 +134,10 @@ impl<S: Session> Transport<S> {
         })
     }
 
+    pub fn take_error(&self) -> io::Result<Option<io::Error>> {
+        self.session.take_error()
+    }
+
     pub fn display(&self) -> impl Display {
         self.session
             .artifact()
@@ -444,7 +448,7 @@ mod tests {
     fn reset_peer_is_terminated_after_error_was_consumed() {
         let (mut transport, remote) = active_transport();
         reset(remote);
-        let error = transport.session.take_error().unwrap();
+        let error = transport.take_error().unwrap();
         assert!(
             error.is_some(),
             "expected a pending socket error after reset"

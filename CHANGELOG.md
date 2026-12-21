@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Fixes
 
+- Dynamic nodes skip IPv4 and IPv6 destinations for which the local
+  network has no route. Routing failures no longer penalize peers, and
+  nodes try alternative DNS addresses when a route is unavailable.
 - A patch now merges on the quorum of the canonical reference rule that
   matches its target branch, not on the identity document threshold.
   Only merges by DIDs in the rule's `allow` set count, and they must

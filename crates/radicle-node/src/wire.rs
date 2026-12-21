@@ -18,23 +18,23 @@ use mio::net::TcpStream;
 use protocol::deserializer::Deserializer;
 use protocol::service;
 use protocol::service::io::Io;
-use protocol::service::{DisconnectReason, Metrics, Service, session};
+use protocol::service::{DisconnectReason, Metrics, Service, ServiceState as _, session};
 use protocol::wire::frame;
 use protocol::wire::frame::{Frame, FrameData, StreamId};
 use protocol::wire::*;
 use protocol::worker::{FetchRequest, FetchResult};
 use radicle::collections::{RandomMap, RandomSet};
 use radicle::crypto::{self, Signer as _};
-use radicle::node::Link;
-use radicle::node::NodeId;
 #[cfg(any(feature = "i2p", feature = "tor"))]
 use radicle::node::config::AddressConfig;
+use radicle::node::{Address, Link, NodeId};
 use radicle::storage::WriteStorage;
 
 use crate::reactor;
 use crate::reactor::{Listener, Transport};
 use crate::reactor::{NoiseSession, ProtocolArtifact, SessionEvent, Socks5Session};
 use crate::reactor::{Token, Tokens};
+use crate::route;
 use crate::worker;
 use crate::worker::channels::{ChannelEvent, ChannelsConfig};
 use crate::worker::{Task, TaskResult};
@@ -187,10 +187,12 @@ impl Streams {
 /// The initial state of an outbound peer before handshake is completed.
 #[derive(Debug)]
 struct Outbound {
-    /// Token for I/O event notification.
-    token: Token,
-    /// Remote address.
-    addr: NetAddr<HostName>,
+    /// Original advertised address, including the hostname for SOCKS.
+    addr: Address,
+    /// Remaining DNS answers in resolver order.
+    remaining: std::vec::IntoIter<net::SocketAddr>,
+    /// First error reported before transport handover.
+    reason: Option<DisconnectReason>,
     /// Remote Node ID.
     nid: NodeId,
 }
@@ -377,10 +379,10 @@ where
 
                 // Check for attempted outbound connections. Unestablished inbound connections don't
                 // have an NID yet.
-                self.outbound
-                    .values()
-                    .find(|o| o.token == token)
-                    .map(|o| (o.nid, Link::Outbound))
+                self.outbound.get_mut(&token).map(|outbound| {
+                    outbound.reason.get_or_insert(reason);
+                    (outbound.nid, Link::Outbound)
+                })
             }
             Entry::Occupied(mut e) => match e.get_mut() {
                 Peer::Disconnecting { nid, link, .. } => {
@@ -488,16 +490,74 @@ where
         }
     }
 
-    fn cleanup(&mut self, token: Token) {
+    fn dial(
+        &mut self,
+        nid: NodeId,
+        addr: Address,
+        candidates: io::Result<std::vec::IntoIter<net::SocketAddr>>,
+    ) {
+        let result = candidates.and_then(|mut remaining| {
+            let remote_id = crypto::VerifyingKey::try_from(&nid).map_err(|source| {
+                io::Error::new(io::ErrorKind::InvalidInput, source.to_string())
+            })?;
+            let connection = connect_next(&mut remaining, TcpStream::connect)?;
+            let session = session(
+                (*addr).clone(),
+                Some(remote_id),
+                connection,
+                self.service.config().proxy.is_some(),
+                self.secret_key.clone(),
+            );
+            Ok((Transport::with_session(session)?, remaining))
+        });
+        match result {
+            Ok((transport, remaining)) => {
+                let token = self.tokens.advance();
+                self.outbound.insert(
+                    token,
+                    Outbound {
+                        nid,
+                        addr,
+                        remaining,
+                        reason: None,
+                    },
+                );
+                self.actions
+                    .push_back(Action::RegisterTransport(token, transport));
+            }
+            Err(err) => {
+                logger::establish_connection(&addr, &err);
+                self.service.disconnected(
+                    nid,
+                    Link::Outbound,
+                    &DisconnectReason::Dial(Arc::new(err)),
+                );
+            }
+        }
+    }
+
+    fn cleanup(&mut self, token: Token, reason: Option<DisconnectReason>) {
         if self.inbound.remove(&token) {
             log::debug!(target: "wire", token=token.0; "Cleaning up inbound peer state");
         } else if let Some(outbound) = self.outbound.remove(&token) {
             log::debug!(target: "wire", token=token.0; "Cleaning up outbound peer state");
-            self.service.disconnected(
-                outbound.nid,
-                Link::Outbound,
-                &DisconnectReason::connection(),
-            );
+            let reason = outbound
+                .reason
+                .or(reason)
+                .unwrap_or_else(DisconnectReason::connection);
+            if reason.network_unavailable()
+                && outbound.remaining.len() > 0
+                && self
+                    .service
+                    .sessions()
+                    .get(&outbound.nid)
+                    .is_some_and(session::Session::is_connecting)
+            {
+                self.dial(outbound.nid, outbound.addr, Ok(outbound.remaining));
+            } else {
+                self.service
+                    .disconnected(outbound.nid, Link::Outbound, &reason);
+            }
         } else {
             log::debug!(target: "wire", token=token.0; "Tried to cleanup unknown peer");
         }
@@ -616,7 +676,7 @@ where
                     (established_addr, Link::Inbound)
                 } else if let Some(peer) = self.outbound.remove(&token) {
                     assert_eq!(nid, peer.nid);
-                    (peer.addr, Link::Outbound)
+                    ((*peer.addr).clone(), Link::Outbound)
                 } else {
                     log::debug!(target: "wire", token=token.0; "Session for {nid} not found");
                     return;
@@ -867,7 +927,13 @@ where
             reactor::Error::TransportDisconnect(token, transport) => {
                 log::trace!(target: "wire", token=token.0; "Peer disconnected");
 
-                // We're dropping the TCP connection here.
+                // Poll errors bypass SessionEvent::Terminated. Recover the
+                // asynchronous connect error before closing the socket.
+                let reason = transport
+                    .take_error()
+                    .ok()
+                    .flatten()
+                    .map(|err| DisconnectReason::Connection(Arc::new(err)));
                 drop(transport);
 
                 // The peer transport is already disconnected and removed from the reactor;
@@ -880,16 +946,13 @@ where
                         }
 
                         if let Some(id) = peer.id() {
-                            self.service.disconnected(
-                                *id,
-                                peer.link(),
-                                &DisconnectReason::connection(),
-                            );
+                            let reason = reason.unwrap_or_else(DisconnectReason::connection);
+                            self.service.disconnected(*id, peer.link(), &reason);
                         } else {
                             log::debug!(target: "wire", "Inbound disconnection before handshake; ignoring..")
                         }
                     }
-                    None => self.cleanup(token),
+                    None => self.cleanup(token, reason),
                 }
             }
         }
@@ -931,7 +994,7 @@ where
                     }
                 }
             }
-            Entry::Vacant(_) => self.cleanup(token),
+            Entry::Vacant(_) => self.cleanup(token, None),
         }
     }
 }
@@ -987,41 +1050,8 @@ where
                     self.service.attempted(node_id, addr.clone());
                     self.metrics.peer(node_id).outbound_connection_attempts += 1;
 
-                    match dial(
-                        (*addr).clone(),
-                        node_id,
-                        self.secret_key.clone(),
-                        self.service.config(),
-                    )
-                    .and_then(Transport::<WireSession>::with_session)
-                    {
-                        Ok(transport) => {
-                            let token = self.tokens.advance();
-                            self.outbound.insert(
-                                token,
-                                Outbound {
-                                    token,
-                                    nid: node_id,
-                                    addr: (*addr).clone(),
-                                },
-                            );
-                            log::debug!(
-                                target: "wire",
-                                "Registering outbound transport for {node_id}.."
-                            );
-                            self.actions
-                                .push_back(reactor::Action::RegisterTransport(token, transport));
-                        }
-                        Err(err) => {
-                            logger::establish_connection(&addr, &err);
-
-                            self.service.disconnected(
-                                node_id,
-                                Link::Outbound,
-                                &DisconnectReason::Dial(Arc::new(err)),
-                            );
-                        }
-                    }
+                    let candidates = resolve(&addr, self.service.config());
+                    self.dial(node_id, addr, candidates);
                 }
                 Io::Disconnect(nid, reason) => {
                     if let Some((id, Peer::Connected { .. })) = self.peers.lookup(&nid) {
@@ -1109,17 +1139,57 @@ where
     }
 }
 
-/// Establish a new outgoing connection.
-pub fn dial(
-    remote_addr: NetAddr<HostName>,
-    remote_id: crypto::PublicKey,
-    signer: crypto::SigningKey,
-    config: &radicle::node::Config,
-) -> io::Result<WireSession> {
-    // TODO: Nicer error.
-    let remote_id = crypto::VerifyingKey::try_from(&remote_id)
-        .map_err(|source| io::Error::new(io::ErrorKind::InvalidInput, source.to_string()))?;
+/// Check the actual TCP endpoint. DNS names are checked after resolution
+/// so peer selection never performs a blocking DNS lookup.
+pub(crate) fn has_route(addr: &Address, config: &radicle::node::Config) -> bool {
+    match endpoint(addr, config) {
+        Ok(NetAddr {
+            host: InetHost::Ip(ip),
+            port,
+        }) => route::available(net::SocketAddr::new(ip, port)),
+        _ => true,
+    }
+}
 
+fn resolve(
+    addr: &Address,
+    config: &radicle::node::Config,
+) -> io::Result<std::vec::IntoIter<net::SocketAddr>> {
+    use std::net::ToSocketAddrs as _;
+
+    let endpoint = endpoint(addr, config)?;
+    let addrs = endpoint.to_socket_addrs()?;
+    if addrs.len() == 0 {
+        return Err(io::ErrorKind::AddrNotAvailable.into());
+    }
+    if matches!(endpoint.host, InetHost::Dns(_)) {
+        return Ok(addrs
+            .filter(|addr| route::available(*addr))
+            .collect::<Vec<_>>()
+            .into_iter());
+    }
+    Ok(addrs)
+}
+
+/// Fall back immediately when the route changed since selection.
+fn connect_next<T>(
+    candidates: &mut impl Iterator<Item = net::SocketAddr>,
+    mut connect: impl FnMut(net::SocketAddr) -> io::Result<T>,
+) -> io::Result<T> {
+    let mut last = io::ErrorKind::NetworkUnreachable.into();
+    for addr in candidates {
+        match connect(addr) {
+            Err(err) if radicle::node::address::network_unavailable(&err) => last = err,
+            result => return result,
+        }
+    }
+    Err(last)
+}
+
+fn endpoint(
+    remote_addr: &Address,
+    config: &radicle::node::Config,
+) -> io::Result<NetAddr<InetHost>> {
     #[cfg(any(feature = "i2p", feature = "tor"))]
     fn proxy_or_forward<H: std::fmt::Display>(
         config: &AddressConfig,
@@ -1167,32 +1237,7 @@ pub fn dial(
         }
     };
 
-    let addr = {
-        use std::net::ToSocketAddrs as _;
-
-        inet_addr
-            .to_socket_addrs()?
-            .next()
-            .ok_or(io::ErrorKind::AddrNotAvailable)?
-    };
-
-    // NOTE: Previously, here was a note about setting the timeout for connecting
-    // to DEFAULT_DIAL_TIMEOUT, for which we have not figured out a way yet.
-    // Generally, we should understand what happens if the following call to
-    // `connect` fails. How do we learn about it? Where's the leak?
-
-    let connection = TcpStream::connect(addr)?;
-
-    // Whether to tunnel regular connections through the proxy.
-    let force_proxy = config.proxy.is_some();
-
-    Ok(session(
-        remote_addr,
-        Some(remote_id),
-        connection,
-        force_proxy,
-        signer,
-    ))
+    Ok(inet_addr)
 }
 
 /// Accept a new connection.
@@ -1304,7 +1349,9 @@ mod logger {
 
     pub fn establish_connection(addr: &Address, err: &std::io::Error) {
         use std::io::ErrorKind::*;
-        if matches!(
+        if radicle::node::address::network_unavailable(err) {
+            log::debug!(target: "wire", "No route to {addr}: {err}");
+        } else if matches!(
             err.kind(),
             ConnectionRefused
                 | ConnectionReset
@@ -1323,7 +1370,6 @@ mod logger {
 mod test {
     use super::*;
 
-    use protocol::service::ServiceState as _;
     use protocol::service::{Message, ZeroBytes};
     use radicle::identity::RepoId;
     use radicle::node;
@@ -1332,6 +1378,82 @@ mod test {
 
     use crate::wire;
     use crate::wire::varint;
+
+    #[test]
+    fn route_failure_tries_the_next_dns_answer() {
+        let v4 = "192.0.2.1:8776".parse().unwrap();
+        let v6 = "[2001:db8::1]:8776".parse().unwrap();
+        for (first, next) in [(v4, v6), (v6, v4)] {
+            let mut candidates = [first, next].into_iter();
+            let connected = connect_next(&mut candidates, |addr| {
+                if addr == first {
+                    Err(io::ErrorKind::NetworkUnreachable.into())
+                } else {
+                    Ok(addr)
+                }
+            })
+            .unwrap();
+            assert_eq!(connected, next);
+        }
+    }
+
+    #[test]
+    fn route_check_uses_proxy_for_ip_and_dns() {
+        let mut config = node::Config::test("alice".parse().unwrap());
+        let proxy = "127.0.0.1:9050".parse().unwrap();
+        config.proxy = Some(proxy);
+        for addr in ["[2001:db8::1]:8776", "192.0.2.1:8776", "example.com:8776"] {
+            let addr = addr.parse().unwrap();
+            assert_eq!(endpoint(&addr, &config).unwrap(), proxy.into());
+            assert_eq!(resolve(&addr, &config).unwrap().as_slice(), &[proxy]);
+        }
+    }
+
+    #[test]
+    fn pending_route_failure_preserves_the_session_for_dns_fallback() {
+        use crate::reactor::ReactionHandler as _;
+        use crate::test::peer::Peer as TestPeer;
+
+        let mut alice = TestPeer::amy();
+        let bob = TestPeer::bob();
+        let nid = *bob.nid();
+        let addr: Address = "example.com:8776".parse().unwrap();
+        alice.command(service::Command::Connect(
+            nid,
+            addr.clone(),
+            node::ConnectOptions::default(),
+        ));
+        assert!(alice.outbox().any(|io| matches!(io, Io::Connect(..))));
+        assert!(alice.attempted(nid, addr.clone()));
+        let mut wire = Wire::new(
+            alice.into_service(),
+            chan::unbounded().0,
+            crypto::SigningKey::mock(100),
+        );
+        let listener = net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let token = wire.tokens.advance();
+        wire.outbound.insert(
+            token,
+            Outbound {
+                nid,
+                addr: addr.clone(),
+                reason: None,
+                remaining: vec![listener.local_addr().unwrap()].into_iter(),
+            },
+        );
+        wire.transport_reacted(
+            token,
+            SessionEvent::Terminated(io::ErrorKind::NetworkUnreachable.into()),
+            Instant::now(),
+        );
+        wire.cleanup(token, None);
+
+        assert!(wire.service.sessions().get(&nid).unwrap().is_connecting());
+        assert_eq!(wire.outbound.len(), 1);
+        let retry = wire.outbound.values().next().unwrap();
+        assert_eq!(retry.addr, addr);
+        assert_eq!(retry.remaining.len(), 0);
+    }
 
     #[test]
     fn sha256_gossip_preserves_following_frame() {

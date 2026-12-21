@@ -48,7 +48,9 @@ tempfile = { workspace = true }
 thiserror = { workspace = true, default-features = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true }
 radicle-systemd = { workspace = true, optional = true }
+rtnetlink = { version = "0.24", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 radicle-windows = { workspace = true }

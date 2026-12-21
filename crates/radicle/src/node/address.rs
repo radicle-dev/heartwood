@@ -239,6 +239,28 @@ impl TryFrom<u8> for AddressType {
         }
     }
 }
+
+/// Whether the OS reports an unavailable network, address family or source
+/// address. This is not evidence of a fault at the remote peer.
+#[must_use]
+pub fn network_unavailable(err: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    if err.raw_os_error() == Some(libc::EAFNOSUPPORT) {
+        return true;
+    }
+    #[cfg(windows)]
+    if err.raw_os_error() == Some(10047) {
+        // WSAEAFNOSUPPORT
+        return true;
+    }
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::NetworkUnreachable
+            | std::io::ErrorKind::NetworkDown
+            | std::io::ErrorKind::AddrNotAvailable
+    )
+}
+
 /// Check whether an IP address is globally routable.
 #[must_use]
 pub fn is_routable(addr: &net::IpAddr) -> bool {

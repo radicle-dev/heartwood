@@ -206,6 +206,7 @@ impl Runtime {
             announcement,
             emitter.clone(),
         );
+        service.set_route_check(crate::wire::has_route);
         service.initialize(clock)?;
 
         let (worker_send, worker_recv) =
