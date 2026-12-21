@@ -666,9 +666,10 @@ impl qcheck::Arbitrary for Message {
                 .into()
             }
             4 => {
+                let format = git::ObjectFormat::arbitrary(g);
                 let message = Info::RefsAlreadySynced {
-                    rid: RepoId::arbitrary(g),
-                    at: radicle::test::arbitrary::oid(),
+                    rid: RepoId::from(radicle::test::arbitrary::oid(format)),
+                    at: radicle::test::arbitrary::oid(format),
                 };
                 Self::Info(message)
             }

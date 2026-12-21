@@ -224,7 +224,10 @@ impl ReadRepository for MockRepository {
     }
 
     fn head(&self) -> Result<(fmt::Qualified<'_>, Oid), RepositoryError> {
-        Ok((fmt::qualified!("refs/heads/master"), arbitrary::oid()))
+        Ok((
+            fmt::qualified!("refs/heads/master"),
+            arbitrary::oid(self.object_format()),
+        ))
     }
 
     fn canonical_head(&self) -> Result<(fmt::Qualified<'_>, Oid), RepositoryError> {

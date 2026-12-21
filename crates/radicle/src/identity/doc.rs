@@ -1345,11 +1345,7 @@ mod test {
         let proj = arbitrary::r#gen::<RepoId>(1);
         let repo = storage.create(proj).unwrap();
 
-        let oid = git::raw::Oid::from_str_ext(
-            "2d52a53ce5e4f141148a5f770cfd3ead2d6a45b8",
-            git::raw::ObjectFormat::Sha1,
-        )
-        .unwrap();
+        let oid = arbitrary::oid(proj.object_format());
 
         let err = repo.identity_head_of(&remote).unwrap_err();
         {
@@ -1357,7 +1353,7 @@ mod test {
             assert!(err.is_not_found());
         }
 
-        let err = Doc::load_at(oid.into(), &repo).unwrap_err();
+        let err = Doc::load_at(oid, &repo).unwrap_err();
         assert!(err.is_not_found());
     }
 

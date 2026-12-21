@@ -440,6 +440,7 @@ mod parse {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod test {
+    use crate::git::ObjectFormat;
     use crate::git::fmt::{qualified, refname};
     use crate::{cob, node::NodeId, test::arbitrary};
 
@@ -449,9 +450,10 @@ mod test {
     fn clear() {
         let mut db = Store::open(":memory:").unwrap();
         let repo = arbitrary::r#gen::<RepoId>(1);
-        let old = arbitrary::oid();
+        let format = repo.object_format();
+        let old = arbitrary::oid(format);
         let time = LocalTime::from_millis(32188142);
-        let master = arbitrary::oid();
+        let master = arbitrary::oid(format);
 
         for i in 0..3 {
             let update = RefUpdate::Updated {
@@ -471,9 +473,10 @@ mod test {
     #[test]
     fn counts_by_repo() {
         let mut db = Store::open(":memory:").unwrap();
-        let repo1 = arbitrary::r#gen::<RepoId>(1);
-        let repo2 = arbitrary::r#gen::<RepoId>(1);
-        let oid = arbitrary::oid();
+        let format = arbitrary::r#gen::<ObjectFormat>(1);
+        let repo1 = RepoId::from(arbitrary::oid(format));
+        let repo2 = RepoId::from(arbitrary::oid(format));
+        let oid = arbitrary::oid(format);
         let time = LocalTime::from_millis(32188142);
 
         let update1 = RefUpdate::Created {
@@ -505,9 +508,10 @@ mod test {
     #[test]
     fn branch_notifications() {
         let repo = arbitrary::r#gen::<RepoId>(1);
-        let old = arbitrary::oid();
-        let master = arbitrary::oid();
-        let other = arbitrary::oid();
+        let format = repo.object_format();
+        let old = arbitrary::oid(format);
+        let master = arbitrary::oid(format);
+        let other = arbitrary::oid(format);
         let time1 = LocalTime::from_millis(32188142);
         let time2 = LocalTime::from_millis(32189874);
         let time3 = LocalTime::from_millis(32189879);
@@ -583,7 +587,8 @@ mod test {
     #[test]
     fn notification_status() {
         let repo = arbitrary::r#gen::<RepoId>(1);
-        let oid = arbitrary::oid();
+        let format = repo.object_format();
+        let oid = arbitrary::oid(format);
         let time = LocalTime::from_millis(32188142);
         let mut db = Store::open(":memory:").unwrap();
 
@@ -626,9 +631,10 @@ mod test {
     #[test]
     fn duplicate_notifications() {
         let repo = arbitrary::r#gen::<RepoId>(1);
-        let old = arbitrary::oid();
-        let master1 = arbitrary::oid();
-        let master2 = arbitrary::oid();
+        let format = repo.object_format();
+        let old = arbitrary::oid(format);
+        let master1 = arbitrary::oid(format);
+        let master2 = arbitrary::oid(format);
         let time1 = LocalTime::from_millis(32188142);
         let time2 = LocalTime::from_millis(32189874);
         let mut db = Store::open(":memory:").unwrap();
@@ -674,8 +680,9 @@ mod test {
     #[test]
     fn cob_notifications() {
         let repo = arbitrary::r#gen::<RepoId>(1);
-        let old = arbitrary::oid();
-        let new = arbitrary::oid();
+        let format = repo.object_format();
+        let old = arbitrary::oid(format);
+        let new = arbitrary::oid(format);
         let timestamp = LocalTime::from_millis(32189874);
         let nid: NodeId = "z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi"
             .parse()

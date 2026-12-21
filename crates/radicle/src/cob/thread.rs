@@ -635,6 +635,7 @@ pub fn unresolve<T>(
 mod tests {
     use pretty_assertions::assert_eq;
     use qcheck_macros::quickcheck;
+    use radicle_oid::ObjectFormat;
 
     use super::*;
     use crate as radicle;
@@ -650,24 +651,35 @@ mod tests {
     /// An extension trait that provides convenience methods for handling thread operations.
     trait SignerThreadOpExt: SignerOpExt {
         /// Create a new comment.
-        fn comment(&mut self, body: &str, reply_to: Option<CommentId>) -> Op<Action> {
-            self.op::<Thread>([Action::Comment {
-                body: String::from(body),
-                reply_to,
-            }])
+        fn comment(
+            &mut self,
+            body: &str,
+            reply_to: Option<CommentId>,
+            format: ObjectFormat,
+        ) -> Op<Action> {
+            self.op::<Thread>(
+                [Action::Comment {
+                    body: String::from(body),
+                    reply_to,
+                }],
+                format,
+            )
         }
 
         /// Create a new redaction.
         fn redact(&mut self, id: CommentId) -> Op<Action> {
-            self.op::<Thread>([Action::Redact { id }])
+            self.op::<Thread>([Action::Redact { id }], id.object_format())
         }
 
         /// Edit a comment.
         fn edit(&mut self, id: CommentId, body: &str) -> Op<Action> {
-            self.op::<Thread>([Action::Edit {
-                id,
-                body: body.to_owned(),
-            }])
+            self.op::<Thread>(
+                [Action::Edit {
+                    id,
+                    body: body.to_owned(),
+                }],
+                id.object_format(),
+            )
         }
     }
 
@@ -679,9 +691,9 @@ mod tests {
         let repo = r#gen::<MockRepository>(1);
         let mut alice = signer;
 
-        let a0 = alice.comment("First comment", None);
-        let a1 = alice.comment("Second comment", Some(a0.id()));
-        let a2 = alice.comment("Third comment", Some(a0.id()));
+        let a0 = alice.comment("First comment", None, repo.object_format());
+        let a1 = alice.comment("Second comment", Some(a0.id()), repo.object_format());
+        let a2 = alice.comment("Third comment", Some(a0.id()), repo.object_format());
 
         let mut thread = Thread::from_ops([a0, a1.clone(), a2], &repo).unwrap();
         assert_eq!(thread.comments().count(), 3);
@@ -703,7 +715,7 @@ mod tests {
         let mut alice = SigningKey::mock(49);
         let repo = r#gen::<MockRepository>(1);
 
-        let c0 = alice.comment("Hello world!", None);
+        let c0 = alice.comment("Hello world!", None, repo.object_format());
         let c1 = alice.edit(c0.id(), "Goodbye world.");
         let c2 = alice.edit(c0.id(), "Goodbye world!");
 
@@ -731,13 +743,13 @@ mod tests {
         let mut alice = SigningKey::mock(49);
         let repo = r#gen::<MockRepository>(1);
 
-        let comment_1 = alice.comment("First", None);
-        let comment_2 = alice.comment("Second", None);
+        let comment_1 = alice.comment("First", None, repo.object_format());
+        let comment_2 = alice.comment("Second", None, repo.object_format());
         let mut thread = Thread::from_ops([comment_1.clone(), comment_2.clone()], &repo).unwrap();
 
         // Note that the same `operation` is used to resolve *both*
         // `comment_1` and `comment_2`.
-        let operation = arbitrary::entry_id();
+        let operation = arbitrary::entry_id(repo.object_format());
 
         resolve(&mut thread, operation, comment_1.id()).unwrap();
         resolve(&mut thread, operation, comment_2.id()).unwrap();
@@ -755,7 +767,7 @@ mod tests {
 
         // Note that the same `operation` is used to unresolve *both*
         // `comment_1` and `comment_2`.
-        let operation = arbitrary::entry_id();
+        let operation = arbitrary::entry_id(repo.object_format());
 
         unresolve(&mut thread, operation, comment_1.id()).unwrap();
         unresolve(&mut thread, operation, comment_2.id()).unwrap();
@@ -778,6 +790,7 @@ mod tests {
         let bob = SigningKey::mock(103);
         let eve = SigningKey::mock(104);
         let repo = r#gen::<MockRepository>(1);
+        let format = repo.object_format();
         let time = env::local_time();
 
         let mut a = test::history::<Thread>(
@@ -787,6 +800,7 @@ mod tests {
             }],
             time.into(),
             &alice,
+            format,
         );
         a.comment("Alice comment", Some(*a.root().id()), &alice);
 
@@ -843,9 +857,9 @@ mod tests {
     #[test]
     fn duplicate_comments() {
         let repo = r#gen::<MockRepository>(1);
+        let format = repo.object_format();
         let alice = SigningKey::mock(94);
         let bob = SigningKey::mock(103);
-        let _eve = SigningKey::mock(104);
         let time = env::local_time();
 
         let mut a = test::history::<Thread>(
@@ -855,6 +869,7 @@ mod tests {
             }],
             time.into(),
             &alice,
+            format,
         );
         let mut b = a.clone();
 
@@ -888,9 +903,9 @@ mod tests {
     #[quickcheck]
     fn prop_ordering(timestamp: u64) {
         let repo = r#gen::<MockRepository>(1);
+        let format = repo.object_format();
         let alice = SigningKey::mock(94);
         let bob = SigningKey::mock(103);
-        let _eve = SigningKey::mock(104);
         let timestamp = Timestamp::from_secs(timestamp);
 
         let h0 = test::history::<Thread>(
@@ -900,6 +915,7 @@ mod tests {
             }],
             timestamp,
             &alice,
+            format,
         );
         let mut h1 = h0.clone();
         let mut h2 = h0.clone();
@@ -948,9 +964,10 @@ mod tests {
     #[test]
     fn comment_redact_missing() {
         let repo = r#gen::<MockRepository>(1);
+        let format = repo.object_format();
         let mut alice = SigningKey::mock(94);
         let mut t = Thread::default();
-        let id = arbitrary::entry_id();
+        let id = arbitrary::entry_id(format);
 
         t.op(alice.redact(id), [], &repo).unwrap_err();
     }
@@ -958,9 +975,10 @@ mod tests {
     #[test]
     fn comment_edit_missing() {
         let repo = r#gen::<MockRepository>(1);
+        let format = repo.object_format();
         let mut alice = SigningKey::mock(94);
         let mut t = Thread::default();
-        let id = arbitrary::entry_id();
+        let id = arbitrary::entry_id(format);
 
         t.op(alice.edit(id, "Edited"), [], &repo).unwrap_err();
     }
@@ -970,7 +988,7 @@ mod tests {
         let repo = r#gen::<MockRepository>(1);
         let mut alice = SigningKey::mock(94);
 
-        let a1 = alice.comment("Hi", None);
+        let a1 = alice.comment("Hi", None, repo.object_format());
         let a2 = alice.redact(a1.id);
         let a3 = alice.edit(a1.id, "Edited");
 
