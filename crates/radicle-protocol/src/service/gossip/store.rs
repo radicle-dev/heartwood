@@ -31,6 +31,56 @@ pub enum Error {
 /// Unique announcement identifier.
 pub type AnnouncementId = u64;
 
+/// Maximum number of stored messages examined in one replay step.
+pub const REPLAY_BATCH_SIZE: usize = 128;
+
+/// Position in replay order. Multiple repositories can have the same timestamp,
+/// announcer and type, so include SQLite's implicit index tie-breaker.
+#[derive(Clone, Debug)]
+pub struct Cursor {
+    time: Timestamp,
+    node: String,
+    kind: String,
+    id: i64,
+}
+
+impl Cursor {
+    #[must_use]
+    pub fn new(time: Timestamp) -> Self {
+        Self {
+            time,
+            node: String::new(),
+            kind: String::new(),
+            id: 0,
+        }
+    }
+
+    fn rows<'a>(
+        &self,
+        db: &'a Database,
+        until: Timestamp,
+    ) -> Result<sql::CursorWithOwnership<'a>, Error> {
+        let mut stmt = db.prepare(
+            "SELECT rowid, node, repo, type, message, signature, timestamp
+             FROM announcements
+             WHERE (timestamp, node, type, rowid) > (?1, ?2, ?3, ?4) AND timestamp < ?5
+             ORDER BY timestamp, node, type, rowid",
+        )?;
+        stmt.bind((1, &self.time))?;
+        stmt.bind((2, self.node.as_str()))?;
+        stmt.bind((3, self.kind.as_str()))?;
+        stmt.bind((4, self.id))?;
+        stmt.bind((5, &until))?;
+        Ok(stmt.into_iter())
+    }
+}
+
+/// A page can be empty even when there are more rows to examine.
+pub struct Page {
+    pub entries: Vec<Result<Announcement, Error>>,
+    pub next: Option<Cursor>,
+}
+
 /// A database that has access to historical gossip messages.
 /// Keeps track of the latest received gossip messages for each node.
 /// Grows linearly with the number of nodes on the network.
@@ -58,6 +108,9 @@ pub trait Store {
 
     /// Return messages that should be relayed.
     fn relays(&mut self, now: Timestamp) -> Result<Vec<(AnnouncementId, Announcement)>, Error>;
+
+    /// Scan a bounded number of rows, including those rejected by the filter.
+    fn page(&self, filter: &Filter, cursor: Cursor, until: Timestamp) -> Result<Page, Error>;
 
     /// Get all the latest gossip messages of all nodes, filtered by inventory filter and
     /// announcement timestamps.
@@ -233,22 +286,38 @@ impl Store for Database {
         Ok(rows)
     }
 
+    fn page(&self, filter: &Filter, cursor: Cursor, until: Timestamp) -> Result<Page, Error> {
+        let mut entries = Vec::new();
+        let mut next = None;
+        for (i, row) in cursor
+            .rows(self, until)?
+            .take(REPLAY_BATCH_SIZE)
+            .enumerate()
+        {
+            let row = row?;
+            if i + 1 == REPLAY_BATCH_SIZE {
+                next = Some(Cursor {
+                    time: row.try_read("timestamp")?,
+                    node: row.try_read::<&str, _>("node")?.to_owned(),
+                    kind: row.try_read::<&str, _>("type")?.to_owned(),
+                    id: row.try_read("rowid")?,
+                });
+            }
+            if let Some(entry) = parse::filtered(row, filter).transpose() {
+                entries.push(entry);
+            }
+        }
+        Ok(Page { entries, next })
+    }
+
     fn filtered<'a>(
         &'a self,
         filter: &'a Filter,
         from: Timestamp,
         to: Timestamp,
     ) -> Result<Box<dyn Iterator<Item = Result<Announcement, Error>> + 'a>, Error> {
-        let mut stmt = self.db.prepare(
-            "SELECT rowid, node, repo, type, message, signature, timestamp
-             FROM announcements
-             WHERE timestamp >= ?1 and timestamp < ?2
-             ORDER BY timestamp, node, type",
-        )?;
-        stmt.bind((1, &from))?;
-        stmt.bind((2, &to))?;
-
-        Ok(Box::new(stmt.into_iter().filter_map(move |row| {
+        let rows = Cursor::new(from).rows(self, to)?;
+        Ok(Box::new(rows.filter_map(move |row| {
             row.map_err(Error::from)
                 .and_then(|row| parse::filtered(row, filter))
                 .transpose()
@@ -597,6 +666,41 @@ mod test {
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(history, vec![inv]);
+    }
+
+    #[test]
+    fn replay_resumes_after_filtered_rows_with_identical_sort_keys() {
+        let mut db = Database::memory().unwrap();
+        let key = SigningKey::mock(100);
+        let count = REPLAY_BATCH_SIZE + 1;
+        let mut expected = Vec::new();
+        for rid in arbitrary::set::<RepoId>(count..=count) {
+            let ann = AnnouncementMessage::Refs(RefsAnnouncement {
+                rid,
+                refs: BoundedVec::new(),
+                timestamp: Timestamp::MIN,
+            })
+            .signed(&key);
+            db.announced(&ann.node, &ann).unwrap();
+            expected.push(ann);
+        }
+        let first = db
+            .page(
+                &Filter::empty(),
+                Cursor::new(Timestamp::MIN),
+                Timestamp::MAX,
+            )
+            .unwrap();
+        assert!(first.entries.is_empty());
+        let next = db
+            .page(&Filter::default(), first.next.unwrap(), Timestamp::MAX)
+            .unwrap();
+        assert!(next.next.is_none());
+        assert_eq!(next.entries.len(), 1);
+        assert_eq!(
+            next.entries.first().unwrap().as_ref().unwrap(),
+            expected.last().unwrap()
+        );
     }
 
     #[test]
