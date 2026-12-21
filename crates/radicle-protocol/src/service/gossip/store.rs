@@ -20,6 +20,9 @@ pub enum Error {
     /// An Internal error.
     #[error("internal error: {0}")]
     Internal(#[from] sql::Error),
+    #[cfg(feature = "unstable-sha256")]
+    #[error(transparent)]
+    Routing(#[from] radicle::node::routing::Error),
     /// Unit overflow.
     #[error("unit overflow:: {0}")]
     UnitOverflow(#[from] TryFromIntError),
@@ -45,6 +48,10 @@ pub trait Store {
         nid: &NodeId,
         ann: &Announcement,
     ) -> Result<Option<AnnouncementId>, Error>;
+
+    /// Apply SHA-256 routes from inventories cached by a SHA-1-only build.
+    #[cfg(feature = "unstable-sha256")]
+    fn reconcile_sha256(&mut self, local: &NodeId) -> Result<(), Error>;
 
     /// Set whether or not a message should be relayed.
     fn set_relay(&mut self, id: AnnouncementId, relay: RelayStatus) -> Result<(), Error>;
@@ -94,10 +101,10 @@ impl Store for Database {
         ann: &Announcement,
     ) -> Result<Option<AnnouncementId>, Error> {
         let mut stmt = self.db.prepare(
-            "INSERT INTO `announcements` (node, repo, type, message, signature, timestamp)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO `announcements` (node, repo, type, message, signature, timestamp, sha256_pending)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT DO UPDATE
-             SET message = ?4, signature = ?5, timestamp = ?6
+             SET message = ?4, signature = ?5, timestamp = ?6, sha256_pending = ?7
              WHERE timestamp < ?6
              RETURNING rowid",
         )?;
@@ -122,6 +129,10 @@ impl Store for Database {
         }
         stmt.bind((5, sql::Value::Binary(ann.signature.to_vec())))?;
         stmt.bind((6, &ann.message.timestamp()))?;
+        // A SHA-1-only inventory can also withdraw previously known SHA-256 routes.
+        let pending = !cfg!(feature = "unstable-sha256")
+            && matches!(ann.message, AnnouncementMessage::Inventory(_));
+        stmt.bind((7, i64::from(pending)))?;
 
         if let Some(row) = stmt.into_iter().next() {
             let row = row?;
@@ -131,6 +142,60 @@ impl Store for Database {
         } else {
             Ok(None)
         }
+    }
+
+    #[cfg(feature = "unstable-sha256")]
+    fn reconcile_sha256(&mut self, local: &NodeId) -> Result<(), Error> {
+        use radicle::git::ObjectFormat;
+        use radicle::node::routing::Store as _;
+        use std::collections::BTreeSet;
+
+        // Only restore routes for known peers. Local routes come from storage.
+        // Stream the cache instead of loading the whole network into memory.
+        let db = self.clone();
+        let mut stmt = db.prepare(
+            "SELECT node, message FROM announcements
+             JOIN nodes ON nodes.id = announcements.node
+             WHERE sha256_pending = 1 AND node <> ?",
+        )?;
+        stmt.bind((1, local))?;
+        for row in stmt.into_iter() {
+            let row = row?;
+            let node = row.try_read::<NodeId, _>("node")?;
+            let inventory = match row.try_read::<InventoryAnnouncement, _>("message") {
+                Ok(inventory) => inventory,
+                Err(err) => {
+                    log::warn!("Skipping unreadable cached inventory from {node}: {err}");
+                    continue;
+                }
+            };
+            let included = inventory
+                .inventory
+                .iter()
+                .filter(|id| id.object_format() == ObjectFormat::Sha256)
+                .copied()
+                .collect::<BTreeSet<_>>();
+            let mut removed = Vec::new();
+            for id in self.get_inventory(&node)? {
+                if id.object_format() == ObjectFormat::Sha256
+                    && !included.contains(&id)
+                    // A more recent refs announcement can establish a new route.
+                    && self.entry(&id, &node)?.is_some_and(|t| t <= inventory.timestamp)
+                {
+                    removed.push(id);
+                }
+            }
+            if !removed.is_empty() {
+                self.remove_inventories(&removed, &node)?;
+            }
+            if !included.is_empty() {
+                self.add_inventory(&included, node, inventory.timestamp)?;
+            }
+        }
+        // Initialization runs before receiving gossip. Retrying after an
+        // interrupted reconciliation is safe because route updates are idempotent.
+        self.execute("UPDATE announcements SET sha256_pending = 0 WHERE sha256_pending = 1")?;
+        Ok(())
     }
 
     fn set_relay(&mut self, id: AnnouncementId, relay: RelayStatus) -> Result<(), Error> {
@@ -407,6 +472,78 @@ mod test {
     use radicle::crypto::SigningKey;
     use radicle::identity::RepoId;
     use radicle::test::arbitrary;
+
+    #[test]
+    fn pending_inventory_tracks_latest_message() {
+        let mut db = Database::memory().unwrap();
+        let key = SigningKey::mock(99);
+        for n in [1, 2] {
+            let inv = AnnouncementMessage::Inventory(crate::service::gossip::inventory(
+                Timestamp::EPOCH + n,
+                [],
+            ))
+            .signed(&key);
+            db.announced(&inv.node, &inv).unwrap().unwrap();
+            let pending = db
+                .prepare("SELECT sha256_pending FROM announcements")
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap()
+                .unwrap()
+                .read::<i64, _>(0);
+            assert_eq!(pending, i64::from(!cfg!(feature = "unstable-sha256")));
+            db.execute("UPDATE announcements SET sha256_pending = 1 - sha256_pending")
+                .unwrap();
+        }
+    }
+
+    #[cfg(feature = "unstable-sha256")]
+    #[test]
+    fn reconcile_cached_inventory_once() {
+        use radicle::git::Oid;
+        use radicle::node::routing::Store as _;
+        use radicle::node::{Alias, Features, UserAgent};
+
+        let key = SigningKey::mock(99);
+        let local = arbitrary::r#gen::<NodeId>(1);
+        let sha1 = RepoId::from(Oid::ZERO_SHA1);
+        let added = RepoId::from(Oid::Sha256([1; 32]));
+        let removed = RepoId::from(Oid::Sha256([2; 32]));
+        let newer = RepoId::from(Oid::Sha256([3; 32]));
+        let timestamp = Timestamp::EPOCH + 10;
+        let inv =
+            AnnouncementMessage::Inventory(crate::service::gossip::inventory(timestamp, [added]))
+                .signed(&key);
+        let peer = inv.node;
+        let mut db = Database::memory()
+            .unwrap()
+            .init(
+                &peer,
+                Features::default(),
+                &Alias::new("alice"),
+                &UserAgent::default(),
+                timestamp,
+                [],
+            )
+            .unwrap();
+        db.add_inventory([&sha1, &removed], peer, timestamp - 1)
+            .unwrap();
+        db.add_inventory([&newer], peer, timestamp + 1).unwrap();
+        db.announced(&peer, &inv).unwrap();
+        db.execute("UPDATE announcements SET sha256_pending = 1")
+            .unwrap();
+
+        db.reconcile_sha256(&local).unwrap();
+        assert_eq!(db.entry(&added, &peer).unwrap(), Some(timestamp));
+        assert_eq!(db.entry(&removed, &peer).unwrap(), None);
+        assert_eq!(db.entry(&newer, &peer).unwrap(), Some(timestamp + 1));
+        assert_eq!(db.entry(&sha1, &peer).unwrap(), Some(timestamp - 1));
+        // Pruned routes must not be restored on every startup.
+        db.remove_inventory(&added, &peer).unwrap();
+        db.reconcile_sha256(&local).unwrap();
+        assert_eq!(db.entry(&added, &peer).unwrap(), None);
+    }
 
     #[test]
     fn mixed_gossip_history() {

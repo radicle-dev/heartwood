@@ -41,6 +41,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("db/migrations/8.sql"),
     include_str!("db/migrations/9.sql"),
     include_str!("db/migrations/10.sql"),
+    include_str!("db/migrations/11.sql"),
 ];
 
 #[derive(Error, Debug)]
@@ -258,6 +259,26 @@ mod test {
         let v = db.bump().unwrap();
         assert_eq!(v, n + 2);
         assert_eq!(db.version().unwrap(), n + 2);
+    }
+
+    #[test]
+    fn migration_11_marks_only_cached_inventories() {
+        let db = Database::memory_up_to_migration(10).unwrap();
+        db.execute(
+            "INSERT INTO announcements (node, repo, type, message, signature, timestamp)
+             VALUES ('alice', '', 'inventory', x'01', x'02', 1),
+                    ('alice', '', 'node', x'03', x'04', 2),
+                    ('alice', 'repo', 'refs', x'05', x'06', 3)",
+        )
+        .unwrap();
+        migrate(&db).unwrap();
+        let pending = db
+            .prepare("SELECT type FROM announcements WHERE sha256_pending = 1")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.unwrap().read::<&str, _>("type").to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(pending, ["inventory"]);
     }
 
     mod migration_8 {

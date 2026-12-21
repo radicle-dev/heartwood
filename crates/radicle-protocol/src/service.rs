@@ -406,6 +406,9 @@ where
 
         self.clock = time;
         self.started_at = Some(time);
+        #[cfg(feature = "unstable-sha256")]
+        self.db.gossip_mut().reconcile_sha256(&nid)?;
+
         self.last_online_at = match self.db.gossip().last() {
             Ok(Some(last)) => Some(last.to_local_time()),
             Ok(None) => None,
