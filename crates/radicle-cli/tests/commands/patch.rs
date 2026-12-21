@@ -351,6 +351,7 @@ fn rad_patch_merge_unauthorized_branch() {
 
     bob.handle.seed(acme, Scope::All).unwrap();
     alice.connect(&bob).converge([&bob]);
+    alice.routes_to(&[(acme, bob.id)]);
 
     environment
         .formula("rad-patch-merge-unauthorized-branch")
