@@ -385,14 +385,10 @@ impl ToPretty for Copied {
     fn pretty<R: Repo>(
         &self,
         hi: &mut Highlighter,
-        _context: &Self::Context,
+        context: &Self::Context,
         repo: &R,
     ) -> Self::Output {
-        let header = FileHeader::Copied {
-            old_path: self.old_path.clone(),
-            new_path: self.old_path.clone(),
-        }
-        .pretty(hi, &self.diff.stats().copied(), repo);
+        let header = context.pretty(hi, &self.diff.stats().copied(), repo);
 
         term::VStack::default()
             .border(Some(term::colors::FAINT))
