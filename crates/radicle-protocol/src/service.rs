@@ -1865,6 +1865,7 @@ where
                     .filtered(&subscribe.filter, subscribe.since, subscribe.until)
                 {
                     Ok(anns) => {
+                        let mut visible = HashMap::new();
                         for ann in anns {
                             let ann = match ann {
                                 Ok(a) => a,
@@ -1873,29 +1874,24 @@ where
                                     continue;
                                 }
                             };
-                            // Don't send announcements authored by the remote, back to the remote.
-                            if ann.node == *remote {
+                            if ann.node == *remote || (!relay && ann.node != local) {
                                 continue;
                             }
-                            // Only send a `RefsAnnouncement` for repositories that are visible to
-                            // the peer. If we do not have the repository, we can not know whether
-                            // it should be visible to the peer or not, so we default to `false`.
+                            // Several nodes can announce the same repository. Check visibility
+                            // once for this subscription, defaulting to hidden on lookup failure.
                             if let AnnouncementMessage::Refs(RefsAnnouncement { rid, .. }) =
                                 &ann.message
-                                && !self
-                                    .storage
-                                    .get(*rid)
-                                    .ok()
-                                    .flatten()
-                                    .map(|doc| doc.is_visible_to(&(*remote).into()))
-                                    .unwrap_or(false)
+                                && !*visible.entry(*rid).or_insert_with(|| {
+                                    self.storage
+                                        .get(*rid)
+                                        .ok()
+                                        .flatten()
+                                        .is_some_and(|doc| doc.is_visible_to(&(*remote).into()))
+                                })
                             {
                                 continue;
                             }
-                            // Only send messages if we're a relay, or it's our own messages.
-                            if relay || ann.node == local {
-                                self.outbox.write(peer, ann.into());
-                            }
+                            self.outbox.write(peer, ann.into());
                         }
                     }
                     Err(e) => {
