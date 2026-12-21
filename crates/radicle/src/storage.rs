@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use nonempty::NonEmpty;
+use radicle_oid::ObjectFormat;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -136,6 +137,11 @@ impl SetHead {
 /// Repository error.
 #[derive(Error, Debug)]
 pub enum RepositoryError {
+    #[error("repository {rid} uses {actual} instead of {}", rid.object_format().name())]
+    ObjectFormat {
+        rid: RepoId,
+        actual: crate::git::raw::ObjectFormat,
+    },
     #[error(transparent)]
     Storage(Box<Error>),
     #[error(transparent)]
@@ -203,7 +209,8 @@ impl RepositoryError {
         match self {
             Self::Storage(e) => e.is_not_found(),
             Self::Git(e) => e.is_not_found(),
-            Self::Store(_)
+            Self::ObjectFormat { .. }
+            | Self::Store(_)
             | Self::Doc(_)
             | Self::Payload(_)
             | Self::Quorum(_)
@@ -701,6 +708,8 @@ pub trait ReadRepository: Sized + ValidateRepository {
 
     /// Get the merge base of two commits.
     fn merge_base(&self, left: &Oid, right: &Oid) -> Result<Oid, crate::git::raw::Error>;
+
+    fn object_format(&self) -> ObjectFormat;
 }
 
 /// Access the remotes of a repository.

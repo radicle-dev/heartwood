@@ -237,6 +237,13 @@ pub fn init_existing(
     profile: &profile::Profile,
 ) -> anyhow::Result<()> {
     let stored = profile.storage.repository(rid)?;
+    if working.object_format() != rid.object_format().into() {
+        bail!(
+            "working repository uses {} but project {rid} uses {}",
+            working.object_format(),
+            rid.object_format().name(),
+        );
+    }
     let url = radicle::git::Url::from(rid);
     let interactive = args.interactive();
 

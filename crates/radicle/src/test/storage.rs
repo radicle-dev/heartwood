@@ -142,7 +142,7 @@ pub struct MockRepository {
 impl MockRepository {
     #[must_use]
     pub fn new(id: RepoId, doc: Doc) -> Self {
-        let (blob, _) = doc.encode().unwrap();
+        let (blob, _) = doc.encode(id.object_format()).unwrap();
 
         Self {
             id,
@@ -353,6 +353,10 @@ impl ReadRepository for MockRepository {
 
     fn merge_base(&self, _left: &Oid, _right: &Oid) -> Result<Oid, crate::git::raw::Error> {
         todo!()
+    }
+
+    fn object_format(&self) -> radicle_oid::ObjectFormat {
+        self.id.object_format()
     }
 }
 

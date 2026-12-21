@@ -245,7 +245,9 @@ fn encoded<T: Cob>(
 /// The commit is not a revision of the repository identity.
 #[must_use]
 pub fn forge_identity(repo: &git::raw::Repository, doc: &crate::identity::Doc) -> Oid {
-    let (_, bytes) = doc.encode().unwrap();
+    let (_, bytes) = doc
+        .encode(repo.object_format().try_into().unwrap())
+        .unwrap();
     let blob = repo.blob(&bytes).unwrap();
     let mut embeds = repo.treebuilder(None).unwrap();
     embeds

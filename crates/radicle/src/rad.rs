@@ -30,6 +30,8 @@ pub static PATCHES_REFNAME: LazyLock<git::fmt::RefString> =
 
 #[derive(Error, Debug)]
 pub enum InitError {
+    #[error("unsupported Git object format: {0}")]
+    ObjectFormat(git::raw::ObjectFormat),
     #[error("doc: {0}")]
     Doc(#[from] DocError),
     #[error("repository: {0}")]
@@ -71,7 +73,9 @@ pub fn init(
     })?;
     let doc = identity::Doc::initial(proj, delegate, visibility);
 
-    let (project, identity) = Repository::init(&doc, storage, signer)?;
+    let format = repo.object_format();
+    let format = git::ObjectFormat::try_from(format).map_err(InitError::ObjectFormat)?;
+    let (project, identity) = Repository::init(&doc, storage, signer, format)?;
     let url = git::Url::from(project.id);
 
     match init_configure(repo, &project, &default_branch, &url, identity, signer) {
@@ -252,7 +256,10 @@ pub fn checkout<P: AsRef<Path>, S: storage::ReadStorage>(
     let doc = storage.get(proj)?.ok_or(CheckoutError::NotFound(proj))?;
 
     let mut opts = git::raw::RepositoryInitOptions::new();
-    opts.no_reinit(true).external_template(false).bare(bare);
+    opts.no_reinit(true)
+        .external_template(false)
+        .bare(bare)
+        .object_format(proj.object_format().into());
 
     if let Some(Ok(project)) = doc.project() {
         opts.description(project.description())?;
