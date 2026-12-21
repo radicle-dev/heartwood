@@ -158,10 +158,7 @@ impl Store for Database {
 
         let mut rows = stmt
             .into_iter()
-            .map(|row| {
-                let row = row?;
-                parse::announcement(row)
-            })
+            .filter_map(|row| parse::announcement(row).transpose())
             .collect::<Result<Vec<_>, _>>()?;
 
         // Nb. Manually sort by insertion order, because we can't use `ORDER BY` with `RETURNING`
@@ -188,12 +185,8 @@ impl Store for Database {
 
         Ok(Box::new(
             stmt.into_iter()
-                .map(|row| {
-                    let row = row?;
-                    let (_, ann) = parse::announcement(row)?;
-
-                    Ok(ann)
-                })
+                .filter_map(|row| parse::announcement(row).transpose())
+                .map(|result| result.map(|(_, ann)| ann))
                 .filter(|ann| match ann {
                     Ok(a) => a.matches(filter),
                     Err(_) => true,
@@ -341,14 +334,22 @@ impl TryFrom<&sql::Value> for GossipType {
 mod parse {
     use super::*;
 
-    pub fn announcement(mut row: sql::Row) -> Result<(AnnouncementId, Announcement), Error> {
+    pub fn announcement(
+        row: sql::Result<sql::Row>,
+    ) -> Result<Option<(AnnouncementId, Announcement)>, Error> {
+        let mut row = row?;
         let id = row.try_read::<i64, _>("rowid")? as AnnouncementId;
         let node = row.try_read::<NodeId, _>("node")?;
         let gt = row.try_read::<GossipType, _>("type")?;
         let message = match gt {
             GossipType::Refs => {
-                let ann = row.try_read::<RefsAnnouncement, _>("message")?;
-                AnnouncementMessage::Refs(ann)
+                let mut bytes = row.try_read::<&[u8], _>("message")?;
+                match RefsAnnouncement::decode(&mut bytes) {
+                    Ok(ann) => AnnouncementMessage::Refs(ann),
+                    #[cfg(not(feature = "unstable-sha256"))]
+                    Err(wire::Error::Invalid(wire::Invalid::UnsupportedRepoId)) => return Ok(None),
+                    Err(err) => return Err(sql::Error::from(err).into()),
+                }
             }
             GossipType::Inventory => {
                 let ann = row.try_read::<InventoryAnnouncement, _>("message")?;
@@ -385,14 +386,14 @@ mod parse {
 
         debug_assert_eq!(timestamp, message.timestamp());
 
-        Ok((
+        Ok(Some((
             id,
             Announcement {
                 node,
                 message,
                 signature,
             },
-        ))
+        )))
     }
 }
 
@@ -406,6 +407,54 @@ mod test {
     use radicle::crypto::SigningKey;
     use radicle::identity::RepoId;
     use radicle::test::arbitrary;
+
+    #[test]
+    fn mixed_gossip_history() {
+        let mut db = Database::memory().unwrap();
+        let key = SigningKey::mock(100);
+        let timestamp = Timestamp::EPOCH;
+        let refs = AnnouncementMessage::Refs(RefsAnnouncement {
+            rid: radicle::git::Oid::ZERO_SHA1.into(),
+            refs: BoundedVec::new(),
+            timestamp,
+        })
+        .signed(&key);
+        let nid = refs.node;
+        let id = db.announced(&nid, &refs).unwrap().unwrap();
+        let mut bytes = Vec::new();
+        [1u8; 32].as_slice().encode(&mut bytes);
+        0u16.encode(&mut bytes);
+        timestamp.encode(&mut bytes);
+        let mut stmt = db
+            .prepare("UPDATE announcements SET message = ? WHERE rowid = ?")
+            .unwrap();
+        stmt.bind((1, bytes.as_slice())).unwrap();
+        stmt.bind((2, id as i64)).unwrap();
+        stmt.next().unwrap();
+        drop(stmt);
+
+        let inv = AnnouncementMessage::Inventory(crate::service::gossip::inventory(timestamp, []))
+            .signed(&key);
+        let inv_id = db.announced(&nid, &inv).unwrap().unwrap();
+        db.set_relay(id, RelayStatus::Relay).unwrap();
+        db.set_relay(inv_id, RelayStatus::Relay).unwrap();
+        let messages = db.relays(timestamp).unwrap();
+        assert_eq!(
+            messages.len(),
+            if cfg!(feature = "unstable-sha256") {
+                2
+            } else {
+                1
+            }
+        );
+        assert!(messages.contains(&(inv_id, inv.clone())));
+        let history = db
+            .filtered(&Filter::empty(), timestamp, Timestamp::MAX)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(history, vec![inv]);
+    }
 
     #[test]
     fn announced() {
