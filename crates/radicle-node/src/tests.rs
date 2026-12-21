@@ -624,6 +624,62 @@ fn announcement_rebroadcast_inverted_range() {
 }
 
 #[test]
+fn subscription_replay_yields_between_pages() {
+    use protocol::service::gossip::{Store as _, store::REPLAY_BATCH_SIZE};
+
+    let mut amy = Peer::amy();
+    let bob = Peer::bob();
+    amy.wake();
+    amy.connect_from(&bob);
+    let timestamp = Timestamp::from(amy.local_time()) - 1000;
+    let mut expected = BTreeSet::new();
+    for i in 0..=REPLAY_BATCH_SIZE {
+        let ann = AnnouncementMessage::Inventory(InventoryAnnouncement {
+            inventory: BoundedVec::new().into(),
+            timestamp,
+        })
+        .signed(&SigningKey::mock(1000 + i));
+        amy.database_mut()
+            .gossip_mut()
+            .announced(&ann.node, &ann)
+            .unwrap();
+        expected.insert(Message::Announcement(ann));
+    }
+    let sub = Message::subscribe(Filter::default(), timestamp, timestamp + 1);
+    let ping = Message::Ping(Ping {
+        ponglen: 1,
+        zeroes: ZeroBytes::new(0),
+    });
+    amy.receive(*bob.nid(), sub.clone())
+        .receive(*bob.nid(), ping.clone());
+    let first = amy.messages(*bob.nid()).collect::<Vec<_>>();
+    assert_eq!(first.len(), REPLAY_BATCH_SIZE);
+    for msg in first {
+        assert!(expected.remove(&msg));
+    }
+    amy.wake();
+    assert!(amy.messages(*bob.nid()).next().is_none());
+    amy.elapse(REPLAY_INTERVAL);
+    let mut rest = amy.messages(*bob.nid());
+    assert_eq!(rest.next(), expected.pop_first());
+    assert_eq!(
+        rest.next(),
+        Some(Message::Pong {
+            zeroes: ZeroBytes::new(1)
+        })
+    );
+    assert!(rest.next().is_none());
+
+    // A replacement connection must not inherit the previous replay or pong.
+    amy.receive(*bob.nid(), sub).receive(*bob.nid(), ping);
+    amy.messages(*bob.nid()).for_each(drop);
+    amy.disconnected(*bob.nid(), Link::Inbound, &DisconnectReason::Command);
+    amy.connect_from(&bob);
+    amy.elapse(REPLAY_INTERVAL);
+    assert!(amy.messages(*bob.nid()).next().is_none());
+}
+
+#[test]
 fn subscribe_replays_updates_from_late_peer() {
     use protocol::service::gossip::Store as _;
 

@@ -106,6 +106,28 @@ impl PartialEq for QueuedFetch {
     }
 }
 
+/// A partially delivered subscription response.
+#[derive(Debug, Clone)]
+pub(super) struct Replay {
+    pub request: message::Subscribe,
+    pub cursor: super::gossip::store::Cursor,
+    pub resume: LocalTime,
+    pub pong: Option<message::ZeroBytes>,
+    pub replacement: Option<message::Subscribe>,
+}
+
+impl Replay {
+    pub fn new(request: message::Subscribe, now: LocalTime) -> Self {
+        Self {
+            cursor: super::gossip::store::Cursor::new(request.since),
+            request,
+            resume: now,
+            pong: None,
+            replacement: None,
+        }
+    }
+}
+
 /// A peer session. Each connected peer will have one session.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -122,6 +144,7 @@ pub struct Session {
     pub state: State,
     /// Peer subscription.
     pub subscribe: Option<message::Subscribe>,
+    pub(super) replay: Option<Box<Replay>>,
     /// Last time a message was received from the peer.
     pub last_active: LocalTime,
     /// Earliest timestamp of any announcement dropped by the rate limiter.
@@ -178,6 +201,7 @@ impl Session {
             state: State::Initial,
             link: Link::Outbound,
             subscribe: None,
+            replay: None,
             persistent,
             earliest_dropped: None,
             last_active: LocalTime::default(),
@@ -199,6 +223,7 @@ impl Session {
             },
             link: Link::Inbound,
             subscribe: None,
+            replay: None,
             persistent,
             earliest_dropped: None,
             last_active: time,
@@ -269,6 +294,8 @@ impl Session {
     pub fn to_connected(&mut self, since: LocalTime) {
         self.last_active = since;
         self.earliest_dropped = None;
+        self.replay = None;
+        self.subscribe = None;
 
         if let State::Connected { .. } = &self.state {
             log::debug!(target: "service", "Session {} is already in 'connected' state, resetting..", self.id);
@@ -284,6 +311,7 @@ impl Session {
     /// Move the session state to "disconnected". Returns any pending RID
     /// that was requested.
     pub fn to_disconnected(&mut self, since: LocalTime, retry_at: LocalTime) {
+        self.replay = None;
         self.state = State::Disconnected { since, retry_at };
     }
 

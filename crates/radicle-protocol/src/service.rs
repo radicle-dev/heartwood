@@ -77,6 +77,8 @@ use self::limiter::RateLimiter;
 use self::message::InventoryAnnouncement;
 use self::policy::NamespacesError;
 
+/// Yield to the reactor between pages of historical gossip.
+pub const REPLAY_INTERVAL: LocalDuration = LocalDuration::from_millis(100);
 /// How often to run the "idle" task.
 pub const IDLE_INTERVAL: LocalDuration = LocalDuration::from_secs(30);
 /// How often to run the "gossip" task.
@@ -749,6 +751,15 @@ where
             now - self.started_at.expect("Service::wake: service must be initialized")
         );
 
+        let ready = self
+            .sessions
+            .connected()
+            .filter(|(_, s)| s.replay.as_ref().is_some_and(|r| r.resume <= now))
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>();
+        for remote in ready {
+            self.replay_page(&remote);
+        }
         if now - self.last_idle >= IDLE_INTERVAL {
             trace!(target: "service", "Running 'idle' task…");
 
@@ -1790,8 +1801,6 @@ where
         remote: &NodeId,
         message: Message,
     ) -> Result<(), session::Error> {
-        let local = *self.nid();
-        let relay = self.config.is_relay();
         let Some(peer) = self.sessions.get_mut(remote) else {
             debug!(target: "service", "Session not found for {remote}");
             return Ok(());
@@ -1869,47 +1878,15 @@ where
                 }
             }
             Message::Subscribe(subscribe) => {
-                // Filter announcements by interest.
-                match self
-                    .db
-                    .gossip()
-                    .filtered(&subscribe.filter, subscribe.since, subscribe.until)
-                {
-                    Ok(anns) => {
-                        let mut visible = HashMap::new();
-                        for ann in anns {
-                            let ann = match ann {
-                                Ok(a) => a,
-                                Err(e) => {
-                                    debug!(target: "service", "Failed to read gossip message from store: {e}");
-                                    continue;
-                                }
-                            };
-                            if ann.node == *remote || (!relay && ann.node != local) {
-                                continue;
-                            }
-                            // Several nodes can announce the same repository. Check visibility
-                            // once for this subscription, defaulting to hidden on lookup failure.
-                            if let AnnouncementMessage::Refs(RefsAnnouncement { rid, .. }) =
-                                &ann.message
-                                && !*visible.entry(*rid).or_insert_with(|| {
-                                    self.storage
-                                        .get(*rid)
-                                        .ok()
-                                        .flatten()
-                                        .is_some_and(|doc| doc.is_visible_to(&(*remote).into()))
-                                })
-                            {
-                                continue;
-                            }
-                            self.outbox.write(peer, ann.into());
-                        }
-                    }
-                    Err(e) => {
-                        warn!(target: "service", "Failed to query gossip messages from store: {e}");
-                    }
+                // Install the live filter immediately. While draining an older request,
+                // remember only the latest replacement to bound per-peer state.
+                peer.subscribe = Some(subscribe.clone());
+                if let Some(replay) = &mut peer.replay {
+                    replay.replacement = Some(subscribe);
+                } else {
+                    peer.replay = Some(Box::new(session::Replay::new(subscribe, self.clock)));
+                    self.replay_page(remote);
                 }
-                peer.subscribe = Some(subscribe);
             }
             Message::Info(info) => {
                 self.handle_info(*remote, &info)?;
@@ -1919,12 +1896,13 @@ where
                 if ponglen > Ping::MAX_PONG_ZEROES {
                     return Ok(());
                 }
-                self.outbox.write(
-                    peer,
-                    Message::Pong {
-                        zeroes: ZeroBytes::new(ponglen),
-                    },
-                );
+                let zeroes = ZeroBytes::new(ponglen);
+                if let Some(replay) = &mut peer.replay {
+                    // A keepalive response must not overtake the subscription response.
+                    replay.pong = Some(zeroes);
+                } else {
+                    self.outbox.write(peer, Message::Pong { zeroes });
+                }
             }
             Message::Pong { zeroes } => {
                 if let Some((ping, latencies, connected_at)) = connected
@@ -1956,6 +1934,71 @@ where
             }
         }
         Ok(())
+    }
+
+    /// Deliver one page and release the database reader before yielding.
+    fn replay_page(&mut self, remote: &NodeId) {
+        let local = *self.nid();
+        let relay = self.config.is_relay();
+        let Some(peer) = self.sessions.get_mut(remote) else {
+            return;
+        };
+        let Some(mut replay) = peer.replay.take() else {
+            return;
+        };
+        let page =
+            match self
+                .db
+                .gossip()
+                .page(&replay.request.filter, replay.cursor, replay.request.until)
+            {
+                Ok(page) => page,
+                Err(e) => {
+                    warn!(target: "service", "Failed to query gossip messages from store: {e}");
+                    return;
+                }
+            };
+        let mut visible = HashMap::new();
+        for ann in page.entries {
+            let ann = match ann {
+                Ok(a) => a,
+                Err(e) => {
+                    debug!(target: "service", "Failed to read gossip message from store: {e}");
+                    continue;
+                }
+            };
+            if ann.node == *remote || (!relay && ann.node != local) {
+                continue;
+            }
+            // Several nodes can announce the same repository. Check visibility
+            // once per page, defaulting to hidden on lookup failure.
+            if let AnnouncementMessage::Refs(RefsAnnouncement { rid, .. }) = &ann.message
+                && !*visible.entry(*rid).or_insert_with(|| {
+                    self.storage
+                        .get(*rid)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|doc| doc.is_visible_to(&(*remote).into()))
+                })
+            {
+                continue;
+            }
+            self.outbox.write(peer, ann.into());
+        }
+        if let Some(next) = page.next {
+            replay.cursor = next;
+        } else if let Some(request) = replay.replacement.take() {
+            replay.cursor = gossip::store::Cursor::new(request.since);
+            replay.request = request;
+        } else {
+            if let Some(zeroes) = replay.pong {
+                self.outbox.write(peer, Message::Pong { zeroes });
+            }
+            return;
+        }
+        replay.resume = self.clock + REPLAY_INTERVAL;
+        peer.replay = Some(replay);
+        self.outbox.wakeup(REPLAY_INTERVAL);
     }
 
     /// A convenient method to check if we should fetch from a `RefsAnnouncement` with `scope`.
