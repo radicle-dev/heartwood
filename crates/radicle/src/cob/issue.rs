@@ -16,6 +16,7 @@ use crate::cob::store::{Cob, CobAction};
 use crate::cob::thread::{Comment, CommentId, Thread};
 use crate::cob::{ActorId, Embed, EntryId, ObjectId, TypeName, op, store};
 use crate::cob::{TitleError, thread};
+use crate::git;
 use crate::node::NodeId;
 use crate::prelude::{Did, Doc, ReadRepository, RepoId};
 use crate::storage;
@@ -45,6 +46,8 @@ impl<'a> IssueStream<'a> {
 /// Error updating or creating issues.
 #[derive(Error, Debug)]
 pub enum Error {
+    #[error(transparent)]
+    ObjectFormat(#[from] op::ObjectFormatMismatch),
     /// Error loading the identity document.
     #[error("identity doc failed to load: {0}")]
     Doc(#[from] IdentityDocError),
@@ -166,6 +169,7 @@ impl store::Cob for Issue {
     type Error = Error;
 
     fn from_root<R: ReadRepository>(op: Op, repo: &R) -> Result<Self, Self::Error> {
+        op.validate_object_format(repo.object_format())?;
         let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
         let mut actions = op.actions.into_iter();
         let Some(Action::Comment {
@@ -204,6 +208,7 @@ impl store::Cob for Issue {
         concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
+        op.validate_object_format(repo.object_format())?;
         let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
         let concurrent = concurrent.into_iter().collect::<Vec<_>>();
 
@@ -936,6 +941,19 @@ pub enum Action {
 }
 
 impl CobAction for Action {
+    fn try_for_each_oid<E>(&self, check: impl Fn(&git::Oid) -> Result<(), E>) -> Result<(), E> {
+        match self {
+            Self::Comment { reply_to, .. } => reply_to.iter().try_for_each(check),
+            Self::CommentEdit { id, .. }
+            | Self::CommentRedact { id }
+            | Self::CommentReact { id, .. } => check(id),
+            Self::Assign { .. }
+            | Self::Edit { .. }
+            | Self::Lifecycle { .. }
+            | Self::Label { .. } => Ok(()),
+        }
+    }
+
     fn produces_identifier(&self) -> bool {
         matches!(self, Self::Comment { .. })
     }

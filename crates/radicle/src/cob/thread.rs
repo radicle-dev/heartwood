@@ -22,6 +22,8 @@ pub static TYPENAME: LazyLock<cob::TypeName> =
 /// Error applying an operation onto a state.
 #[derive(Error, Debug)]
 pub enum Error {
+    #[error(transparent)]
+    ObjectFormat(#[from] op::ObjectFormatMismatch),
     /// Causal dependency missing.
     ///
     /// This error indicates that the operations are not being applied
@@ -276,6 +278,13 @@ pub enum Action {
 }
 
 impl cob::store::CobAction for Action {
+    fn try_for_each_oid<E>(&self, check: impl Fn(&git::Oid) -> Result<(), E>) -> Result<(), E> {
+        match self {
+            Self::Comment { reply_to, .. } => reply_to.iter().try_for_each(check),
+            Self::Edit { id, .. } | Self::Redact { id } | Self::React { to: id, .. } => check(id),
+        }
+    }
+
     fn produces_identifier(&self) -> bool {
         matches!(self, Self::Comment { .. })
     }
@@ -429,6 +438,7 @@ impl cob::store::Cob for Thread {
     type Error = Error;
 
     fn from_root<R: ReadRepository>(op: Op<Action>, repo: &R) -> Result<Self, Self::Error> {
+        op.validate_object_format(repo.object_format())?;
         let author = op.author;
         let entry = op.id;
         let timestamp = op.timestamp;
@@ -466,6 +476,7 @@ impl cob::store::Cob for Thread {
         concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
+        op.validate_object_format(repo.object_format())?;
         let identity = op.identity.ok_or(Error::MissingIdentity)?;
         let concurrent = concurrent.into_iter().collect::<Vec<_>>();
         for action in op.actions {

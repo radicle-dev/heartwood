@@ -147,6 +147,8 @@ pub type RevisionIx = usize;
 /// Error applying an operation onto a state.
 #[derive(Debug, Error)]
 pub enum Error {
+    #[error(transparent)]
+    ObjectFormat(#[from] op::ObjectFormatMismatch),
     /// Causal dependency missing.
     ///
     /// This error indicates that the operations are not being applied
@@ -380,6 +382,85 @@ pub enum Action {
 }
 
 impl CobAction for Action {
+    fn try_for_each_oid<E>(&self, check: impl Fn(&git::Oid) -> Result<(), E>) -> Result<(), E> {
+        let check_location = |location: &Option<CodeLocation>| {
+            location.iter().try_for_each(|loc| check(&loc.commit))
+        };
+        match self {
+            Self::Edit { .. }
+            | Self::Label { .. }
+            | Self::Lifecycle { .. }
+            | Self::Assign { .. } => Ok(()),
+            Self::Revision {
+                base,
+                oid,
+                resolves,
+                ..
+            } => {
+                check(base)?;
+                check(oid)?;
+                for (review, comment) in resolves {
+                    check(review)?;
+                    check(comment)?;
+                }
+                Ok(())
+            }
+            Self::Merge { revision, commit } => {
+                check(revision)?;
+                check(commit)
+            }
+            Self::Review { revision, .. }
+            | Self::RevisionEdit { revision, .. }
+            | Self::RevisionRedact { revision } => check(revision),
+            Self::ReviewRedact { review } | Self::ReviewReact { review, .. } => check(review),
+            Self::ReviewEdit(edit) => check(edit.review_id()),
+            Self::ReviewComment {
+                review: ReviewId(id),
+                location,
+                reply_to,
+                ..
+            }
+            | Self::RevisionComment {
+                revision: RevisionId(id),
+                location,
+                reply_to,
+                ..
+            } => {
+                check(id)?;
+                check_location(location)?;
+                reply_to.iter().try_for_each(check)
+            }
+            Self::RevisionReact {
+                revision, location, ..
+            } => {
+                check(revision)?;
+                check_location(location)
+            }
+            Self::ReviewCommentEdit {
+                review, comment, ..
+            }
+            | Self::ReviewCommentRedact { review, comment }
+            | Self::ReviewCommentReact {
+                review, comment, ..
+            }
+            | Self::ReviewCommentResolve { review, comment }
+            | Self::ReviewCommentUnresolve { review, comment } => {
+                check(review)?;
+                check(comment)
+            }
+            Self::RevisionCommentEdit {
+                revision, comment, ..
+            }
+            | Self::RevisionCommentRedact { revision, comment }
+            | Self::RevisionCommentReact {
+                revision, comment, ..
+            } => {
+                check(revision)?;
+                check(comment)
+            }
+        }
+    }
+
     fn parents(&self) -> Vec<git::Oid> {
         match self {
             Self::Revision { base, oid, .. } => {
@@ -1456,6 +1537,7 @@ impl store::Cob for Patch {
     type Error = Error;
 
     fn from_root<R: ReadRepository>(op: Op, repo: &R) -> Result<Self, Self::Error> {
+        op.validate_object_format(repo.object_format())?;
         let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
         let mut actions = op.actions.into_iter();
         let Some(Action::Revision {
@@ -1505,6 +1587,7 @@ impl store::Cob for Patch {
         concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
+        op.validate_object_format(repo.object_format())?;
         debug_assert!(!self.timeline.contains(&op.id));
         self.timeline.push(op.id);
 

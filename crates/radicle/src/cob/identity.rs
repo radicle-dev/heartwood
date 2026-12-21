@@ -98,6 +98,19 @@ pub enum Action {
 }
 
 impl CobAction for Action {
+    fn try_for_each_oid<E>(&self, check: impl Fn(&git::Oid) -> Result<(), E>) -> Result<(), E> {
+        match self {
+            Self::Revision { blob, parent, .. } => {
+                check(blob)?;
+                parent.iter().try_for_each(check)
+            }
+            Self::RevisionEdit { revision, .. }
+            | Self::RevisionAccept { revision, .. }
+            | Self::RevisionReject { revision }
+            | Self::RevisionRedact { revision } => check(revision),
+        }
+    }
+
     fn produces_identifier(&self) -> bool {
         matches!(self, Self::Revision { .. })
     }
@@ -107,6 +120,8 @@ impl CobAction for Action {
 #[non_exhaustive]
 #[derive(Error, Debug)]
 pub enum ApplyError {
+    #[error(transparent)]
+    ObjectFormat(#[from] op::ObjectFormatMismatch),
     /// Causal dependency missing.
     ///
     /// This error indicates that the operations are not being applied
@@ -548,6 +563,7 @@ impl store::Cob for Identity {
     type Error = ApplyError;
 
     fn from_root<R: ReadRepository>(op: Op, repo: &R) -> Result<Self, Self::Error> {
+        op.validate_object_format(repo.object_format())?;
         let mut actions = op.actions.into_iter();
         let Some(Action::Revision {
             title,
@@ -615,6 +631,7 @@ impl store::Cob for Identity {
         concurrent: I,
         repo: &R,
     ) -> Result<(), ApplyError> {
+        op.validate_object_format(repo.object_format())?;
         let id = op.id;
         let concurrent = concurrent.into_iter().collect::<Vec<_>>();
 

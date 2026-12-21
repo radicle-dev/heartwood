@@ -90,7 +90,7 @@ use thiserror::Error;
 use serde_json::{Error as JsonError, Map, Value, from_slice, to_writer};
 
 use crate::cob::object::collaboration::Evaluate;
-use crate::cob::op::{Op as CobOp, OpEncodingError};
+use crate::cob::op::{ObjectFormatMismatch, Op as CobOp, OpEncodingError};
 use crate::cob::store::{Cob, CobAction};
 use crate::git::Oid;
 use crate::storage::ReadRepository;
@@ -110,6 +110,8 @@ impl Default for External {
 
 #[derive(Error, Debug)]
 pub enum Error {
+    #[error(transparent)]
+    ObjectFormat(#[from] ObjectFormatMismatch),
     #[error("op decoding failed: {0}")]
     Op(#[from] OpEncodingError),
     #[error("serde_json: {0}")]
@@ -148,8 +150,14 @@ impl External {
         &mut self,
         op: Op,
         concurrent: Vec<Op>,
-        _repo: &R,
+        repo: &R,
     ) -> Result<(), Error> {
+        let format = repo.object_format();
+        op.validate_object_format(format)?;
+        for other in &concurrent {
+            other.validate_object_format(format)?;
+        }
+
         let command_name = {
             let prefix = String::from(COB_EXTERNAL_COMMAND_PREFIX);
             let type_name = op.manifest.type_name.to_string();

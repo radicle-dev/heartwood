@@ -25,6 +25,13 @@ pub trait CobAction {
         Vec::new()
     }
 
+    fn try_for_each_oid<E>(&self, check: impl Fn(&git::Oid) -> Result<(), E>) -> Result<(), E>
+    where
+        Self: Sized,
+    {
+        self.parents().iter().try_for_each(check)
+    }
+
     /// The outcome of some actions are to be referred later.
     /// For example, one action may create a comment, followed by another
     /// action that may create a reply to the comment, referring to it.

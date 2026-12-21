@@ -15,6 +15,13 @@ use crate::storage::{IdentityDocError, ReadRepository};
 /// The author of an [`Op`].
 pub type ActorId = PublicKey;
 
+#[derive(Error, Debug)]
+#[error("action references {oid}, expected a {} object ID", expected.name())]
+pub struct ObjectFormatMismatch {
+    pub oid: git::Oid,
+    pub expected: git::ObjectFormat,
+}
+
 /// Error decoding an operation from an entry.
 #[derive(Error, Debug)]
 pub enum OpEncodingError {
@@ -154,6 +161,27 @@ impl<A> Op<A> {
             object: id,
             source: err,
         })
+    }
+}
+
+impl<A: cob::store::CobAction> Op<A> {
+    pub fn validate_object_format(
+        &self,
+        expected: git::ObjectFormat,
+    ) -> Result<(), ObjectFormatMismatch> {
+        for action in &self.actions {
+            action.try_for_each_oid(|oid| {
+                if oid.object_format() == expected {
+                    Ok(())
+                } else {
+                    Err(ObjectFormatMismatch {
+                        oid: *oid,
+                        expected,
+                    })
+                }
+            })?;
+        }
+        Ok(())
     }
 }
 
