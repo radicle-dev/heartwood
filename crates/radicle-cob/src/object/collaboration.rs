@@ -1,4 +1,5 @@
 // Copyright © 2022 The Radicle Link Contributors
+use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::fmt::Debug;
 
@@ -14,18 +15,39 @@ mod create;
 pub use create::{Create, create};
 
 mod get;
-pub use get::{get, get_from_objects};
+pub use get::{get, get_from_objects, get_from_objects_with_reachability, get_with_reachability};
 
 pub mod info;
 
 mod list;
-pub use list::list;
+pub use list::{list, list_with_reachability};
 
 mod remove;
 pub use remove::remove;
 
 mod update;
 pub use update::{Update, Updated, update};
+
+/// An evaluated object and reachability information from the same local refs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded<T> {
+    /// The retrieved value.
+    pub object: T,
+    /// Authors with at least one change unreachable from their public ref
+    /// for this object. Fetching their signed refs may establish reachability.
+    /// These changes can still be part of the evaluated object.
+    pub unreachable_authors: BTreeSet<crypto::PublicKey>,
+}
+
+impl<T> Loaded<T> {
+    /// Transform the value while preserving its reachability information.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Loaded<U> {
+        Loaded {
+            object: f(self.object),
+            unreachable_authors: self.unreachable_authors,
+        }
+    }
+}
 
 /// A collaborative object
 #[derive(Debug, Clone, PartialEq, Eq)]

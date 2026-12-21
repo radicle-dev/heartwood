@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use nonempty::NonEmpty;
-use radicle_cob::CollaborativeObject;
+use radicle_cob::{CollaborativeObject, Loaded};
 use radicle_oid::ObjectFormat;
 use serde::{Deserialize, Serialize};
 
@@ -428,9 +428,13 @@ where
 {
     /// Get an object.
     pub fn get(&self, id: &ObjectId) -> Result<Option<T>, Error> {
-        cob::get::<T, _>(self.repo, self.scope.type_name, id)
-            .map(|r| r.map(|cob| cob.object))
-            .map_err(Error::from)
+        Ok(self.get_with_reachability(id)?.map(|loaded| loaded.object))
+    }
+
+    /// Get an object and the authors with unreachable changes in its history.
+    pub fn get_with_reachability(&self, id: &ObjectId) -> Result<Option<Loaded<T>>, Error> {
+        let raw = cob::get_with_reachability::<T, _>(self.repo, self.scope.type_name, id)?;
+        Ok(raw.map(|loaded| loaded.map(|cob| cob.object)))
     }
 
     /// Return all objects.
@@ -440,9 +444,22 @@ where
         impl ExactSizeIterator<Item = Result<(ObjectId, T), Error>> + use<'a, T, Repo, Access>,
         Error,
     > {
-        let raw = cob::list::<T, _>(self.repo, self.scope.type_name)?;
+        Ok(self
+            .all_with_reachability()?
+            .map(|loaded| Ok(loaded.object)))
+    }
 
-        Ok(raw.into_iter().map(|o| Ok((*o.id(), o.object))))
+    /// Return all objects with the unreachable authors for each one.
+    pub fn all_with_reachability(
+        &self,
+    ) -> Result<
+        impl ExactSizeIterator<Item = Loaded<(ObjectId, T)>> + use<'a, T, Repo, Access>,
+        Error,
+    > {
+        let raw = cob::list_with_reachability::<T, _>(self.repo, self.scope.type_name)?;
+        Ok(raw
+            .into_iter()
+            .map(|loaded| loaded.map(|cob| (cob.id, cob.object))))
     }
 
     /// Return true if the list of issues is empty.

@@ -378,6 +378,28 @@ mod git {
             authors
         );
 
+        let loaded =
+            crate::get_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename, &object)
+                .unwrap()
+                .unwrap();
+        assert_eq!(loaded.unreachable_authors, authors);
+        assert_eq!(loaded.object.object.len(), 3);
+
+        let other = f.store_as(&f.signer, vec![], b"other", 400);
+        f.publish(other.id.into(), other.id);
+        let listed = crate::list_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename)
+            .unwrap()
+            .into_iter()
+            .map(|loaded| (loaded.object.id, loaded.unreachable_authors))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(
+            listed,
+            std::collections::BTreeMap::from([
+                (object, authors),
+                (ObjectId::from(other.id), BTreeSet::new()),
+            ])
+        );
+
         f.publish(object, root.id);
         let (graph, authors) = load();
         assert_eq!(graph.unwrap().number_of_nodes(), 3);

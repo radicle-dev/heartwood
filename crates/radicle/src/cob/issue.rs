@@ -1651,6 +1651,30 @@ mod test {
     }
 
     #[test]
+    fn retrieval_reports_unreachable_authors() {
+        let test::setup::NodeWithRepo { node, repo, .. } = test::setup::NodeWithRepo::default();
+        let (id, tip) = closed_issue(&repo, &node.signer);
+        let bob = SigningKey::mock(42);
+        let reply = store_entry(&repo, &bob, vec![tip], comment("Reply"));
+        write_cob_ref(&repo, &node.signer, &id, reply);
+
+        let issues = Issues::open(&*repo, store::access::ReadOnly).unwrap();
+        let load = || issues.get_with_reachability(&id).unwrap().unwrap();
+        let loaded = load();
+        assert_eq!(
+            loaded.unreachable_authors,
+            BTreeSet::from([*bob.public_key()])
+        );
+        assert_eq!(loaded.object, issues.get(&id).unwrap().unwrap());
+        let mut listed = issues.all_with_reachability().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed.next().unwrap(), loaded.map(|issue| (id, issue)));
+
+        write_cob_ref(&repo, &bob, &id, reply);
+        assert!(load().unreachable_authors.is_empty());
+    }
+
+    #[test]
     fn clean_preserves_public_and_draft_ancestors() {
         use crate::storage::SignRepository as _;
         use crate::storage::git::cob::DraftStore;

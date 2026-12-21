@@ -1,8 +1,8 @@
 // Copyright © 2022 The Radicle Link Contributors
 
-use crate::{CollaborativeObject, Evaluate, TypeName, change_graph::ChangeGraph};
+use crate::{CollaborativeObject, Evaluate, Loaded, TypeName};
 
-use super::error;
+use super::{error, get_from_objects_with_reachability};
 
 /// List a set of [`CollaborativeObject`].
 ///
@@ -25,6 +25,27 @@ where
             Signature = crypto::Signature,
         >,
 {
+    Ok(list_with_reachability(storage, typename)?
+        .into_iter()
+        .map(|loaded| loaded.object)
+        .collect())
+}
+
+/// Like [`list`], reporting unreachable authors separately for each object.
+pub fn list_with_reachability<T, S>(
+    storage: &S,
+    typename: &TypeName,
+) -> Result<Vec<Loaded<CollaborativeObject<T>>>, error::Retrieve>
+where
+    T: Evaluate<S>,
+    S: crate::object::Storage,
+    S: crate::change::Storage<
+            ObjectId = crate::object::Oid,
+            Parent = crate::object::Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
     let references = storage
         .types(typename)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
@@ -32,18 +53,15 @@ where
     let mut result = Vec::new();
     for (oid, tip_refs) in references {
         log::trace!(target: "cob", "Loading object '{oid}'");
-        let (graph, _) = ChangeGraph::load(storage, &tip_refs, typename, &oid);
-        let loaded = graph.map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate));
-
-        match loaded {
-            Some(Ok(obj)) => {
+        match get_from_objects_with_reachability(storage, typename, &oid, &tip_refs) {
+            Ok(Some(obj)) => {
                 log::trace!(target: "cob", "Object '{oid}' found");
                 result.push(obj);
             }
-            Some(Err(e)) => {
+            Err(e) => {
                 log::trace!(target: "cob", "Object '{oid}' failed to load: {e}")
             }
-            None => {
+            Ok(None) => {
                 log::trace!(target: "cob", "Object '{oid}' not found");
             }
         }
