@@ -114,20 +114,23 @@ impl Store for Database {
         )?;
         stmt.bind((1, nid))?;
 
-        Ok(Box::new(stmt.into_iter().map(|row| {
-            let row = row?;
-            let rid = row.try_read::<RepoId, _>("repo")?;
-            let oid = row.try_read::<&str, _>("head")?;
-            let oid = Oid::from_str(oid).map_err(|e| {
-                Error::Internal(sql::Error {
-                    code: None,
-                    message: Some(format!("sql: invalid oid '{oid}': {e}")),
-                })
-            })?;
-            let timestamp = row.try_read::<i64, _>("timestamp")?;
-            let timestamp = LocalTime::from_millis(timestamp as u128);
+        Ok(Box::new(
+            stmt.into_iter()
+                .filter_map(crate::sql::repo_row)
+                .map(|row| {
+                    let (rid, row) = row?;
+                    let oid = row.try_read::<&str, _>("head")?;
+                    let oid = Oid::from_str(oid).map_err(|e| {
+                        Error::Internal(sql::Error {
+                            code: None,
+                            message: Some(format!("sql: invalid oid '{oid}': {e}")),
+                        })
+                    })?;
+                    let timestamp = row.try_read::<i64, _>("timestamp")?;
+                    let timestamp = LocalTime::from_millis(timestamp as u128);
 
-            Ok((rid, SyncedAt { oid, timestamp }))
-        })))
+                    Ok((rid, SyncedAt { oid, timestamp }))
+                }),
+        ))
     }
 }

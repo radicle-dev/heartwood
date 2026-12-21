@@ -385,12 +385,16 @@ impl Iterator for SeedPolicies<'_> {
     type Item = Result<SeedPolicy, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let row = self.inner.next()?;
-        let Ok(row) = row else { return self.next() };
-
-        let id = match row.try_read("id") {
-            Ok(id) => id,
-            Err(err) => return Some(Err(err.into())),
+        let (id, row) = loop {
+            let row = match self.inner.next()? {
+                Ok(row) => row,
+                Err(err) => return Some(Err(err.into())),
+            };
+            match crate::sql::supported_repo(&row, "id") {
+                Ok(Some(id)) => break (id, row),
+                Ok(None) => continue,
+                Err(err) => return Some(Err(err.into())),
+            }
         };
 
         let policy = match row.try_read::<Policy, _>("policy") {

@@ -246,7 +246,8 @@ impl<T> Store<T> {
         stmt.bind((1, id as i64))?;
 
         if let Some(Ok(row)) = stmt.into_iter().next() {
-            return parse::notification(row, zero);
+            let repo = row.try_read("repo")?;
+            return parse::notification(row, repo, zero);
         }
         Err(Error::NotificationNotFound(id))
     }
@@ -278,10 +279,13 @@ impl<T> Store<T> {
              ORDER BY timestamp DESC",
         )?;
 
-        Ok(stmt.into_iter().map(move |row| {
-            let row = row?;
-            parse::notification(row, zero)
-        }))
+        Ok(stmt
+            .into_iter()
+            .filter_map(crate::sql::repo_row)
+            .map(move |row| {
+                let (repo, row) = row?;
+                parse::notification(row, repo, zero)
+            }))
     }
 
     // Get notifications that were created between the given times: `since <= t < until`.
@@ -303,10 +307,13 @@ impl<T> Store<T> {
         stmt.bind((1, since))?;
         stmt.bind((2, until))?;
 
-        Ok(stmt.into_iter().map(move |row| {
-            let row = row?;
-            parse::notification(row, zero)
-        }))
+        Ok(stmt
+            .into_iter()
+            .filter_map(crate::sql::repo_row)
+            .map(move |row| {
+                let (repo, row) = row?;
+                parse::notification(row, repo, zero)
+            }))
     }
 
     /// Get notifications by repo.
@@ -324,10 +331,11 @@ impl<T> Store<T> {
         stmt.bind((1, repo))?;
 
         let zero = Oid::zero(repo.object_format());
+        let repo = *repo;
 
         Ok(stmt.into_iter().map(move |row| {
             let row = row?;
-            parse::notification(row, zero)
+            parse::notification(row, repo, zero)
         }))
     }
 
@@ -357,13 +365,15 @@ impl<T> Store<T> {
              GROUP BY repo",
         )?;
 
-        Ok(stmt.into_iter().map(|row| {
-            let row = row?;
-            let count = row.try_read::<i64, _>("count")? as usize;
-            let repo = row.try_read::<RepoId, _>("repo")?;
+        Ok(stmt
+            .into_iter()
+            .filter_map(crate::sql::repo_row)
+            .map(|row| {
+                let (repo, row) = row?;
+                let count = row.try_read::<i64, _>("count")? as usize;
 
-            Ok((repo, count))
-        }))
+                Ok((repo, count))
+            }))
     }
 
     /// Get the notification count for the given repo.
@@ -388,9 +398,12 @@ impl<T> Store<T> {
 mod parse {
     use super::*;
 
-    pub fn notification(row: sql::Row, zero: git::Oid) -> Result<Notification, Error> {
+    pub fn notification(
+        row: sql::Row,
+        repo: RepoId,
+        zero: git::Oid,
+    ) -> Result<Notification, Error> {
         let id = row.try_read::<i64, _>("rowid")? as NotificationId;
-        let repo = row.try_read::<RepoId, _>("repo")?;
         let refstr = row.try_read::<&str, _>("ref")?;
         let status = row.try_read::<NotificationStatus, _>("status")?;
         let old = row

@@ -93,8 +93,8 @@ impl Store for Database {
         stmt.bind((1, node))?;
 
         let mut inventory = HashSet::new();
-        for row in stmt.into_iter() {
-            inventory.insert(row?.read::<RepoId, _>("repo"));
+        for row in stmt.into_iter().filter_map(crate::sql::repo_row) {
+            inventory.insert(row?.0);
         }
         Ok(inventory)
     }
@@ -156,17 +156,14 @@ impl Store for Database {
     }
 
     fn entries(&self) -> Result<Box<dyn Iterator<Item = (RepoId, NodeId)>>, Error> {
-        let mut stmt = self
+        let stmt = self
             .db
-            .prepare("SELECT repo, node FROM routing ORDER BY repo")?
-            .into_iter();
+            .prepare("SELECT repo, node FROM routing ORDER BY repo")?;
         let mut entries = Vec::new();
 
-        while let Some(Ok(row)) = stmt.next() {
-            let id = row.read("repo");
-            let node = row.read("node");
-
-            entries.push((id, node));
+        for row in stmt.into_iter().filter_map(crate::sql::repo_row) {
+            let (id, row) = row?;
+            entries.push((id, row.try_read("node")?));
         }
         Ok(Box::new(entries.into_iter()))
     }
@@ -283,6 +280,42 @@ mod test {
         // We don't want to test foreign key constraints here.
         db.db.execute("PRAGMA foreign_keys = OFF").unwrap();
         db
+    }
+
+    #[test]
+    fn mixed_profile() {
+        use crate::node::seed::Store as _;
+
+        let db = database(":memory:");
+        let node = arbitrary::r#gen::<NodeId>(1);
+        for size in [20, 32] {
+            let rid = multibase::encode(multibase::Base::Base58Btc, vec![1; size]);
+            let head = "01".repeat(size);
+            db.db
+                .execute(format!(
+                    "INSERT INTO routing (repo, node, timestamp) VALUES ('rad:{rid}', '{node}', 0);
+                 INSERT INTO `repo-sync-status` (repo, node, head, timestamp)
+                 VALUES ('rad:{rid}', '{node}', '{head}', 0);"
+                ))
+                .unwrap();
+        }
+        let inventory = db.get_inventory(&node).unwrap();
+        assert_eq!(
+            inventory.len(),
+            if cfg!(feature = "unstable-sha256") {
+                2
+            } else {
+                1
+            }
+        );
+        assert!(inventory.contains(&RepoId::from(crate::git::Oid::Sha1([1; 20]))));
+        assert_eq!(db.entries().unwrap().count(), inventory.len());
+        let synced = db
+            .seeded_by(&node)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(synced.len(), inventory.len());
     }
 
     #[test]

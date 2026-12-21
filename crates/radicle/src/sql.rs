@@ -7,6 +7,28 @@ use sqlite::Value;
 use crate::node;
 use crate::node::{Address, UserAgent};
 
+pub(crate) fn supported_repo(
+    row: &sql::Row,
+    column: &str,
+) -> sql::Result<Option<crate::prelude::RepoId>> {
+    match crate::prelude::RepoId::from_urn(row.try_read(column)?) {
+        Ok(id) => Ok(Some(id)),
+        #[cfg(not(feature = "unstable-sha256"))]
+        Err(crate::identity::IdError::Length { actual: 32 }) => Ok(None),
+        Err(err) => Err(sql::Error {
+            code: None,
+            message: Some(err.to_string()),
+        }),
+    }
+}
+
+pub(crate) fn repo_row(
+    row: sql::Result<sql::Row>,
+) -> Option<sql::Result<(crate::prelude::RepoId, sql::Row)>> {
+    row.and_then(|row| Ok(supported_repo(&row, "repo")?.map(|id| (id, row))))
+        .transpose()
+}
+
 /// Run an SQL query inside a transaction.
 /// Commits the transaction on success, and rolls back on error.
 pub fn transaction<T, E: From<sql::Error>>(
