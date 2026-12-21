@@ -1103,6 +1103,37 @@ fn refs_announcement_offline() {
 }
 
 #[test]
+fn relay_sha256_inventory_and_withdrawal() {
+    let mut amy = Peer::amy();
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    amy.wake();
+    amy.connect_to(&bob);
+    amy.connect_from(&cid);
+
+    let now = Timestamp::from(*amy.clock());
+    for count in [1u16, 0] {
+        let mut bytes = Vec::new();
+        count.encode(&mut bytes);
+        if count == 1 {
+            [1u8; 32].as_slice().encode(&mut bytes);
+        }
+        (now + u64::from(1 - count)).encode(&mut bytes);
+        let inventory = InventoryAnnouncement::decode(&mut bytes.as_slice()).unwrap();
+        let msg = Message::inventory(inventory, bob.secret_key());
+        amy.receive(*bob.nid(), msg.clone())
+            .elapse(service::GOSSIP_INTERVAL);
+        assert_eq!(
+            amy.inventory_announcements(*cid.nid()).next(),
+            Some(msg.clone())
+        );
+        amy.receive(*bob.nid(), msg)
+            .elapse(service::GOSSIP_INTERVAL);
+        assert!(amy.inventory_announcements(*cid.nid()).next().is_none());
+    }
+}
+
+#[test]
 fn inventory_relay() {
     // Topology is cid <-> amy <-> bob
     let mut amy = Peer::amy();

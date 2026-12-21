@@ -1561,8 +1561,9 @@ where
                 ) {
                     Ok(synced) => {
                         if synced.is_empty() {
-                            trace!(target: "service", "No routes updated by inventory announcement from {announcer}");
-                            return Ok(None);
+                            // A peer may support IDs we ignore. Even an empty inventory
+                            // can withdraw routes that only the peer knows about.
+                            return Ok(relay);
                         }
                     }
                     Err(e) => {
