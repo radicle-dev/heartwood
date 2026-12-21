@@ -28,6 +28,7 @@ pub fn run(
     patch_id: &PatchId,
     diff: bool,
     verbose: bool,
+    quiet: bool,
     profile: &Profile,
     stored: &Repository,
     workdir: Option<&git::raw::Repository>,
@@ -41,6 +42,9 @@ pub fn run(
     };
 
     term::patch::show(&patch, patch_id, verbose, stored, workdir, profile)?;
+    if !quiet {
+        term::cob::suggest_follow(profile, stored, &patch::TYPENAME, patch_id);
+    }
 
     if diff {
         term::blank();

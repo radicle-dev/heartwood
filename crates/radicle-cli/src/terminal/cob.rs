@@ -6,13 +6,50 @@ use radicle::{
         store::access::{ReadOnly, WriteAs},
     },
     crypto,
-    prelude::NodeId,
+    node::policy::Scope,
+    prelude::{Did, NodeId},
     profile,
-    storage::ReadRepository,
+    storage::{ReadRepository, git::Repository},
 };
 use radicle_term as term;
 
 use crate::terminal;
+
+/// Suggest following authors whose public refs may establish reachability.
+/// Check current refs independently of the cached object. A failed lookup
+/// should not prevent displaying it.
+pub fn suggest_follow(
+    profile: &Profile,
+    repo: &Repository,
+    ty: &cob::TypeName,
+    id: &cob::ObjectId,
+) {
+    let candidates = || -> anyhow::Result<Vec<Did>> {
+        let policies = profile.policies()?;
+        let mut follow = Vec::new();
+        if policies.seed_policy(&repo.id())?.scope() != Some(Scope::Followed) {
+            return Ok(follow);
+        }
+        for author in radicle_cob::info::unreachable_authors(repo, ty, id)? {
+            if &author != profile.id() && !policies.is_following(&author)? {
+                follow.push(Did::from(author));
+            }
+        }
+        Ok(follow)
+    };
+    match candidates() {
+        Ok(follow) if !follow.is_empty() => {
+            term::warning("Some operations are unreachable from their authors' namespaces.");
+            for did in follow {
+                term::hint(format!("rad follow {did}"));
+            }
+        }
+        Ok(_) => {}
+        Err(err) => {
+            log::warn!(target: "cli", "Failed to determine whom to follow for {ty}/{id}: {err}")
+        }
+    }
+}
 
 /// Hint to migrate COB database.
 pub const MIGRATION_HINT: &str = "run `rad cob migrate` to update your database";

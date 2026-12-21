@@ -121,6 +121,9 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                 })?
                 .context("No issue with the given ID exists")?;
             term::issue::show(&issue, &id, format, args.verbose, &profile)?;
+            if !args.quiet {
+                term::cob::suggest_follow(&profile, &repo, &issue::TYPENAME, &id);
+            }
         }
         Command::State { id, target_state } => {
             let to: StateArg = target_state.into();

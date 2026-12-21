@@ -68,6 +68,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                 &patch_id,
                 patch,
                 verbose,
+                args.quiet,
                 &profile,
                 &repository,
                 workdir.as_ref(),

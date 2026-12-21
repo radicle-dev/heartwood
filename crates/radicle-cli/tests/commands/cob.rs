@@ -213,6 +213,99 @@ fn cob_deletion() {
 }
 
 #[test]
+fn show_suggests_following_unreachable_authors() {
+    use radicle::cob::{Title, issue, patch};
+    use radicle::git::refs::storage::cob_with_namespace;
+    use radicle::node::policy::Scope;
+    use radicle::prelude::*;
+
+    let mut env = Environment::new();
+    let mut alice = env.node("alice");
+    let bob = env.node("bob");
+    let rid = alice.project("heartwood", "");
+    let repo = alice.storage.repository(rid).unwrap();
+    let mut issues = alice.home.issues_mut(&repo, &bob.secret_key).unwrap();
+    let issue = *issues
+        .create(Title::new("Bug report").unwrap(), "Details", &[], &[], [])
+        .unwrap()
+        .id();
+    let mut patches = alice.home.patches_mut(&repo, &bob.secret_key).unwrap();
+    let head = repo.head().unwrap().1;
+    let base = repo
+        .backend
+        .find_commit(head.into())
+        .unwrap()
+        .parent_id(0)
+        .unwrap();
+    let patch = *patches
+        .create(
+            Title::new("Bug fix").unwrap(),
+            "Details",
+            patch::MergeTarget::Delegates,
+            base,
+            head,
+            &[],
+        )
+        .unwrap()
+        .id();
+
+    for (command, ty, id, title) in [
+        ("issue", &*issue::TYPENAME, issue, "Bug report"),
+        ("patch", &*patch::TYPENAME, patch, "Bug fix"),
+    ] {
+        let show = |quiet: bool| {
+            let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_rad"));
+            cmd.env("RAD_HOME", alice.home.path()).args([
+                command,
+                "show",
+                &id.to_string(),
+                "--repo",
+                &rid.to_string(),
+            ]);
+            if quiet {
+                cmd.arg("--quiet");
+            }
+            let result = cmd.output().unwrap();
+            assert!(result.status.success(), "{result:?}");
+            String::from_utf8(result.stdout).unwrap()
+        };
+        alice.policies.seed(&rid, Scope::Followed).unwrap();
+        assert!(!show(false).contains("rad follow "));
+
+        // Only Alice's namespace still points to Bob's object.
+        let name = cob_with_namespace(&bob.id, ty, &id);
+        let other = cob_with_namespace(&alice.id, ty, &id);
+        repo.backend
+            .find_reference(&name)
+            .unwrap()
+            .rename(&other, false, "test")
+            .unwrap();
+        let output = show(false);
+        assert!(output.contains("unreachable"), "{output}");
+        assert_eq!(output.matches("rad follow ").count(), 1, "{output}");
+        assert!(output.contains(&format!("rad follow {}", Did::from(bob.id))));
+        assert!(!show(true).contains("rad follow "));
+
+        alice.policies.follow(&bob.id, None).unwrap();
+        assert!(!show(false).contains("rad follow "));
+        alice.policies.unfollow(&bob.id).unwrap();
+        alice.policies.seed(&rid, Scope::All).unwrap();
+        assert!(!show(false).contains("rad follow "));
+
+        // With no refs left, only the cache can supply the object.
+        alice.policies.seed(&rid, Scope::Followed).unwrap();
+        repo.backend
+            .find_reference(&other)
+            .unwrap()
+            .delete()
+            .unwrap();
+        let output = show(false);
+        assert!(output.contains(title), "{output}");
+        assert!(!output.contains("rad follow "), "{output}");
+    }
+}
+
+#[test]
 fn rad_cob_restore() {
     use radicle::git;
     use radicle::node::policy::Scope;
