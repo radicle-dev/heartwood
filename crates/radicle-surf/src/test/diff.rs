@@ -581,9 +581,9 @@ index 3f69208f3..cbc843c82 100644
             },
         ],
         "stats": {
-            "deletions": 0,
+            "deletions": 5,
             "filesChanged": 1,
-            "insertions": 0,
+            "insertions": 7,
         },
     });
 

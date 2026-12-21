@@ -138,7 +138,7 @@ impl Diff {
         new: DiffFile,
         content: DiffContent,
     ) {
-        self.update_stats(&DiffContent::Empty);
+        self.update_stats(&content);
         let diff = FileDiff::Moved(Moved {
             old_path,
             new_path,
@@ -157,7 +157,7 @@ impl Diff {
         new: DiffFile,
         content: DiffContent,
     ) {
-        self.update_stats(&DiffContent::Empty);
+        self.update_stats(&content);
         let diff = FileDiff::Copied(Copied {
             old_path,
             new_path,
