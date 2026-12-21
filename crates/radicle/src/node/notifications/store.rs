@@ -237,7 +237,7 @@ impl Store<Write> {
 /// `Store<Write>` can access these functions as well.
 impl<T> Store<T> {
     /// Get a specific notification.
-    pub fn get(&self, id: NotificationId) -> Result<Notification, Error> {
+    pub fn get(&self, id: NotificationId, zero: git::Oid) -> Result<Notification, Error> {
         let mut stmt = self.db.prepare(
             "SELECT rowid, repo, ref, old, new, status, timestamp
              FROM `repository-notifications`
@@ -246,13 +246,32 @@ impl<T> Store<T> {
         stmt.bind((1, id as i64))?;
 
         if let Some(Ok(row)) = stmt.into_iter().next() {
-            return parse::notification(row);
+            return parse::notification(row, zero);
+        }
+        Err(Error::NotificationNotFound(id))
+    }
+
+    /// Get the repo that a specific notification is associated with.
+    pub fn get_repo(&self, id: NotificationId) -> Result<RepoId, Error> {
+        let mut stmt = self.db.prepare(
+            "SELECT repo
+             FROM `repository-notifications`
+             WHERE rowid = ?",
+        )?;
+        stmt.bind((1, id as i64))?;
+
+        if let Some(Ok(row)) = stmt.into_iter().next() {
+            let repo = row.try_read::<RepoId, _>("repo")?;
+            return Ok(repo);
         }
         Err(Error::NotificationNotFound(id))
     }
 
     /// Get all notifications.
-    pub fn all(&self) -> Result<impl Iterator<Item = Result<Notification, Error>> + '_, Error> {
+    pub fn all(
+        &self,
+        zero: git::Oid,
+    ) -> Result<impl Iterator<Item = Result<Notification, Error>> + '_, Error> {
         let stmt = self.db.prepare(
             "SELECT rowid, repo, ref, old, new, status, timestamp
              FROM `repository-notifications`
@@ -261,7 +280,7 @@ impl<T> Store<T> {
 
         Ok(stmt.into_iter().map(move |row| {
             let row = row?;
-            parse::notification(row)
+            parse::notification(row, zero)
         }))
     }
 
@@ -270,6 +289,7 @@ impl<T> Store<T> {
         &self,
         since: LocalTime,
         until: LocalTime,
+        zero: git::Oid,
     ) -> Result<impl Iterator<Item = Result<Notification, Error>> + '_, Error> {
         let mut stmt = self.db.prepare(
             "SELECT rowid, repo, ref, old, new, status, timestamp
@@ -285,7 +305,7 @@ impl<T> Store<T> {
 
         Ok(stmt.into_iter().map(move |row| {
             let row = row?;
-            parse::notification(row)
+            parse::notification(row, zero)
         }))
     }
 
@@ -303,9 +323,11 @@ impl<T> Store<T> {
         ))?;
         stmt.bind((1, repo))?;
 
+        let zero = Oid::zero(repo.object_format());
+
         Ok(stmt.into_iter().map(move |row| {
             let row = row?;
-            parse::notification(row)
+            parse::notification(row, zero)
         }))
     }
 
@@ -366,7 +388,7 @@ impl<T> Store<T> {
 mod parse {
     use super::*;
 
-    pub fn notification(row: sql::Row) -> Result<Notification, Error> {
+    pub fn notification(row: sql::Row, zero: git::Oid) -> Result<Notification, Error> {
         let id = row.try_read::<i64, _>("rowid")? as NotificationId;
         let repo = row.try_read::<RepoId, _>("repo")?;
         let refstr = row.try_read::<&str, _>("ref")?;
@@ -381,7 +403,8 @@ mod parse {
                     })
                 })
             })
-            .unwrap_or(Ok(git::Oid::ZERO_SHA1))?;
+            .unwrap_or(Ok(zero))?;
+
         let new = row
             .try_read::<Option<&str>, _>("new")?
             .map(|oid| {
@@ -392,7 +415,8 @@ mod parse {
                     })
                 })
             })
-            .unwrap_or(Ok(git::Oid::ZERO_SHA1))?;
+            .unwrap_or(Ok(zero))?;
+
         let update = RefUpdate::from(RefString::try_from(refstr)?, old, new);
         let (namespace, qualified) = git::parse_ref(refstr)?;
         let timestamp = row.try_read::<i64, _>("timestamp")?;

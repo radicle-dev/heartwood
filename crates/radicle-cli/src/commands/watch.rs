@@ -42,7 +42,10 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
             thread::sleep(interval);
             let oid = reference(&repo, &nid, &qualified)?;
             if oid != initial {
-                term::info!("{}", oid.unwrap_or(git::Oid::ZERO_SHA1));
+                term::info!(
+                    "{}",
+                    oid.unwrap_or_else(|| git::Oid::zero(rid.object_format()))
+                );
                 break;
             }
             if now.elapsed()? >= timeout {
