@@ -420,6 +420,7 @@ index 3f69208f3..cbc843c82 100644
 ";
     let diff = git2::Diff::from_buffer(buf.as_bytes()).unwrap();
     let diff = Diff::try_from(diff).unwrap();
+    assert_eq!(diff.moved().next().unwrap().similarity, Some(96));
     let json = serde_json::json!(
     {
         "files": [

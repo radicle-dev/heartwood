@@ -348,13 +348,21 @@ fn renamed(
     let old = DiffFile::try_from(delta.old_file())?;
     let new = DiffFile::try_from(delta.new_file())?;
 
-    if delta.new_file().is_binary() {
-        diff.insert_moved(old_path, new_path, old, new, DiffContent::Binary);
+    let content = if delta.new_file().is_binary() {
+        DiffContent::Binary
     } else if let Some(patch) = patch {
-        diff.insert_moved(old_path, new_path, old, new, DiffContent::try_from(patch)?);
+        DiffContent::try_from(patch)?
     } else {
-        diff.insert_moved(old_path, new_path, old, new, DiffContent::Empty);
-    }
+        DiffContent::Empty
+    };
+    diff.push_moved(super::Moved {
+        similarity: Some(delta.similarity()),
+        old_path,
+        new_path,
+        old,
+        new,
+        diff: content,
+    });
     Ok(())
 }
 
@@ -378,12 +386,20 @@ fn copied(
     let old = DiffFile::try_from(delta.old_file())?;
     let new = DiffFile::try_from(delta.new_file())?;
 
-    if delta.new_file().is_binary() {
-        diff.insert_copied(old_path, new_path, old, new, DiffContent::Binary);
+    let content = if delta.new_file().is_binary() {
+        DiffContent::Binary
     } else if let Some(patch) = patch {
-        diff.insert_copied(old_path, new_path, old, new, DiffContent::try_from(patch)?);
+        DiffContent::try_from(patch)?
     } else {
-        diff.insert_copied(old_path, new_path, old, new, DiffContent::Empty);
-    }
+        DiffContent::Empty
+    };
+    diff.push_copied(super::Copied {
+        similarity: Some(delta.similarity()),
+        old_path,
+        new_path,
+        old,
+        new,
+        diff: content,
+    });
     Ok(())
 }

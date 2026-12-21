@@ -138,15 +138,19 @@ impl Diff {
         new: DiffFile,
         content: DiffContent,
     ) {
-        self.update_stats(&content);
-        let diff = FileDiff::Moved(Moved {
+        self.push_moved(Moved {
+            similarity: (old.oid == new.oid).then_some(100),
             old_path,
             new_path,
             old,
             new,
             diff: content,
         });
-        self.files.push(diff);
+    }
+
+    fn push_moved(&mut self, file: Moved) {
+        self.update_stats(&file.diff);
+        self.files.push(FileDiff::Moved(file));
     }
 
     pub fn insert_copied(
@@ -157,15 +161,19 @@ impl Diff {
         new: DiffFile,
         content: DiffContent,
     ) {
-        self.update_stats(&content);
-        let diff = FileDiff::Copied(Copied {
+        self.push_copied(Copied {
+            similarity: (old.oid == new.oid).then_some(100),
             old_path,
             new_path,
             old,
             new,
             diff: content,
         });
-        self.files.push(diff);
+    }
+
+    fn push_copied(&mut self, file: Copied) {
+        self.update_stats(&file.diff);
+        self.files.push(FileDiff::Copied(file));
     }
 
     pub fn insert_added(&mut self, path: PathBuf, diff: DiffContent, new: DiffFile) {
@@ -204,6 +212,8 @@ pub struct Deleted {
 /// A file that was moved within a [`Diff`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moved {
+    /// Similarity percentage when known.
+    pub similarity: Option<u16>,
     /// The old path to this file, relative to the repository root.
     pub old_path: PathBuf,
     pub old: DiffFile,
@@ -240,6 +250,8 @@ impl Serialize for Moved {
 /// A file that was copied within a [`Diff`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Copied {
+    /// Similarity percentage when known.
+    pub similarity: Option<u16>,
     /// The old path to this file, relative to the repository root.
     pub old_path: PathBuf,
     /// The new path to this file, relative to the repository root.
