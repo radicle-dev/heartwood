@@ -36,6 +36,8 @@ pub struct PackWriter {
     /// `interrupt` is checked regularly and when true, the whole
     /// operation will stop.
     pub interrupt: Arc<AtomicBool>,
+    /// Hash algorithm used by objects in the repository.
+    pub object_hash: gix_hash::Kind,
 }
 
 impl PackWriter {
@@ -64,7 +66,7 @@ impl PackWriter {
         let thickener = Arc::new(
             gix_odb::Store::at_opts(
                 self.git_dir.join("objects"),
-                gix_hash::Kind::Sha1,
+                self.object_hash,
                 &mut [].into_iter(),
                 odb_opts,
             )
@@ -77,7 +79,7 @@ impl PackWriter {
             progress,
             &self.interrupt,
             Some(thickener),
-            gix_hash::Kind::Sha1,
+            self.object_hash,
             options,
         )?)
     }

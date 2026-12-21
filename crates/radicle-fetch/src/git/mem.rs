@@ -45,7 +45,7 @@ impl Refdb {
                     let prev = self
                         .0
                         .insert(name.clone(), target)
-                        .unwrap_or(radicle::git::Oid::ZERO_SHA1);
+                        .unwrap_or_else(|| Oid::zero(target.object_format()));
                     ap.updated.push(RefUpdate::Updated {
                         name: name.to_ref_string(),
                         old: prev,

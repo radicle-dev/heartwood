@@ -5,6 +5,7 @@ use bstr::BString;
 use radicle::crypto::PublicKey;
 use radicle::git::Oid;
 use radicle::identity::{Doc, DocError};
+use radicle::storage::ReadRepository;
 use radicle::storage::git::Repository;
 
 use crate::policy::{Allowed, BlockList};
@@ -69,6 +70,7 @@ where
         let transport = Transport::new(
             git_dir,
             BString::from(repo.as_ref().id.canonical()),
+            repo.as_ref().object_format(),
             connection,
         );
 
