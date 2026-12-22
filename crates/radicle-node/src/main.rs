@@ -9,7 +9,7 @@ use thiserror::Error;
 use radicle::crypto::Signer as _;
 use radicle::crypto::ssh::keystore::Keystore;
 use radicle::node::NodeId;
-use radicle::profile;
+use radicle::{git, profile};
 
 use radicle_node::fingerprint::{Fingerprint, FingerprintVerification};
 use radicle_node::{VERSION, runtime::Runtime};
@@ -194,6 +194,10 @@ fn parse_options() -> Result<Options, lexopt::Error> {
 #[derive(Error, Debug)]
 enum ExecutionError {
     #[error(transparent)]
+    GitVersion(#[from] git::VersionError),
+    #[error("Git {required} or later is required, found Git {0}", required = git::VERSION_REQUIRED)]
+    UnsupportedGit(git::Version),
+    #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
     ConfigurationLoading(#[from] profile::config::LoadError),
@@ -261,6 +265,11 @@ fn load_credential(id_suffix: &str) -> Option<PathBuf> {
 }
 
 fn execute(options: Options) -> Result<(), ExecutionError> {
+    let version = git::version()?;
+    if version < git::VERSION_REQUIRED {
+        return Err(ExecutionError::UnsupportedGit(version));
+    }
+
     let home = profile::home()?;
 
     // Up to now, the active log level was `LOG_LEVEL_DEFAULT`.

@@ -7,7 +7,7 @@ use anyhow::{Context, anyhow};
 use radicle::crypto;
 use radicle::node::Alias;
 use radicle::profile::env;
-use radicle::{Profile, profile};
+use radicle::{Profile, git, profile};
 
 use crate::terminal as term;
 
@@ -23,11 +23,11 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
 pub fn init(args: Args) -> anyhow::Result<()> {
     term::headline("Initializing your Radicle 👾 identity");
 
-    if let Ok(version) = crate::git::version() {
-        if version < crate::git::VERSION_REQUIRED {
+    if let Ok(version) = git::version() {
+        if version < git::VERSION_REQUIRED {
             term::warning(format!(
                 "Your Git version is unsupported, please upgrade to {} or later",
-                crate::git::VERSION_REQUIRED,
+                git::VERSION_REQUIRED,
             ));
             term::blank();
         }

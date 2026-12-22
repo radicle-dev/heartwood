@@ -1,5 +1,8 @@
 pub mod canonical;
 pub mod raw;
+mod version;
+
+pub use version::{VERSION_REQUIRED, Version, VersionError, version};
 
 use std::io;
 use std::path::Path;
