@@ -449,6 +449,29 @@ pub enum Validation {
 }
 
 impl Repository {
+    /// Resolve a local reference to its final qualified name and object ID.
+    /// If it is absent, compute the canonical reference without writing it.
+    pub fn resolve_ref(
+        &self,
+        name: &RefString,
+    ) -> Result<(Qualified<'static>, Oid), RepositoryError> {
+        let local = self
+            .backend
+            .find_reference(name.as_str())
+            .and_then(|r| r.resolve());
+        match local {
+            Ok(reference) => match git::refs::qualified_from(&reference) {
+                Ok((name, oid)) => return Ok((name.to_owned(), oid)),
+                // A detached HEAD has no qualified branch name.
+                Err(RefError::Unqualified(_)) if name.as_str() == "HEAD" => {}
+                Err(err) => return Err(Error::from(err).into()),
+            },
+            Err(err) if err.is_not_found() => {}
+            Err(err) => return Err(err.into()),
+        }
+        self.canonical_ref(name)
+    }
+
     /// Compute the canonical target and object ID without consulting local
     /// top-level references. Resolve symbolic names through the identity
     /// document before evaluating the rule for the final reference.
@@ -1013,13 +1036,7 @@ impl ReadRepository for Repository {
     }
 
     fn head(&self) -> Result<(Qualified<'_>, Oid), RepositoryError> {
-        // If `HEAD` is already set locally, just return that.
-        if let Ok(head) = self.backend.head()
-            && let Ok((name, oid)) = git::refs::qualified_from(&head)
-        {
-            return Ok((name.to_owned(), oid));
-        }
-        self.canonical_head()
+        self.resolve_ref(&git::fmt::refname!("HEAD"))
     }
 
     fn canonical_head(&self) -> Result<(Qualified<'_>, Oid), RepositoryError> {
@@ -1406,6 +1423,38 @@ mod tests {
             repo.canonical_ref(&other),
             Err(RepositoryError::MissingRefRule(name)) if name == other
         ));
+    }
+
+    #[test]
+    fn resolve_ref_prefers_local_refs_and_falls_back_to_quorum() {
+        let node = crate::test::setup::NodeWithRepo::default();
+        let repo = &node.repo;
+        let expected = repo.canonical_head().unwrap();
+        let name = expected.0.to_ref_string();
+        let other = git::fmt::qualified!("refs/heads/other");
+        repo.backend
+            .reference(other.as_str(), expected.1.into(), false, "local branch")
+            .unwrap();
+        repo.backend.set_head(other.as_str()).unwrap();
+        assert_eq!(repo.head().unwrap(), (other, expected.1));
+        assert_eq!(repo.canonical_head().unwrap(), expected);
+
+        repo.backend.set_head_detached(expected.1.into()).unwrap();
+        assert_eq!(repo.head().unwrap(), expected);
+
+        repo.backend.set_head(name.as_str()).unwrap();
+        repo.backend
+            .find_reference(name.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+        assert_eq!(repo.resolve_ref(&name).unwrap(), expected);
+        assert_eq!(repo.head().unwrap(), expected);
+        assert!(
+            repo.backend
+                .find_reference(name.as_str())
+                .is_err_and(|err| err.is_not_found())
+        );
     }
 
     #[test]
