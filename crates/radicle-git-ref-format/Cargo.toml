@@ -18,7 +18,6 @@ thiserror = { workspace = true }
 serde = { workspace = true, optional = true, features = ["derive", "std"] }
 bstr = { workspace = true, optional = true }
 percent-encoding = { version = "2.1.0", optional = true }
-minicbor = { version = "0.13", features = ["std"], optional = true }
 
 [lints]
 workspace = true

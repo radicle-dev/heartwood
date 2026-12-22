@@ -39,9 +39,6 @@ pub use name::{Component, RefStr, RefString};
 pub mod refspec;
 pub use refspec::DuplicateGlob;
 
-#[cfg(feature = "minicbor")]
-mod cbor;
-
 #[cfg(feature = "serde")]
 mod serde;
 
