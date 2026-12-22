@@ -44,3 +44,42 @@ To rad://[rid_key=:repo]/[=alice]
 
 Note that there will be no upstream branch, since we did not have a branch to
 set an upstream for in the first place!
+
+We can also update the patch without leaving this state. First, we make another
+commit and push it to the `rad` remote, without updating the patch:
+
+```
+$ git commit -q -m "Add more things" --allow-empty
+$ git push rad HEAD:refs/heads/more-things
+```
+
+Then, we update the patch to the current `HEAD` with `rad patch update`:
+
+```
+$ rad patch update 6035d2f582afbe01ff23ea87528ae523d76875b6 -m "Add more things" --no-announce
+7e9149d25cf87b52cceed05024814674cfdc66d4
+```
+
+The patch now has a second revision, which points to the new commit:
+
+```
+$ rad patch show 6035d2f582afbe01ff23ea87528ae523d76875b6
+╭──────────────────────────────────────────────────────────╮
+│ Title    Add things #1                                   │
+│ Patch    6035d2f582afbe01ff23ea87528ae523d76875b6        │
+│ Author   alice (you)                                     │
+│ Head     b94a8351e4153eddd7467032a5ec720a68e30eff        │
+│ Base     f2de534b5e81d7c6e2dcaf58c3dd91573c0a0354        │
+│ Target   master                                          │
+│ Commits  ahead 2, behind 0                               │
+│ Status   open                                            │
+│                                                          │
+│ See commits for details.                                 │
+├──────────────────────────────────────────────────────────┤
+│ b94a835 Add more things                                  │
+│ 42d894a Add things                                       │
+├──────────────────────────────────────────────────────────┤
+│ ● Revision 6035d2f @ f2de534..42d894a by alice (you) now │
+│ ↑ Revision 7e9149d @ f2de534..b94a835 by alice (you) now │
+╰──────────────────────────────────────────────────────────╯
+```

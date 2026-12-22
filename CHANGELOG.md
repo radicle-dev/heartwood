@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   announcements after its direct link to that node dropped.
 - A node no longer relays an inventory announcement back to peers that
   already sent it the same version, which reduces duplicate gossip traffic.
+- `rad patch update` no longer fails when `HEAD` is detached. It now updates
+  the patch to the commit that `HEAD` points to, just as it does when `HEAD`
+  points to a branch.
 
 ## 1.10.3 - 2026-09-07
 
