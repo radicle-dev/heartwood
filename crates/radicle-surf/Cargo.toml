@@ -17,10 +17,10 @@ rust-version.workspace = true
 # to ignore the test on CI.
 gh-actions = []
 unstable-sha256 = ["radicle-oid/sha256"]
-serde = ["dep:serde", "radicle-git-ref-format/serde", "radicle-oid/serde", "url/serde"]
+serde = ["dep:base64", "dep:serde", "radicle-git-ref-format/serde", "radicle-oid/serde", "url/serde"]
 
 [dependencies]
-base64 = "0.21"
+base64 = { optional = true, version = "0.21" }
 git2 = { workspace = true, features = ["vendored-libgit2"] }
 minicbor = { version = "0.13", features = ["std"], optional = true }
 nonempty = "0.9"
