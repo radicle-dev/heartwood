@@ -75,7 +75,11 @@ impl DocError {
     pub fn is_not_found(&self) -> bool {
         match self {
             Self::Git(e) => e.is_not_found(),
-            Self::Json(_) | Self::Delegates(_) | Self::Threshold(_) | Self::Missing => false,
+            Self::Signature(_)
+            | Self::Json(_)
+            | Self::Delegates(_)
+            | Self::Threshold(_)
+            | Self::Missing => false,
         }
     }
 }
