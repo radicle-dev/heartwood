@@ -690,17 +690,8 @@ pub fn head_refname(repo: &raw::Repository) -> Result<Option<String>, raw::Error
     }
 }
 
-/// Execute a `git` command by spawning a child process and collect its output.
-/// If `working` is [`Some`], the command is run as if `git` was started in
-/// `working` instead of the current working directory, by prepending
-/// `-C <working>` to the command line.
-pub fn run<S>(
-    working: Option<&std::path::Path>,
-    args: impl IntoIterator<Item = S>,
-) -> io::Result<std::process::Output>
-where
-    S: AsRef<std::ffi::OsStr>,
-{
+/// Prepare a Git command for callers that need to configure its I/O.
+pub(crate) fn command(working: Option<&Path>) -> io::Result<Command> {
     let mut cmd = Command::new("git");
 
     #[cfg(windows)]
@@ -712,8 +703,21 @@ where
     if let Some(working) = working {
         cmd.arg("-C").arg(dunce::canonicalize(working)?);
     }
+    Ok(cmd)
+}
 
-    cmd.args(args).output()
+/// Execute a `git` command by spawning a child process and collect its output.
+/// If `working` is [`Some`], the command is run as if `git` was started in
+/// `working` instead of the current working directory, by prepending
+/// `-C <working>` to the command line.
+pub fn run<S>(
+    working: Option<&std::path::Path>,
+    args: impl IntoIterator<Item = S>,
+) -> io::Result<std::process::Output>
+where
+    S: AsRef<std::ffi::OsStr>,
+{
+    command(working)?.args(args).output()
 }
 
 /// Functions that call to the `git` CLI instead of `git2`.

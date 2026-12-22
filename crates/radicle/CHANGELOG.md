@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Replace `WriteRepository::set_canonical_symbolic_refs`, `set_symbolic_ref`
+  and `set_default_branch_to_canonical_head` with the required method
+  `update_canonical_refs`. Callers now supply the symbolic references and
+  computed direct targets together. Remove the `storage::SetHead` result type.
+
 ### Security
 
 ## 0.24.0

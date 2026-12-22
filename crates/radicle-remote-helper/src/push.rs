@@ -434,38 +434,31 @@ pub(super) fn run(
     if !ok.is_empty() {
         let _ = stored.sign_refs(&signer)?;
 
-        stored.set_canonical_symbolic_refs(LOG_MESSAGE)?;
-
-        for (refname, object) in &set_canonical_refs {
-            let oid = object.id();
-            let kind = object.object_type();
-            let print_update = || {
-                eprintln!(
-                    "{} Canonical reference {} updated to target {kind} {}",
-                    term::PREFIX_SUCCESS,
-                    term::format::secondary(refname),
-                    term::format::secondary(oid),
-                )
-            };
-
-            match stored.backend.refname_to_id(refname.as_str()) {
-                Ok(new) if oid != new => {
-                    stored
-                        .backend
-                        .reference(refname.as_str(), oid.into(), true, LOG_MESSAGE)?;
-                    print_update();
-                }
-                Err(e) if e.code() == git::raw::ErrorCode::NotFound => {
-                    stored.backend.reference(
-                        refname.as_str(),
-                        oid.into(),
-                        true,
-                        "set-canonical-reference from git-push (radicle)",
-                    )?;
-                    print_update();
-                }
-                _ => {}
+        let crefs = stored
+            .identity_doc()
+            .map_err(storage::RepositoryError::from)?
+            .canonical_refs()?;
+        let mut changed = Vec::new();
+        for (name, object) in set_canonical_refs {
+            match stored.backend.refname_to_id(name.as_str()) {
+                Ok(oid) if object.id() == oid => continue,
+                Err(e) if e.code() != git::raw::ErrorCode::NotFound => return Err(e.into()),
+                _ => changed.push((name, object)),
             }
+        }
+        stored.update_canonical_refs(
+            crefs.symbolic(),
+            changed.iter().map(|(name, object)| (name, object.id())),
+            LOG_MESSAGE,
+        )?;
+        for (name, object) in changed {
+            eprintln!(
+                "{} Canonical reference {} updated to target {} {}",
+                term::PREFIX_SUCCESS,
+                term::format::secondary(name),
+                object.object_type(),
+                term::format::secondary(object.id()),
+            );
         }
 
         if !opts.no_sync {

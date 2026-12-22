@@ -8,7 +8,7 @@ use super::storage::{Namespaces, RefUpdate};
 
 use crate::git;
 use crate::prelude::NodeId;
-use crate::storage::WriteRepository;
+use crate::storage::{RepositoryError, WriteRepository};
 
 /// Perform a fetch between two local repositories.
 /// This has the same outcome as doing a "real" fetch, but suffices for the simulation, and
@@ -59,8 +59,17 @@ pub fn fetch<W: WriteRepository>(
     drop(opts);
 
     repo.set_identity_head()?;
-    repo.set_canonical_symbolic_refs("set-canonical test (radicle)")?;
-    repo.set_default_branch_to_canonical_head()?;
+    let (branch, head) = repo.canonical_head()?;
+    let crefs = repo
+        .identity_doc()
+        .map_err(RepositoryError::from)?
+        .canonical_refs()
+        .map_err(RepositoryError::from)?;
+    repo.update_canonical_refs(
+        crefs.symbolic(),
+        [(&branch, head)],
+        "set-canonical test (radicle)",
+    )?;
 
     let validations = repo.validate()?;
     if !validations.is_empty() {

@@ -368,20 +368,12 @@ impl WriteRepository for MockRepository {
         todo!()
     }
 
-    fn set_symbolic_ref<Name, Target>(
+    fn update_canonical_refs<'a>(
         &self,
-        _name: &Name,
-        _target: &Target,
+        _symbolic: &git::canonical::symbolic::SymbolicRefs,
+        _direct: impl IntoIterator<Item = (&'a fmt::Qualified<'a>, Oid)>,
         _message: &str,
-    ) -> Result<(), RepositoryError>
-    where
-        Name: AsRef<fmt::RefStr>,
-        Target: AsRef<fmt::RefStr>,
-    {
-        todo!()
-    }
-
-    fn set_default_branch_to_canonical_head(&self) -> Result<SetHead, RepositoryError> {
+    ) -> Result<(), RepositoryError> {
         todo!()
     }
 

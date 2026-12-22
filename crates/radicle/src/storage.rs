@@ -118,22 +118,6 @@ impl FromIterator<PublicKey> for Namespaces {
     }
 }
 
-/// Output of [`WriteRepository::set_default_branch_to_canonical_head`].
-pub struct SetHead {
-    /// Old branch head.
-    pub old: Option<Oid>,
-    /// New branch head.
-    pub new: Oid,
-}
-
-impl SetHead {
-    /// Check if the head was updated.
-    #[must_use]
-    pub fn is_updated(&self) -> bool {
-        self.old != Some(self.new)
-    }
-}
-
 /// Repository error.
 #[derive(Error, Debug)]
 pub enum RepositoryError {
@@ -746,34 +730,14 @@ where
 
 /// Allows read-write access to a repository.
 pub trait WriteRepository: ReadRepository + SignRepository {
-    /// Sets the canonical symbolic references.
-    ///
-    /// This only depends on canonical references (thus the `xyz.radicle.crefs`
-    /// payload, and possibly the `xyz.radicle.project` payload in the identity
-    /// document). The targeted canonical references are not computed and might
-    /// not even exist.
-    fn set_canonical_symbolic_refs(&self, message: &str) -> Result<(), RepositoryError> {
-        for (name, target) in self.identity_doc()?.canonical_refs()?.symbolic().iter() {
-            self.set_symbolic_ref(name, target, message)?;
-        }
-        Ok(())
-    }
-
-    /// Sets a symbolic reference, if it does not exist or its target is different
-    /// from the given one.
-    fn set_symbolic_ref<Name, Target>(
+    /// Apply canonical symbolic references and computed direct targets in
+    /// one transaction. Symbolic targets need not exist yet.
+    fn update_canonical_refs<'a>(
         &self,
-        name: &Name,
-        target: &Target,
+        symbolic: &canonical::symbolic::SymbolicRefs,
+        direct: impl IntoIterator<Item = (&'a Qualified<'a>, Oid)>,
         message: &str,
-    ) -> Result<(), RepositoryError>
-    where
-        Name: AsRef<RefStr>,
-        Target: AsRef<RefStr>;
-
-    /// Computes the head of the default branch based on the delegate set,
-    /// and sets it.
-    fn set_default_branch_to_canonical_head(&self) -> Result<SetHead, RepositoryError>;
+    ) -> Result<(), RepositoryError>;
 
     /// Set the repository 'rad/id' to the canonical commit, agreed by quorum.
     fn set_identity_head(&self) -> Result<Oid, RepositoryError> {

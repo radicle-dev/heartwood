@@ -22,17 +22,15 @@ use crate::identity::{Doc, DocAt, RepoId};
 use crate::identity::{Identity, Project};
 use crate::storage::refs::{FeatureLevel, Refs, SignedRefs};
 use crate::storage::{
-    IdentityDocError, ReadRepository, ReadStorage, Remote, Remotes, RepositoryInfo, SetHead,
-    SignRepository, WriteRepository, WriteStorage,
+    IdentityDocError, ReadRepository, ReadStorage, Remote, Remotes, RepositoryInfo, SignRepository,
+    WriteRepository, WriteStorage,
 };
 use crate::storage::{SignedRefsInfo, refs};
 use crate::{git, git::Oid, node};
 
 use crate::git::RefError;
 use crate::git::UserInfo;
-use crate::git::fmt::{
-    Qualified, RefStr, RefString, refspec, refspec::PatternStr, refspec::PatternString,
-};
+use crate::git::fmt::{Qualified, RefString, refspec, refspec::PatternStr, refspec::PatternString};
 pub use crate::storage::{Error, RepositoryError};
 
 use super::refs::{RefsAt, sigrefs};
@@ -494,6 +492,38 @@ impl Repository {
             .quorum()?;
 
         Ok((quorum.refname, quorum.object.id()))
+    }
+
+    fn commit_refs(&self, input: &[u8], message: &str) -> io::Result<()> {
+        use std::io::Write as _;
+        use std::process::Stdio;
+
+        // In particular, do not inherit GIT_DIR from git-remote-rad.
+        let mut child = git::command(Some(self.path()))?
+            .env_clear()
+            .envs(std::env::vars_os().filter(|(key, _)| key == "PATH" || key == "SystemRoot"))
+            .args(["update-ref", "--stdin", "--no-deref", "-m", message])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+
+        // With an explicit start, EOF before commit aborts a partial write.
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        let written = stdin
+            .write_all(b"start\n")
+            .and_then(|()| stdin.write_all(input))
+            .and_then(|()| stdin.write_all(b"commit\n"));
+        drop(stdin);
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(io::Error::other(format!(
+                "git update-ref failed ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        written
     }
 
     /// Open an existing repository.
@@ -1186,60 +1216,34 @@ impl ReadRepository for Repository {
 }
 
 impl WriteRepository for Repository {
-    fn set_symbolic_ref<Name, Target>(
+    fn update_canonical_refs<'a>(
         &self,
-        name: &Name,
-        target: &Target,
+        symbolic: &git::canonical::symbolic::SymbolicRefs,
+        direct: impl IntoIterator<Item = (&'a Qualified<'a>, Oid)>,
         message: &str,
-    ) -> Result<(), RepositoryError>
-    where
-        Name: AsRef<RefStr>,
-        Target: AsRef<RefStr>,
-    {
-        let name = name.as_ref();
-        let target = target.as_ref();
-        match self.raw().find_reference(name.as_str()) {
-            Ok(mut existing) => match existing.symbolic_target()? {
-                Some(current) if current == target.as_str() => {
-                    // Already points to the correct target, nothing to do.
-                }
-                Some(_) => {
-                    // Symbolic ref pointing to a different target, update it.
-                    existing.symbolic_set_target(target.as_str(), message)?;
-                }
-                None => {
-                    // A direct (non-symbolic) ref exists where we expect a
-                    // symbolic one. Overwrite it with force.
-                    self.raw()
-                        .reference_symbolic(name.as_str(), target.as_str(), true, message)?;
-                }
-            },
-            Err(err) if err.is_not_found() => {
-                self.raw()
-                    .reference_symbolic(name.as_str(), target.as_str(), true, message)?;
+    ) -> Result<(), RepositoryError> {
+        use std::io::Write as _;
+
+        let mut input = Vec::new();
+        for (name, target) in symbolic.iter() {
+            // Updating a branch implicitly updates HEAD if it points there.
+            // Git rejects a second update of HEAD in the same transaction.
+            match self.backend.find_reference(name.as_str()) {
+                Ok(r) if r.symbolic_target()? == Some(target.as_refstr().as_str()) => continue,
+                Err(e) if !e.is_not_found() => return Err(e.into()),
+                _ => {}
             }
-            Err(err) => return Err(err.into()),
+            writeln!(input, "symref-update {name} {target}").map_err(Error::Io)?;
         }
+        for (name, oid) in direct {
+            writeln!(input, "update {name} {oid}").map_err(Error::Io)?;
+        }
+        if input.is_empty() {
+            return Ok(());
+        }
+
+        self.commit_refs(&input, message).map_err(Error::Io)?;
         Ok(())
-    }
-
-    fn set_default_branch_to_canonical_head(&self) -> Result<SetHead, RepositoryError> {
-        let (branch_ref, new) = self.canonical_head()?;
-
-        let old = self
-            .raw()
-            .refname_to_id(&branch_ref)
-            .ok()
-            .map(|oid| oid.into());
-
-        if old == Some(new) {
-            return Ok(SetHead { old, new });
-        }
-        log::debug!(target: "storage", "Setting ref: {} -> {}", branch_ref, new);
-        self.raw()
-            .reference(&branch_ref, new.into(), true, "set-local-branch (radicle)")?;
-
-        Ok(SetHead { old, new })
     }
 
     fn set_identity_head_to(&self, commit: Oid) -> Result<(), RepositoryError> {
@@ -1398,6 +1402,57 @@ mod tests {
     use crate::crypto::{Signer as _, SigningKey};
     use crate::storage::{ReadRepository, ReadStorage};
     use crate::test::fixtures;
+
+    #[test]
+    fn canonical_refs_commit_together() {
+        let node = crate::test::setup::NodeWithRepo::default();
+        let repo = &node.repo;
+        let (branch, oid) = repo.head().unwrap();
+        let refs = repo.identity_doc().unwrap().canonical_refs().unwrap();
+        let other = git::fmt::qualified!("refs/heads/other");
+        repo.backend.set_head(other.as_str()).unwrap();
+        repo.backend
+            .find_reference(branch.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+
+        // A missing object prevents both the branch creation and HEAD change.
+        let missing = "1111111111111111111111111111111111111111"
+            .parse::<Oid>()
+            .unwrap();
+        assert!(
+            repo.update_canonical_refs(refs.symbolic(), [(&branch, missing)], "test")
+                .is_err()
+        );
+        assert_eq!(
+            repo.backend
+                .find_reference("HEAD")
+                .unwrap()
+                .symbolic_target()
+                .unwrap(),
+            Some(other.as_str())
+        );
+        assert!(
+            repo.backend
+                .find_reference(branch.as_str())
+                .is_err_and(|e| e.is_not_found())
+        );
+
+        repo.update_canonical_refs(refs.symbolic(), [(&branch, oid)], "test")
+            .unwrap();
+        assert_eq!(
+            repo.backend.head().unwrap().name().unwrap(),
+            branch.as_str()
+        );
+        assert_eq!(
+            Oid::from(repo.backend.refname_to_id(branch.as_str()).unwrap()),
+            oid
+        );
+        // HEAD already points at the branch being updated.
+        repo.update_canonical_refs(refs.symbolic(), [(&branch, oid)], "test")
+            .unwrap();
+    }
 
     #[test]
     fn canonical_ref_uses_the_identity_and_namespaced_refs() {

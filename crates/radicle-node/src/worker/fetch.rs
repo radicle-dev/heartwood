@@ -133,7 +133,7 @@ impl Handle {
                 }
 
                 let canonical = match set_canonical_refs(&repo, &applied) {
-                    Ok(updates) => updates.unwrap_or_default(),
+                    Ok(updates) => updates,
                     Err(e) => {
                         log::warn!(target: "worker", "Failed to set canonical references for {rid}: {e}");
                         UpdatedCanonicalRefs::default()
@@ -339,21 +339,12 @@ where
 fn set_canonical_refs(
     repo: &Repository,
     applied: &Applied,
-) -> Result<Option<UpdatedCanonicalRefs>, error::Canonical> {
+) -> Result<UpdatedCanonicalRefs, error::Canonical> {
     const LOG_MESSAGE: &str = "set-canonical-reference from fetch (radicle)";
 
     let crefs = repo.identity()?.doc().canonical_refs()?;
 
-    for (name, target) in crefs.symbolic().iter() {
-        if let Err(e) = repo.set_symbolic_ref(name, target, LOG_MESSAGE) {
-            log::warn!(
-                target: "worker",
-                "Failed to set canonical symbolic reference '{name}' → '{target}': {e}"
-            );
-        }
-    }
-
-    let rules = crefs.rules().clone();
+    let rules = crefs.rules();
 
     let mut updated_refs = UpdatedCanonicalRefs::default();
     let refnames = applied
@@ -394,20 +385,14 @@ fn set_canonical_refs(
             Ok(git::canonical::Quorum {
                 refname, object, ..
             }) => {
-                let oid = object.id();
-                if let Err(e) =
-                    repo.backend
-                        .reference(refname.clone().as_str(), oid.into(), true, LOG_MESSAGE)
-                {
-                    log::warn!(
-                        target: "worker",
-                        "Failed to set canonical reference {refname}->{oid}: {e}"
-                    );
-                } else {
-                    updated_refs.updated(refname, oid);
-                }
+                updated_refs.updated(refname, object.id());
             }
         }
     }
-    Ok(Some(updated_refs))
+    repo.update_canonical_refs(
+        crefs.symbolic(),
+        updated_refs.iter().map(|(name, oid)| (name, *oid)),
+        LOG_MESSAGE,
+    )?;
+    Ok(updated_refs)
 }
