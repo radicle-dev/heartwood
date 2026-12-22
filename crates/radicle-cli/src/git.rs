@@ -47,7 +47,7 @@ impl std::fmt::Display for Version {
 /// Minimum required git version.
 pub(crate) const VERSION_REQUIRED: Version = Version {
     major: 2,
-    minor: 31,
+    minor: 47,
     patch: 0,
 };
 
@@ -240,17 +240,27 @@ pub fn git<S: AsRef<std::ffi::OsStr>>(
 pub fn configure_signing(repo: &Path, node_id: &NodeId) -> Result<(), anyhow::Error> {
     let key = ssh::fmt::key(node_id);
 
-    git(repo, ["config", "--local", CONFIG_SIGNING_KEY, &key])?;
-    git(repo, ["config", "--local", CONFIG_GPG_FORMAT, "ssh"])?;
-    git(repo, ["config", "--local", CONFIG_COMMIT_GPG_SIGN, "true"])?;
+    git(repo, ["config", "set", "--local", CONFIG_SIGNING_KEY, &key])?;
+    git(repo, ["config", "set", "--local", CONFIG_GPG_FORMAT, "ssh"])?;
     git(
         repo,
-        ["config", "--local", CONFIG_GPG_SSH_PROGRAM, "ssh-keygen"],
+        ["config", "set", "--local", CONFIG_COMMIT_GPG_SIGN, "true"],
     )?;
     git(
         repo,
         [
             "config",
+            "set",
+            "--local",
+            CONFIG_GPG_SSH_PROGRAM,
+            "ssh-keygen",
+        ],
+    )?;
+    git(
+        repo,
+        [
+            "config",
+            "set",
             "--local",
             CONFIG_GPG_SSH_ALLOWED_SIGNERS,
             ".gitsigners",
@@ -331,7 +341,7 @@ pub fn ignore(repo: &Path, item: &Path) -> Result<(), io::Error> {
 
 /// Check whether SSH or GPG signing is configured in the given repository.
 pub fn is_signing_configured(repo: &Path) -> Result<bool, anyhow::Error> {
-    Ok(git(repo, ["config", CONFIG_SIGNING_KEY]).is_ok())
+    Ok(git(repo, ["config", "get", CONFIG_SIGNING_KEY]).is_ok())
 }
 
 /// Return the list of Radicle remotes for the given repository.
