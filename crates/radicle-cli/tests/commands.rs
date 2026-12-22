@@ -14,6 +14,8 @@ mod commands {
     mod checkout;
     mod clone;
     mod cob;
+    #[cfg(unix)]
+    mod external;
     mod git;
     mod id;
     mod inbox;

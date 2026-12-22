@@ -342,24 +342,26 @@ impl ExternalCommand {
             return diff::run(self.args);
         }
 
-        let status = process::Command::new(self.exe()).args(&self.args).status();
-        match status {
-            Ok(status) => {
-                if !status.success() {
-                    return Err(anyhow!("`{}` exited with an error.", self.display_exe()));
-                }
-                Ok(())
-            }
-            Err(err) => {
-                if let ErrorKind::NotFound = err.kind() {
-                    Err(anyhow!(
-                        "`{}` is not a known command. See `rad --help` for a list of commands.",
-                        self.display_exe(),
-                    ))
-                } else {
-                    Err(err.into())
-                }
-            }
+        let mut command = process::Command::new(self.exe());
+        command.args(&self.args);
+
+        // Replaces this process, so this only returns if it fails.
+        #[cfg(unix)]
+        let err = std::os::unix::process::CommandExt::exec(&mut command);
+
+        #[cfg(not(unix))]
+        let err = match command.status() {
+            Ok(status) => process::exit(status.code().unwrap_or(1)),
+            Err(err) => err,
+        };
+
+        if let ErrorKind::NotFound = err.kind() {
+            Err(anyhow!(
+                "`{}` is not a known command. See `rad --help` for a list of commands.",
+                self.display_exe(),
+            ))
+        } else {
+            Err(err.into())
         }
     }
 }

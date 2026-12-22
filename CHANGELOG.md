@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   announcements after its direct link to that node dropped.
 - A node no longer relays an inventory announcement back to peers that
   already sent it the same version, which reduces duplicate gossip traffic.
+- `rad <name>` now exits with the exit code of the external command
+  `rad-<name>` instead of always 1, and no longer prints a generic error
+  when it fails.
 
 ## 1.10.3 - 2026-09-07
 
