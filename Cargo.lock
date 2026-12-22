@@ -2447,12 +2447,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "minicbor"
-version = "0.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "124d887cb82f0b1469bdac3d1b65764a381eed1a54fdab0070e5772b13114521"
-
-[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3278,7 +3272,6 @@ name = "radicle-git-ref-format"
 version = "0.2.0"
 dependencies = [
  "bstr",
- "minicbor",
  "percent-encoding",
  "serde",
  "thiserror 2.0.21",
@@ -3417,7 +3410,6 @@ dependencies = [
  "flate2",
  "git2",
  "hex-literal",
- "minicbor",
  "nonempty 0.9.0",
  "proptest",
  "radicle-git-metadata",
