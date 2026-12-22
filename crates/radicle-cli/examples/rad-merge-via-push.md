@@ -84,15 +84,16 @@ $ rad patch --merged
 ╰─────────────────────────────────────────────────────────────────────────────────────╯
 $ rad patch show [=p1]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     First change                                   │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=one][base16{33}=:one_tail            ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 0, behind 2                              │
-│ Status    merged                                         │
+│ Title      First change                                  │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=one][base16{33}=:one_tail            ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 0, behind 2                             │
+│ Conflicts  none                                          │
+│ Status     merged                                        │
 ├──────────────────────────────────────────────────────────┤
 │ [=one ] First change                                     │
 ├──────────────────────────────────────────────────────────┤
@@ -101,15 +102,16 @@ $ rad patch show [=p1]
 ╰──────────────────────────────────────────────────────────╯
 $ rad patch show [=p2]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Second change                                  │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=two][base16{33}=:two_tail            ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/2                                      │
-│ Commits   ahead 0, behind 2                              │
-│ Status    merged                                         │
+│ Title      Second change                                 │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=two][base16{33}=:two_tail            ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/2                                     │
+│ Commits    ahead 0, behind 2                             │
+│ Conflicts  none                                          │
+│ Status     merged                                        │
 ├──────────────────────────────────────────────────────────┤
 │ [=two ] Second change                                    │
 ├──────────────────────────────────────────────────────────┤

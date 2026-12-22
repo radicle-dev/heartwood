@@ -19,15 +19,16 @@ We can confirm it's a draft by running `show`:
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Nothing yet                                    │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:head                             ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  cloudhead/draft                                │
-│ Commits   ahead 1, behind 0                              │
-│ Status    draft                                          │
+│ Title      Nothing yet                                   │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:head                             ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   cloudhead/draft                               │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     draft                                         │
 ├──────────────────────────────────────────────────────────┤
 │ [=head:7] Nothing to see here..                            │
 ├──────────────────────────────────────────────────────────┤
@@ -44,15 +45,16 @@ $ rad patch ready [=id] --no-announce
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Nothing yet                                    │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=head                                 ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  cloudhead/draft                                │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Nothing yet                                   │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head                                 ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   cloudhead/draft                               │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=head:7] Nothing to see here..                            │
 ├──────────────────────────────────────────────────────────┤
@@ -67,15 +69,16 @@ the `--undo` flag:
 $ rad patch ready --undo [=id] --no-announce
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Nothing yet                                    │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=head                                 ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  cloudhead/draft                                │
-│ Commits   ahead 1, behind 0                              │
-│ Status    draft                                          │
+│ Title      Nothing yet                                   │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head                                 ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   cloudhead/draft                               │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     draft                                         │
 ├──────────────────────────────────────────────────────────┤
 │ [=head:7] Nothing to see here..                            │
 ├──────────────────────────────────────────────────────────┤

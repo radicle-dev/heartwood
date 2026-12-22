@@ -16,15 +16,16 @@ We can see the list of revisions of the patch by `show`ing it:
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                      │
-│ Patch     [=id][base16{33}=:id_tail              ]       │
-│ Author    alice (you)                                    │
-│ Head      [=code][base16{33}=:code_tail          ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  patch/[=id  ]                                  │
-│ Commits   ahead 3, behind 0                              │
-│ Status    open                                           │
+│ Title      Define power requirements                     │
+│ Patch      [=id][base16{33}=:id_tail              ]      │
+│ Author     alice (you)                                   │
+│ Head       [=code][base16{33}=:code_tail          ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   patch/[=id  ]                                 │
+│ Commits    ahead 3, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤

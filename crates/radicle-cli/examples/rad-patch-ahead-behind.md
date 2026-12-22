@@ -57,15 +57,16 @@ diverged by one commit:
 ```
 $ rad patch show -v -p [=p1:7]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Add Alan                                                                                                                                                   │
-│ Patch     [=p1                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [=alan][base16{33}=:alan_tail          ]                                                                                                                   │
-│ Base      [=contributors][base16{33}=:contributors_tail]                                                                                                                   │
-│ Target    refs/heads/master                                                                                                                                          │
-│ Branches  feature/1                                                                                                                                                  │
-│ Commits   ahead 1, behind 1                                                                                                                                          │
-│ Status    open                                                                                                                                                       │
+│ Title      Add Alan                                                                                                                                                  │
+│ Patch      [=p1                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [=alan][base16{33}=:alan_tail          ]                                                                                                                  │
+│ Base       [=contributors][base16{33}=:contributors_tail]                                                                                                                  │
+│ Target     refs/heads/master                                                                                                                                         │
+│ Branches   feature/1                                                                                                                                                 │
+│ Commits    ahead 1, behind 1                                                                                                                                         │
+│ Conflicts  1 file, 1 text hunk, 2 lines                                                                                                                              │
+│ Status     open                                                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=alan] Add Alan                                                                                                                                                     │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
@@ -104,15 +105,16 @@ patch uses the same base as the previous patch:
 ```
 $ rad patch show -v [=p2]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Add Mel                                                                                                                                                    │
-│ Patch     [=p2                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [oid=:mel                              ]                                                                                                                   │
-│ Base      [=contributors][=contributors_tail     ]                                                                                                                   │
-│ Target    refs/heads/master                                                                                                                                          │
-│ Branches  feature/2                                                                                                                                                  │
-│ Commits   ahead 2, behind 1                                                                                                                                          │
-│ Status    open                                                                                                                                                       │
+│ Title      Add Mel                                                                                                                                                   │
+│ Patch      [=p2                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [oid=:mel                              ]                                                                                                                  │
+│ Base       [=contributors][=contributors_tail     ]                                                                                                                  │
+│ Target     refs/heads/master                                                                                                                                         │
+│ Branches   feature/2                                                                                                                                                 │
+│ Commits    ahead 2, behind 1                                                                                                                                         │
+│ Conflicts  1 file, 1 text hunk, 3 lines                                                                                                                              │
+│ Status     open                                                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=mel:7] Add Mel                                                                                                                                                      │
 │ [=alan] Add Alan                                                                                                                                                     │
@@ -140,15 +142,16 @@ that it is still two commits ahead and one behind from `master`.
 ```
 $ rad patch show -v [=p3]
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Add Mel #2                                                                                                                                                 │
-│ Patch     [=p3                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [=mel                                  ]                                                                                                                   │
-│ Base      [=alan][=alan_tail                     ]                                                                                                                   │
-│ Target    refs/heads/master                                                                                                                                          │
-│ Branches  feature/2                                                                                                                                                  │
-│ Commits   ahead 2, behind 1                                                                                                                                          │
-│ Status    open                                                                                                                                                       │
+│ Title      Add Mel #2                                                                                                                                                │
+│ Patch      [=p3                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [=mel                                  ]                                                                                                                  │
+│ Base       [=alan][=alan_tail                     ]                                                                                                                  │
+│ Target     refs/heads/master                                                                                                                                         │
+│ Branches   feature/2                                                                                                                                                 │
+│ Commits    ahead 2, behind 1                                                                                                                                         │
+│ Conflicts  1 file, 1 text hunk, 3 lines                                                                                                                              │
+│ Status     open                                                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=mel:7] Add Mel                                                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤

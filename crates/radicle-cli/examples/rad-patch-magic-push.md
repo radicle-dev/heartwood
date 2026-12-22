@@ -47,15 +47,16 @@ We can see the patch is open:
 ```
 $ rad patch show [=p1:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Initialize accepted branch                     │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:h1                               ]       │
-│ Base      [..                                    ]       │
-│ Target    accepted                                       │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Initialize accepted branch                    │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:h1                               ]      │
+│ Base       [..                                    ]      │
+│ Target     accepted                                      │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ Add new feature                                          │
 ├──────────────────────────────────────────────────────────┤
@@ -98,15 +99,16 @@ We can now verify that the patch has been successfully marked as merged:
 ```
 $ rad patch show [=p1:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Initialize accepted branch                     │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=h1                                   ]       │
-│ Base      [..                                    ]       │
-│ Target    accepted                                       │
-│ Branches  accepted, feature/1                            │
-│ Commits   up to date                                     │
-│ Status    merged                                         │
+│ Title      Initialize accepted branch                    │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=h1                                   ]      │
+│ Base       [..                                    ]      │
+│ Target     accepted                                      │
+│ Branches   accepted, feature/1                           │
+│ Commits    up to date                                    │
+│ Conflicts  none                                          │
+│ Status     merged                                        │
 │                                                          │
 │ Add new feature                                          │
 ├──────────────────────────────────────────────────────────┤
@@ -148,15 +150,16 @@ To rad://[=repo]/[=alice]
 ```
 $ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Initialize accepted branch                     │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:h2                               ]       │
-│ Base      [=base][base16{33}=:base_tail          ]       │
-│ Target    accepted                                       │
-│ Branches  feature/2                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Initialize accepted branch                    │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:h2                               ]      │
+│ Base       [=base][base16{33}=:base_tail          ]      │
+│ Target     accepted                                      │
+│ Branches   feature/2                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ Add new feature                                          │
 │                                                          │
@@ -189,15 +192,16 @@ This will create a third feature branch and verify that pushing to `refs/for/ref
 ```
 $ rad patch show [=p3:7] -v
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Initialize accepted branch                                                                                                                                 │
-│ Patch     [=p3                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [oid=:h3                               ]                                                                                                                   │
-│ Base      [=base][=base_tail                     ]                                                                                                                   │
-│ Target    refs/heads/accepted                                                                                                                                        │
-│ Branches  feature/3                                                                                                                                                  │
-│ Commits   ahead 2, behind 0                                                                                                                                          │
-│ Status    open                                                                                                                                                       │
+│ Title      Initialize accepted branch                                                                                                                                │
+│ Patch      [=p3                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [oid=:h3                               ]                                                                                                                  │
+│ Base       [=base][=base_tail                     ]                                                                                                                  │
+│ Target     refs/heads/accepted                                                                                                                                       │
+│ Branches   feature/3                                                                                                                                                 │
+│ Commits    ahead 2, behind 0                                                                                                                                         │
+│ Conflicts  none                                                                                                                                                      │
+│ Status     open                                                                                                                                                      │
 │                                                                                                                                                                      │
 │ Add new feature                                                                                                                                                      │
 │                                                                                                                                                                      │

@@ -34,15 +34,16 @@ $ rad patch comment [=id:7] -m "I think we should use MIT"
 ``` ~alice
 $ rad patch show [=id:7] -v
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Define LICENSE for project                                                                                                                                 │
-│ Patch     [=id                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [=code][base16{33}=:code_tail          ]                                                                                                                   │
-│ Base      [oid=:base                             ]                                                                                                                   │
-│ Target    refs/heads/master                                                                                                                                          │
-│ Branches  prepare-license                                                                                                                                            │
-│ Commits   ahead 1, behind 0                                                                                                                                          │
-│ Status    draft                                                                                                                                                      │
+│ Title      Define LICENSE for project                                                                                                                                │
+│ Patch      [=id                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [=code][base16{33}=:code_tail          ]                                                                                                                  │
+│ Base       [oid=:base                             ]                                                                                                                  │
+│ Target     refs/heads/master                                                                                                                                         │
+│ Branches   prepare-license                                                                                                                                           │
+│ Commits    ahead 1, behind 0                                                                                                                                         │
+│ Conflicts  none                                                                                                                                                      │
+│ Status     draft                                                                                                                                                     │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=code] Introduce license                                                                                                                                            │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
@@ -86,14 +87,15 @@ $ rad patch review [=id:7] --accept -m "LGTM!"
 ✓ Synced with 2 seed(s)
 $ rad patch show [=id:7] -v
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title    Define LICENSE for project                                                                                                                                                                             │
-│ Patch    [=id                                   ]                                                                                                                                                               │
-│ Author   alice [=alice                                        ]                                                                                                                                                 │
-│ Head     [=mit][=mit_tail                       ]                                                                                                                                                               │
-│ Base     [=base                                 ]                                                                                                                                                               │
-│ Target   refs/heads/master                                                                                                                                                                                      │
-│ Commits  ahead 2, behind 0                                                                                                                                                                                      │
-│ Status   draft                                                                                                                                                                                                  │
+│ Title      Define LICENSE for project                                                                                                                                                                           │
+│ Patch      [=id                                   ]                                                                                                                                                             │
+│ Author     alice [=alice                                        ]                                                                                                                                               │
+│ Head       [=mit][=mit_tail                       ]                                                                                                                                                             │
+│ Base       [=base                                 ]                                                                                                                                                             │
+│ Target     refs/heads/master                                                                                                                                                                                    │
+│ Commits    ahead 2, behind 0                                                                                                                                                                                    │
+│ Conflicts  none                                                                                                                                                                                                 │
+│ Status     draft                                                                                                                                                                                                │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=mit ] Add MIT License                                                                                                                                                                                         │
 │ [=code] Introduce license                                                                                                                                                                                       │
@@ -116,15 +118,16 @@ $ rad patch delete [=id:7]
 ``` ~alice
 $ rad patch show [=id:7] -v
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title     Define LICENSE for project                                                                                                                                 │
-│ Patch     [=id                                   ]                                                                                                                   │
-│ Author    alice (you)                                                                                                                                                │
-│ Head      [=mit][=mit_tail                       ]                                                                                                                   │
-│ Base      [=base                                 ]                                                                                                                   │
-│ Target    refs/heads/master                                                                                                                                          │
-│ Branches  prepare-license                                                                                                                                            │
-│ Commits   ahead 2, behind 0                                                                                                                                          │
-│ Status    draft                                                                                                                                                      │
+│ Title      Define LICENSE for project                                                                                                                                │
+│ Patch      [=id                                   ]                                                                                                                  │
+│ Author     alice (you)                                                                                                                                               │
+│ Head       [=mit][=mit_tail                       ]                                                                                                                  │
+│ Base       [=base                                 ]                                                                                                                  │
+│ Target     refs/heads/master                                                                                                                                         │
+│ Branches   prepare-license                                                                                                                                           │
+│ Commits    ahead 2, behind 0                                                                                                                                         │
+│ Conflicts  none                                                                                                                                                      │
+│ Status     draft                                                                                                                                                     │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=mit ] Add MIT License                                                                                                                                              │
 │ [=code] Introduce license                                                                                                                                            │
@@ -148,14 +151,15 @@ The seed also retains Bob's review.
 ``` ~seed
 $ rad patch show --repo rad:[=repo] [=id:7] -v
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Title    Define LICENSE for project                                                                                                                                                                             │
-│ Patch    [=id                                   ]                                                                                                                                                               │
-│ Author   alice [=alice                                        ]                                                                                                                                                 │
-│ Head     [=mit][=mit_tail                       ]                                                                                                                                                               │
-│ Base     [=base                                 ]                                                                                                                                                               │
-│ Target   refs/heads/master                                                                                                                                                                                      │
-│ Commits  ahead 2, behind 0                                                                                                                                                                                      │
-│ Status   draft                                                                                                                                                                                                  │
+│ Title      Define LICENSE for project                                                                                                                                                                           │
+│ Patch      [=id                                   ]                                                                                                                                                             │
+│ Author     alice [=alice                                        ]                                                                                                                                               │
+│ Head       [=mit][=mit_tail                       ]                                                                                                                                                             │
+│ Base       [=base                                 ]                                                                                                                                                             │
+│ Target     refs/heads/master                                                                                                                                                                                    │
+│ Commits    ahead 2, behind 0                                                                                                                                                                                    │
+│ Conflicts  none                                                                                                                                                                                                 │
+│ Status     draft                                                                                                                                                                                                │
 ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ [=mit ] Add MIT License                                                                                                                                                                                         │
 │ [=code] Introduce license                                                                                                                                                                                       │

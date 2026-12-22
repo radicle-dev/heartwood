@@ -14,15 +14,16 @@ To rad://[rid_key=:repo]/[=alice]
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Not a real change                              │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:h1                               ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Not a real change                             │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:h1                               ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=h1:7] Not a real change                                │
 ├──────────────────────────────────────────────────────────┤
@@ -57,15 +58,16 @@ The command outputs the new Revision ID, which we can now see here:
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Not a real change                              │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:h2                               ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Not a real change                             │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:h2                               ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=h2:7] Rename readme file                               │
 │ [=h1:7] Not a real change                                │

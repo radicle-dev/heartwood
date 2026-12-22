@@ -21,15 +21,16 @@ We can see a patch was created:
 ```
 $ rad patch show [=p1]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add things #1                                  │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [oid=:h1                               ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Add things #1                                 │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [oid=:h1                               ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See commits for details.                                 │
 ├──────────────────────────────────────────────────────────┤
@@ -140,15 +141,16 @@ We can then see that the patch head has moved:
 ```
 $ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add more things                                │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=improved                             ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/2                                      │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add more things                               │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=improved                             ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/2                                     │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=improved:7] Improve code                                     │
 │ [=more] Add more things                                  │
@@ -218,15 +220,16 @@ That worked. We can see the new revision if we call `rad patch show`:
 ```
 $ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add more things                                │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=amended][=amended_tail               ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/2                                      │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add more things                               │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=amended][=amended_tail               ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/2                                     │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=amended] Amended commit                                   │
 │ [=more] Add more things                                  │

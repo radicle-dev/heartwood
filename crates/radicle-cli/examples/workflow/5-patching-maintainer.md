@@ -29,14 +29,15 @@ $ git branch -r
   rad/master
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────────────╮
-│ Title    Define power requirements                               │
-│ Patch    [=id][=id_tail                         ]                │
-│ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     [oid=:docs                             ]                │
-│ Base     [..                                          ]          │
-│ Target   master                                                  │
-│ Commits  ahead 2, behind 0                                       │
-│ Status   open                                                    │
+│ Title      Define power requirements                             │
+│ Patch      [=id][=id_tail                         ]              │
+│ Author     bob z6Mkt67…v4N1tRk                                   │
+│ Head       [oid=:docs                             ]              │
+│ Base       [..                                          ]        │
+│ Target     master                                                │
+│ Commits    ahead 2, behind 0                                     │
+│ Conflicts  none                                                  │
+│ Status     open                                                  │
 │                                                                  │
 │ See details.                                                     │
 ├──────────────────────────────────────────────────────────────────┤
@@ -105,14 +106,15 @@ The patch is now merged and closed :).
 ```
 $ rad patch show [=id]
 ╭──────────────────────────────────────────────────────────────────╮
-│ Title    Define power requirements                               │
-│ Patch    [=id][=id_tail                         ]                │
-│ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     [=docs                                 ]                │
-│ Base     [..                                          ]          │
-│ Target   master                                                  │
-│ Commits  ahead 0, behind 1                                       │
-│ Status   merged                                                  │
+│ Title      Define power requirements                             │
+│ Patch      [=id][=id_tail                         ]              │
+│ Author     bob z6Mkt67…v4N1tRk                                   │
+│ Head       [=docs                                 ]              │
+│ Base       [..                                          ]        │
+│ Target     master                                                │
+│ Commits    ahead 0, behind 1                                     │
+│ Conflicts  none                                                  │
+│ Status     merged                                                │
 │                                                                  │
 │ See details.                                                     │
 ├──────────────────────────────────────────────────────────────────┤

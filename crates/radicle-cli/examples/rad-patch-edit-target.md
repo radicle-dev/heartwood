@@ -34,15 +34,16 @@ $ rad patch edit [=id:7] --target refs/heads/accepted --no-announce
 $ rad patch edit [=id:7] --target delegates --no-announce
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add new feature                                │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=head][base16{33}=:head_tail          ]       │
-│ Base      [oid=:base                             ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Add new feature                               │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head][base16{33}=:head_tail          ]      │
+│ Base       [oid=:base                             ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤

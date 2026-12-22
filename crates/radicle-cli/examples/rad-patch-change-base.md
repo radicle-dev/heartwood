@@ -45,15 +45,16 @@ Our second patch looks like the following:
 ```
 $ rad patch show [=p2]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add README, just for the fun                   │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=docs][base16{33}=:docs_tail          ]       │
-│ Base      [oid=:base                             ]       │
-│ Target    master                                         │
-│ Branches  add-readme                                     │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add README, just for the fun                  │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=docs][base16{33}=:docs_tail          ]      │
+│ Base       [oid=:base                             ]      │
+│ Target     master                                        │
+│ Branches   add-readme                                    │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=docs] Add README, just for the fun                     │
 │ [=reqs] Define power requirements                        │
@@ -76,15 +77,16 @@ we have a single commit:
 ```
 $ rad patch show [=p2:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add README, just for the fun                   │
-│ Patch     [=p2                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=docs][=docs_tail                     ]       │
-│ Base      [=reqs][base16{33}=:reqs_tail          ]       │
-│ Target    master                                         │
-│ Branches  add-readme                                     │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add README, just for the fun                  │
+│ Patch      [=p2                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=docs][=docs_tail                     ]      │
+│ Base       [=reqs][base16{33}=:reqs_tail          ]      │
+│ Target     master                                        │
+│ Branches   add-readme                                    │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=docs] Add README, just for the fun                     │
 ├──────────────────────────────────────────────────────────┤

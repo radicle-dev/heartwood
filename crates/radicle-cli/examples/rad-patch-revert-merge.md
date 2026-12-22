@@ -22,15 +22,16 @@ First we see the patch as merged.
 ```
 $ rad patch show [=p1]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     First change                                   │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=one                                  ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1, master                              │
-│ Commits   up to date                                     │
-│ Status    merged                                         │
+│ Title      First change                                  │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=one                                  ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1, master                             │
+│ Commits    up to date                                    │
+│ Conflicts  none                                          │
+│ Status     merged                                        │
 ├──────────────────────────────────────────────────────────┤
 │ [=one:7] First change                                     │
 ├──────────────────────────────────────────────────────────┤
@@ -62,15 +63,16 @@ The patch shows up as open again.
 ```
 $ rad patch show [=p1]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     First change                                   │
-│ Patch     [=p1                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=one                                  ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      First change                                  │
+│ Patch      [=p1                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=one                                  ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=one:7] First change                                     │
 ├──────────────────────────────────────────────────────────┤

@@ -63,14 +63,15 @@ $ jj bookmark create flux-capacitor-power
 ```
 $ rad patch show [=id:7] -p
 ╭──────────────────────────────────────────────────────────╮
-│ Title    Define power requirements                       │
-│ Patch    [=id                                   ]        │
-│ Author   alice (you)                                     │
-│ Head     [=head][base16{32}=:head_tail          ]        │
-│ Base     [=base][=base_tail                     ]        │
-│ Target   master                                          │
-│ Commits  ahead 1, behind 0                               │
-│ Status   open                                            │
+│ Title      Define power requirements                     │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head][base16{32}=:head_tail          ]      │
+│ Base       [=base][=base_tail                     ]      │
+│ Target     master                                        │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤

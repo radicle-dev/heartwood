@@ -46,15 +46,16 @@ Let's look at the patch, to see what it looks like before editing it:
 ```
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add README, just for the fun                   │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=code][=code_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  changes                                        │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add README, just for the fun                  │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=code][=code_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   changes                                       │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=code] Define the LICENSE                               │
 │ [=docs] Add README, just for the fun                     │
@@ -71,15 +72,16 @@ multi-line message (using two `--message` options here):
 $ rad patch edit [=id:7] --message "Add Metadata" --message "Add README & LICENSE" --no-announce
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add Metadata                                   │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=code][=code_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  changes                                        │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add Metadata                                  │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=code][=code_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   changes                                       │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ Add README & LICENSE                                     │
 ├──────────────────────────────────────────────────────────┤
@@ -101,15 +103,16 @@ If we want to change a specific revision's description, we can use the
 $ rad patch edit [=id:7] --revision [=v2:7] --message "Changes: Adds LICENSE file" --no-announce
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add Metadata                                   │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=code][=code_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  changes                                        │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Add Metadata                                  │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=code][=code_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   changes                                       │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ Add README & LICENSE                                     │
 ├──────────────────────────────────────────────────────────┤

@@ -1,4 +1,5 @@
 mod common;
+mod conflicts;
 mod timeline;
 
 use std::fmt;
@@ -412,6 +413,89 @@ fn unknown_commits(
     Ok(term::Line::new(term::format::dim(message)))
 }
 
+// Estimate merge cost from tree deltas and object headers. Computing line
+// statistics or detecting renames here could itself cost more than the merge.
+const MAX_CHANGED_FILES: usize = 1024;
+const MAX_BLOB_SIZE: usize = 256 * 1024;
+const MAX_TOTAL_SIZE: usize = 2 * 1024 * 1024;
+
+fn merge_too_large(
+    repo: &git::raw::Repository,
+    base: git::raw::Oid,
+    target: git::Oid,
+    head: git::Oid,
+) -> Result<bool, git::raw::Error> {
+    let base = repo.find_commit(base)?.tree()?;
+    let odb = repo.odb()?;
+    let mut files = 0;
+    let mut bytes = 0;
+
+    // Count both sides of the merge. A file changed on both branches
+    // contributes twice, including its original contents each time.
+    for tip in [target, head] {
+        let tree = repo.find_commit(tip.into())?.tree()?;
+        let diff = repo.diff_tree_to_tree(Some(&base), Some(&tree), None)?;
+        files += diff.deltas().len();
+        if files > MAX_CHANGED_FILES {
+            return Ok(true);
+        }
+        for delta in diff.deltas() {
+            for file in [delta.old_file(), delta.new_file()] {
+                // Absent files and submodule commits have no local blob.
+                if !file.exists() || file.mode() == git::raw::FileMode::Commit {
+                    continue;
+                }
+                let (size, _) = odb.read_header(file.id())?;
+                if size > MAX_BLOB_SIZE || bytes + size > MAX_TOTAL_SIZE {
+                    return Ok(true);
+                }
+                bytes += size;
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Check the merge against the current target without touching the worktree.
+fn conflicts(repo: &git::raw::Repository, target: git::Oid, head: git::Oid) -> Option<term::Line> {
+    let clean = || term::Line::new(term::format::positive("none"));
+    let base = repo.merge_base(target.into(), head.into()).ok()?;
+    if target == base || head == base {
+        return Some(clean());
+    }
+    if merge_too_large(repo, base, target, head).ok()? {
+        return Some(term::Line::new(term::format::dim("unknown (too large)")));
+    }
+
+    let output = git::run(
+        Some(repo.path()),
+        [
+            "--git-dir=.",
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--messages",
+            "-z",
+            &target.to_string(),
+            &head.to_string(),
+        ],
+    )
+    .ok()?;
+
+    // Git can also exit with 1 for invalid inputs. A completed merge
+    // always reports a tree ID, even for conflicts without file entries.
+    let mut fields = output.stdout.strip_suffix(&[0])?.split(|b| *b == 0);
+    let tree = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    match output.status.code()? {
+        0 => Some(clean()),
+        1 => {
+            let description = conflicts::describe(repo, tree, fields)?;
+            Some(term::Line::new(term::format::negative(description)))
+        }
+        _ => None,
+    }
+}
+
 pub fn show(
     patch: &Patch,
     id: &PatchId,
@@ -427,9 +511,12 @@ pub fn show(
     } else {
         vec![]
     };
-    let ahead_behind = match patch.target().head(stored) {
-        Ok(target) => common::ahead_behind(stored.raw(), revision.head(), target)?,
-        Err(err) => unknown_commits(err, verbose)?,
+    let (ahead_behind, conflicts) = match patch.target().head(stored) {
+        Ok(target) => (
+            common::ahead_behind(stored.raw(), revision.head(), target)?,
+            conflicts(stored.raw(), target, revision.head()),
+        ),
+        Err(err) => (unknown_commits(err, verbose)?, None),
     };
 
     let author = patch.author();
@@ -492,6 +579,12 @@ pub fn show(
         term::format::tertiary("Commits".to_owned()).into(),
         ahead_behind,
     ]);
+    if let Some(conflicts) = conflicts {
+        attrs.push([
+            term::format::tertiary("Conflicts".to_owned()).into(),
+            conflicts,
+        ]);
+    }
     attrs.push([
         term::format::tertiary("Status".to_owned()).into(),
         match state {
@@ -565,6 +658,61 @@ mod test {
     use radicle::git::fmt::refname;
     use radicle::test::fixtures;
     use std::path;
+
+    #[test]
+    fn large_merges_are_skipped_unless_the_history_is_linear() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, base) = fixtures::repository(&tmp);
+        let sig = repo.signature().unwrap();
+        let parent = repo.find_commit(base).unwrap();
+        let commit = |tree: &git::raw::Tree| {
+            git::Oid::from(
+                repo.commit(None, &sig, &sig, "change", tree, &[&parent])
+                    .unwrap(),
+            )
+        };
+        let large = commit(
+            &git::write_tree(path::Path::new("big"), &vec![0; MAX_BLOB_SIZE + 1], &repo).unwrap(),
+        );
+        let small = commit(&git::write_tree(path::Path::new("big"), b"small", &repo).unwrap());
+
+        assert!(
+            conflicts(&repo, base.into(), large)
+                .unwrap()
+                .to_string()
+                .contains("none")
+        );
+        for (target, head) in [(large, small), (small, large)] {
+            assert!(
+                conflicts(&repo, target, head)
+                    .unwrap()
+                    .to_string()
+                    .contains("unknown (too large)")
+            );
+        }
+
+        let files = |count, size| {
+            let mut builder = repo.treebuilder(None).unwrap();
+            let blob = repo.blob(&vec![0; size]).unwrap();
+            for n in 0..count {
+                builder.insert(format!("file-{n}"), blob, 0o100644).unwrap();
+            }
+            commit(&repo.find_tree(builder.write().unwrap()).unwrap())
+        };
+        let wide = files(MAX_CHANGED_FILES + 1, 0);
+        let heavy = files(MAX_TOTAL_SIZE / MAX_BLOB_SIZE + 1, MAX_BLOB_SIZE);
+        assert!(merge_too_large(&repo, base, small, wide).unwrap());
+        assert!(merge_too_large(&repo, base, small, heavy).unwrap());
+        assert!(!merge_too_large(&repo, base, small, files(1, MAX_BLOB_SIZE)).unwrap());
+    }
+
+    #[test]
+    fn omit_conflicts_when_merge_base_is_unavailable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, head) = fixtures::repository(&tmp);
+        let blob = repo.blob(b"not a commit").unwrap();
+        assert!(conflicts(&repo, head.into(), blob.into()).is_none());
+    }
 
     #[test]
     fn unknown_commits_propagates_repository_failures() {

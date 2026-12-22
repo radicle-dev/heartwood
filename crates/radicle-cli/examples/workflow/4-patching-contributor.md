@@ -42,15 +42,16 @@ $ rad patch
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────╯
 $ rad patch show [=id]
 ╭────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                    │
-│ Patch     [=id                                   ]     │
-│ Author    bob (you)                                    │
-│ Head      [=reqs][base16{33}=:reqs_tail          ]     │
-│ Base      [..                                    ]     │
-│ Target    master                                       │
-│ Branches  flux-capacitor-power                         │
-│ Commits   ahead 1, behind 0                            │
-│ Status    open                                         │
+│ Title      Define power requirements                   │
+│ Patch      [=id                                   ]    │
+│ Author     bob (you)                                   │
+│ Head       [=reqs][base16{33}=:reqs_tail          ]    │
+│ Base       [..                                    ]    │
+│ Target     master                                      │
+│ Branches   flux-capacitor-power                        │
+│ Commits    ahead 1, behind 0                           │
+│ Conflicts  none                                        │
+│ Status     open                                        │
 │                                                        │
 │ See details.                                           │
 ├────────────────────────────────────────────────────────┤

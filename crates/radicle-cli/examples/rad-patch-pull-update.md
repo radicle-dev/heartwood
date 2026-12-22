@@ -98,14 +98,15 @@ Alice pulls the update.
 ``` ~alice
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────────────╮
-│ Title    Bob's patch                                             │
-│ Patch    [=id                                   ]                │
-│ Author   bob z6Mkt67…v4N1tRk                                     │
-│ Head     [=h2                                   ]                │
-│ Base     [..                                          ]          │
-│ Target   master                                                  │
-│ Commits  ahead 2, behind 0                                       │
-│ Status   open                                                    │
+│ Title      Bob's patch                                           │
+│ Patch      [=id                                   ]              │
+│ Author     bob z6Mkt67…v4N1tRk                                   │
+│ Head       [=h2                                   ]              │
+│ Base       [..                                          ]        │
+│ Target     master                                                │
+│ Commits    ahead 2, behind 0                                     │
+│ Conflicts  none                                                  │
+│ Status     open                                                  │
 ├──────────────────────────────────────────────────────────────────┤
 │ [=h2:7] Bob's commit #2                                          │
 │ [=h1:7] Bob's commit #1                                          │

@@ -44,15 +44,16 @@ $ rad patch
 ```
 $ rad patch show [=id] -p
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                      │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=reqs][base16{33}=:reqs_tail          ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  flux-capacitor-power                           │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Define power requirements                     │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=reqs][base16{33}=:reqs_tail          ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   flux-capacitor-power                          │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
@@ -99,16 +100,17 @@ $ rad patch label [=id:7] --add fun --no-announce
 $ rad patch assign [=id:7] --add did:key:[=alice] --no-announce
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                      │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Labels    fun                                            │
-│ Head      [=reqs][=reqs_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  flux-capacitor-power                           │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Define power requirements                     │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Labels     fun                                           │
+│ Head       [=reqs][=reqs_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   flux-capacitor-power                          │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
@@ -188,16 +190,17 @@ Showing the patch list now will reveal the favorable verdict:
 ```
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                      │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Labels    fun                                            │
-│ Head      [=docs][=docs_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  flux-capacitor-power, patch/[=id:7]            │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Define power requirements                     │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Labels     fun                                           │
+│ Head       [=docs][=docs_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   flux-capacitor-power, patch/[=id:7]           │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ See details.                                             │
 ├──────────────────────────────────────────────────────────┤
@@ -222,16 +225,17 @@ If you make a mistake on the patch description, you can always change it!
 $ rad patch edit [=id:7] --message "Define power requirements" --message "Add requirements file" --no-announce
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Define power requirements                      │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Labels    fun                                            │
-│ Head      [=docs][=docs_tail                     ]       │
-│ Base      [..                                    ]       │
-│ Target    master                                         │
-│ Branches  flux-capacitor-power, patch/[=id:7]            │
-│ Commits   ahead 2, behind 0                              │
-│ Status    open                                           │
+│ Title      Define power requirements                     │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Labels     fun                                           │
+│ Head       [=docs][=docs_tail                     ]      │
+│ Base       [..                                    ]      │
+│ Target     master                                        │
+│ Branches   flux-capacitor-power, patch/[=id:7]           │
+│ Commits    ahead 2, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 │                                                          │
 │ Add requirements file                                    │
 ├──────────────────────────────────────────────────────────┤

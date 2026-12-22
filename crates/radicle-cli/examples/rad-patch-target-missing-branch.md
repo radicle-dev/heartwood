@@ -143,15 +143,16 @@ The patch now targets the default branch, and shows:
 ```
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add new feature                                │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=head][=head_tail                     ]       │
-│ Base      [=base                                 ]       │
-│ Target    master                                         │
-│ Branches  feature/1                                      │
-│ Commits   ahead 1, behind 0                              │
-│ Status    open                                           │
+│ Title      Add new feature                               │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head][=head_tail                     ]      │
+│ Base       [=base                                 ]      │
+│ Target     master                                        │
+│ Branches   feature/1                                     │
+│ Commits    ahead 1, behind 0                             │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=head] Add new feature                                  │
 ├──────────────────────────────────────────────────────────┤

@@ -67,15 +67,16 @@ ahead of `master`.
 $ git --git-dir="$RAD_HOME/storage/[=repo]" update-ref refs/namespaces/[=alice]/refs/heads/accepted [=head][=head_tail]
 $ rad patch show [=id:7]
 ╭──────────────────────────────────────────────────────────╮
-│ Title     Add new feature                                │
-│ Patch     [=id                                   ]       │
-│ Author    alice (you)                                    │
-│ Head      [=head][=head_tail                     ]       │
-│ Base      [=base                                 ]       │
-│ Target    accepted                                       │
-│ Branches  feature/1                                      │
-│ Commits   up to date                                     │
-│ Status    open                                           │
+│ Title      Add new feature                               │
+│ Patch      [=id                                   ]      │
+│ Author     alice (you)                                   │
+│ Head       [=head][=head_tail                     ]      │
+│ Base       [=base                                 ]      │
+│ Target     accepted                                      │
+│ Branches   feature/1                                     │
+│ Commits    up to date                                    │
+│ Conflicts  none                                          │
+│ Status     open                                          │
 ├──────────────────────────────────────────────────────────┤
 │ [=head] Add new feature                                  │
 ├──────────────────────────────────────────────────────────┤
