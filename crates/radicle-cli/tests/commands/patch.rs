@@ -326,6 +326,41 @@ fn rad_patch_magic_push() {
 }
 
 #[test]
+fn rad_patch_target_missing_branch() {
+    Environment::alice(["rad-init", "rad-patch-target-missing-branch"]);
+}
+
+#[test]
+fn rad_patch_target_unsynthesised_cref() {
+    Environment::alice(["rad-init", "rad-patch-target-unsynthesised-cref"]);
+}
+
+#[test]
+fn rad_patch_show_default_target_no_canonical_head() {
+    let mut environment = Environment::new();
+    let alice = environment.node("alice");
+    let bob = environment.node("bob");
+    let acme = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
+
+    environment.repository(&alice);
+
+    environment.test("rad-init", &alice).unwrap();
+
+    let alice = alice.spawn();
+    let mut bob = bob.spawn();
+
+    bob.connect(&alice).converge([&alice]);
+    bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
+    alice.has_remote_of(&acme, &bob.id);
+
+    environment
+        .formula("rad-patch-show-default-target-no-canonical-head")
+        .unwrap()
+        .assert();
+}
+
+#[test]
 fn rad_patch_merge_into_canonical_ref_branch() {
     Environment::alice(["rad-init", "rad-patch-merge-into-canonical-ref-branch"]);
 }

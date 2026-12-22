@@ -39,6 +39,18 @@ pub enum QuorumError {
     },
 }
 
+impl QuorumError {
+    /// Whether there are too few votes or the commits diverge, as opposed
+    /// to an error while evaluating the votes.
+    #[must_use]
+    pub fn is_commit_quorum_unmet(&self) -> bool {
+        matches!(
+            self,
+            Self::NoCandidates { .. } | Self::DivergingCommits { .. }
+        )
+    }
+}
+
 #[derive(Debug, Error)]
 #[error("the object {oid} is of unexpected type {found} and was expected to be {expected}")]
 pub struct MismatchedObject {

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Fixes
 
+- `rad patch show` no longer fails with `reference '<branch>' not found`
+  when the patch targets a branch that is not a canonical reference of the
+  repository. The commit count is reported as unknown and the rest of the
+  patch is shown.
 - Dynamic nodes skip IPv4 and IPv6 destinations for which the local
   network has no route. Routing failures no longer penalize peers, and
   nodes try alternative DNS addresses when a route is unavailable.

@@ -629,6 +629,19 @@ impl TargetBranch {
     }
 }
 
+/// Why a [`MergeTarget`] has no reference in storage.
+#[derive(Debug, Error)]
+pub enum UnresolvableHead {
+    #[error("canonical reference `{0}` is missing from local storage")]
+    MissingRef(TargetBranch),
+    #[error(
+        "head of the target branch `{0}` could not be resolved because there is no rule that matches it"
+    )]
+    Rule(TargetBranch),
+    #[error(transparent)]
+    Repository(#[from] RepositoryError),
+}
+
 /// Where a patch is intended to be merged.
 #[derive(Default, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -644,14 +657,23 @@ pub enum MergeTarget {
 }
 
 impl MergeTarget {
-    /// Get the head of the target branch.
-    pub fn head(&self, repo: &Repository) -> Result<git::Oid, RepositoryError> {
-        match self {
-            MergeTarget::Delegates => {
-                let (_, target) = repo.head()?;
-                Ok(target)
+    /// Resolve the merge target locally or compute it from the canonical rule.
+    pub fn head(&self, repo: &Repository) -> Result<git::Oid, UnresolvableHead> {
+        let branch = match self {
+            MergeTarget::Delegates => return Ok(repo.head()?.1),
+            MergeTarget::Branch(branch) => branch,
+        };
+        match repo.resolve_ref(&branch.0.to_ref_string()) {
+            Ok((name, oid)) if name == branch.0 => Ok(oid),
+            // An explicit patch target names the branch itself. An alias
+            // cannot supply a merge rule for the branch named by the patch.
+            Ok(_) | Err(RepositoryError::MissingRefRule(_)) => {
+                Err(UnresolvableHead::Rule(branch.clone()))
             }
-            MergeTarget::Branch(branch) => Ok(repo.backend.refname_to_id(branch.as_str())?.into()),
+            Err(RepositoryError::Quorum(cause)) if cause.is_commit_quorum_unmet() => {
+                Err(UnresolvableHead::MissingRef(branch.clone()))
+            }
+            Err(err) => Err(err.into()),
         }
     }
 }
@@ -3364,6 +3386,34 @@ mod test {
                 r#"{"type":"edit","title":"My patch","target":{"branch":"refs/heads/accepted"}}"#
             )
         );
+    }
+
+    #[test]
+    fn merge_target_uses_quorum_without_a_local_branch() {
+        let node = test::setup::NodeWithRepo::default();
+        let repo = &node.repo;
+        let (branch, expected) = repo.head().unwrap();
+        let target = MergeTarget::Branch(TargetBranch::try_from(branch.as_str()).unwrap());
+        repo.backend
+            .find_reference(branch.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+        assert_eq!(target.head(repo).unwrap(), expected);
+        assert_eq!(MergeTarget::Delegates.head(repo).unwrap(), expected);
+    }
+
+    #[test]
+    fn explicit_merge_target_does_not_follow_a_symbolic_branch() {
+        let node = test::setup::NodeWithRepo::default();
+        let repo = &node.repo;
+        let (branch, _) = repo.head().unwrap();
+        let alias = "refs/heads/alias";
+        repo.backend
+            .reference_symbolic(alias, branch.as_str(), false, "alias")
+            .unwrap();
+        let target = MergeTarget::Branch(TargetBranch::try_from(alias).unwrap());
+        assert!(matches!(target.head(repo), Err(UnresolvableHead::Rule(_))));
     }
 
     #[test]

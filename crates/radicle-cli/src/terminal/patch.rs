@@ -15,7 +15,7 @@ use radicle::git;
 use radicle::patch::{Patch, PatchId};
 use radicle::prelude::Profile;
 use radicle::storage::git::Repository;
-use radicle::storage::{ReadRepository, WriteRepository as _};
+use radicle::storage::{ReadRepository, RepositoryError, WriteRepository as _};
 
 use crate::terminal as term;
 use crate::terminal::Element;
@@ -350,6 +350,27 @@ pub fn print_commits_ahead_behind(
     Ok(())
 }
 
+fn unknown_commits(
+    err: patch::UnresolvableHead,
+    verbose: bool,
+) -> Result<term::Line, patch::UnresolvableHead> {
+    // The default branch falls back to computing quorum when HEAD is missing.
+    // Only a lack of agreement is an expected failure of that computation.
+    match &err {
+        patch::UnresolvableHead::Repository(RepositoryError::Quorum(cause))
+            if cause.is_commit_quorum_unmet() => {}
+        patch::UnresolvableHead::Repository(_) => return Err(err),
+        patch::UnresolvableHead::MissingRef(_) | patch::UnresolvableHead::Rule(_) => {}
+    }
+
+    let message = if verbose {
+        format!("unknown ({err})")
+    } else {
+        "unknown".to_owned()
+    };
+    Ok(term::Line::new(term::format::dim(message)))
+}
+
 pub fn show(
     patch: &Patch,
     id: &PatchId,
@@ -365,8 +386,11 @@ pub fn show(
     } else {
         vec![]
     };
-    let ahead_behind =
-        common::ahead_behind(stored.raw(), revision.head(), patch.target().head(stored)?)?;
+    let ahead_behind = match patch.target().head(stored) {
+        Ok(target) => common::ahead_behind(stored.raw(), revision.head(), target)?,
+        Err(err) => unknown_commits(err, verbose)?,
+    };
+
     let author = patch.author();
     let author = term::format::Author::new(author.id(), profile, verbose);
     let labels = patch.labels().map(|l| l.to_string()).collect::<Vec<_>>();
@@ -496,9 +520,25 @@ fn patch_commit_lines(
 #[cfg(test)]
 mod test {
     use super::*;
+    use radicle::git::canonical::error::QuorumError;
     use radicle::git::fmt::refname;
     use radicle::test::fixtures;
     use std::path;
+
+    #[test]
+    fn unknown_commits_propagates_repository_failures() {
+        for verbose in [false, true] {
+            let git = git::raw::Error::from_str("failed to read reference");
+            let err = patch::UnresolvableHead::Repository(RepositoryError::Git(git));
+            assert!(unknown_commits(err, verbose).is_err());
+
+            let cause = QuorumError::DifferentTypes {
+                refname: "refs/heads/main".into(),
+            };
+            let err = patch::UnresolvableHead::Repository(cause.into());
+            assert!(unknown_commits(err, verbose).is_err());
+        }
+    }
 
     fn commit(
         repo: &git::raw::Repository,
