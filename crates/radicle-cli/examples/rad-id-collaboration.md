@@ -57,14 +57,14 @@ $ rad follow did:key:[=bob] --alias bob
 $ rad sync --fetch
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 $ rad id update --repo [=repo] --title "Add Bob" --description "" --threshold 2 --delegate did:key:[=bob] --no-confirm -q
 [oid=:add_bob]
 $ rad sync
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 ✓ Synced with 3 seed(s)
 ```
@@ -75,7 +75,7 @@ Bob can confirm that he was made a delegate by fetching the update:
 $ rad sync --fetch
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 $ rad inspect --delegates
 did:key:[=alice] (alice)
@@ -85,7 +85,7 @@ did:key:[=bob] (bob)
 Later, Bob meets Eve at a conference and she wants to take part in the
 project. For Bob to propose Eve, similar steps need to happen as
 between Alice and Bob. Eve first needs to set up a fork. Only one
-seed accepts her fork at this point. The other seed, `distrustful`,
+seed accepts her fork at this point. The other seed, `sam`,
 only follows Alice and Bob.
 
 ``` ~eve
@@ -119,7 +119,7 @@ $ rad id update --repo [=repo] --title "Add Eve" --description "" --delegate did
 $ rad sync
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 ✓ Synced with 3 seed(s)
 ```
@@ -135,7 +135,7 @@ the change to meet a quorum of votes (`votes >= (delegates / 2) + 1`):
 $ rad sync --fetch
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 $ rad id list
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -177,7 +177,7 @@ since she has become a delegate:
 $ rad sync --replicas 4
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 ✓ Synced with 4 seed(s)
 $ rad inspect [=repo] --sigrefs
@@ -194,17 +194,17 @@ seeds now have Eve's latest signed refs:
 $ rad sync
 Fetching [=repo] from the network, found 2 potential seed(s).
 ✓ Target met: 2 seed(s)
-🌱 Fetched from [=distrustful]
+🌱 Fetched from [=sam]
 🌱 Fetched from [=seed]
 ✓ Nothing to announce, already in sync with 4 seed(s) (see `rad sync status`)
 $ rad sync status --sort-by alias
-╭─────────────────────────────────────────────────────────╮
-│ Node ID           Alias         ?   SigRefs   Timestamp │
-├─────────────────────────────────────────────────────────┤
-│ (you)             eve           ✓   [=eve_refs:7]   now       │
-│ z6MknSL…StBU8Vi   alice         ✓   [=eve_refs:7]   now       │
-│ z6Mkt67…v4N1tRk   bob           ✓   [=eve_refs:7]   now       │
-│ z6MkvVv…Z1Ct4tD   distrustful   ✓   [=eve_refs:7]   now       │
-│ z6MkuPZ…xEuaPUp   seed          ✓   [=eve_refs:7]   now       │
-╰─────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────╮
+│ Node ID           Alias   ?   SigRefs   Timestamp │
+├───────────────────────────────────────────────────┤
+│ (you)             eve     ✓   [=eve_refs:7]   now       │
+│ z6MknSL…StBU8Vi   alice   ✓   [=eve_refs:7]   now       │
+│ z6Mkt67…v4N1tRk   bob     ✓   [=eve_refs:7]   now       │
+│ z6MkvVv…Z1Ct4tD   sam     ✓   [=eve_refs:7]   now       │
+│ z6MkuPZ…xEuaPUp   seed    ✓   [=eve_refs:7]   now       │
+╰───────────────────────────────────────────────────╯
 ```

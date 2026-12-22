@@ -187,7 +187,7 @@ fn rad_id_collaboration() {
     let bob = environment.node("bob");
     let eve = environment.node("eve");
     let seed = environment.seed("seed");
-    let distrustful = environment.seed("distrustful");
+    let sam = environment.seed("sam");
     let acme = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
 
     environment.repository(&alice);
@@ -198,7 +198,7 @@ fn rad_id_collaboration() {
     let mut bob = bob.spawn();
     let mut eve = eve.spawn();
     let mut seed = seed.spawn();
-    let mut distrustful = distrustful.spawn();
+    let mut sam = sam.spawn();
 
     // Alice sets up the seed and follows Bob and Eve via the CLI
     alice.handle.seed(acme, Scope::Followed).unwrap();
@@ -210,21 +210,20 @@ fn rad_id_collaboration() {
     // The seed is trustful and will fetch from anyone
     seed.handle.seed(acme, Scope::All).unwrap();
 
-    // The distrustful seed will only interact with Alice and Bob
-    distrustful.handle.seed(acme, Scope::Followed).unwrap();
-    distrustful.handle.follow(alice.id, None).unwrap();
-    distrustful.handle.follow(bob.id, None).unwrap();
+    // Sam only follows Alice and Bob
+    sam.handle.seed(acme, Scope::Followed).unwrap();
+    sam.handle.follow(alice.id, None).unwrap();
+    sam.handle.follow(bob.id, None).unwrap();
 
-    let routes = [(acme, seed.id), (acme, distrustful.id)];
+    let routes = [(acme, seed.id), (acme, sam.id)];
     for node in [&mut alice, &mut bob, &mut eve] {
-        node.connect(&seed).connect(&distrustful).routes_to(&routes);
+        node.connect(&seed).connect(&sam).routes_to(&routes);
     }
 
     seed.handle
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
-    distrustful
-        .handle
+    sam.handle
         .fetch(acme, alice.id, DEFAULT_TIMEOUT, None)
         .unwrap();
 
@@ -245,7 +244,7 @@ fn rad_id_collaboration() {
     expected.sort();
     assert_eq!(remotes, expected);
 
-    let repo = distrustful.storage.repository(acme).unwrap();
+    let repo = sam.storage.repository(acme).unwrap();
     let mut remotes = repo
         .remote_ids()
         .unwrap()
