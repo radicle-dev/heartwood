@@ -775,10 +775,11 @@ pub mod url {
     }
 }
 
-/// Git environment variables.
+/// Git environment variables for testing.
+#[cfg(any(test, feature = "test"))]
 pub mod env {
-    /// Set of environment vars to reset git's configuration to default.
-    pub const GIT_DEFAULT_CONFIG: [(&str, &str); 2] = [
+    pub const GIT_DEFAULT_CONFIG: [(&str, &str); 3] = [
+        ("GIT_ADVICE", "0"),
         ("GIT_CONFIG_GLOBAL", "/dev/null"),
         ("GIT_CONFIG_NOSYSTEM", "1"),
     ];

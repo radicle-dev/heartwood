@@ -197,10 +197,6 @@ $ git push
 To rad://[=repo]/[=alice]
  ! [rejected]        feature/2 -> patches/[=p2] (non-fast-forward)
 error: failed to push some refs to 'rad://[=repo]/[=alice]'
-hint: [..]
-hint: [..]
-hint: [..]
-hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ```
 
 The push fails because it's not a fast-forward update. To remedy this, we can
@@ -254,23 +250,6 @@ $ git commit --allow-empty -m "Going into detached HEAD"
 
 ``` (stderr)
 $ git checkout [=detached]
-Note: switching to '[=detached]'.
-
-You are in 'detached HEAD' state. You can look around, make experimental
-changes and commit them, and you can discard any commits you make in this
-state without impacting any branches by switching back to a branch.
-
-If you want to create a new branch to retain commits you create, you may
-do so (now or later) by using -c with the switch command. Example:
-
-  git switch -c <new-branch-name>
-
-Or undo this operation with:
-
-  git switch -
-
-Turn off this advice by setting config variable advice.detachedHead to false
-
 HEAD is now at [=detached] Going into detached HEAD
 $ git push rad HEAD:refs/patches -o patch.branch
 ✓ Patch [oid=:p3] opened

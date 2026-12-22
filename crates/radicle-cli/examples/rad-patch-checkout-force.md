@@ -68,7 +68,6 @@ From rad://[=repo]
 $ git status
 On branch alice-init
 Your branch is behind 'rad/patches/[=id]' by 1 commit, and can be fast-forwarded.
-  (use "git pull" to update your local branch)
 
 nothing to commit, working tree clean
 ```

@@ -20,10 +20,6 @@ $ git push rad HEAD:alice/1
 To rad://[=repo]/[=alice]
  ! [rejected]        HEAD -> alice/1 (non-fast-forward)
 error: failed to push some refs to 'rad://[=repo]/[=alice]'
-hint: [..]
-hint: [..]
-hint: [..]
-hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ```
 
 And that we can with `+`:
