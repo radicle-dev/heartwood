@@ -22,6 +22,7 @@ $ git commit --allow-empty -m "Add new feature"
 
 ``` (stderr)
 $ git push -o patch.message="Add new feature" -o patch.target="refs/heads/accepted" rad HEAD:refs/patches
+warn: canonical reference `refs/heads/accepted` is missing from local storage
 ✓ Patch [oid=:id] opened
 To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches

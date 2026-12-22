@@ -92,6 +92,31 @@ fn git_push_force_with_lease() {
 }
 
 #[test]
+fn git_push_patch_open_base_no_canonical_head() {
+    let mut environment = Environment::new();
+    let alice = environment.node("alice");
+    let bob = environment.node("bob");
+    let acme = RepoId::from_str("z42hL2jL4XNk6K8oHQaSWfMgCL7ji").unwrap();
+
+    environment.repository(&alice);
+
+    environment.test("rad-init", &alice).unwrap();
+
+    let alice = alice.spawn();
+    let mut bob = bob.spawn();
+
+    bob.connect(&alice).converge([&alice]);
+    bob.fork(acme, environment.work(&bob)).unwrap();
+    environment.cd(&bob, "heartwood");
+    alice.has_remote_of(&acme, &bob.id);
+
+    environment
+        .formula("git/git-push-patch-base-no-canonical-head")
+        .unwrap()
+        .assert();
+}
+
+#[test]
 fn git_push_rollback() {
     let mut environment = Environment::new();
     let alice = environment.node("alice");

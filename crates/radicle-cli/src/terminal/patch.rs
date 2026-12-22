@@ -350,6 +350,24 @@ pub fn print_commits_ahead_behind(
     Ok(())
 }
 
+/// Warn about an unresolved explicit target when opening or editing a patch.
+/// Resolving the default branch could force a canonical head computation
+/// even when the caller supplied an explicit base.
+pub fn check_target(
+    target: &patch::MergeTarget,
+    repo: &Repository,
+    warn: impl FnOnce(patch::UnresolvableHead),
+) -> Result<(), RepositoryError> {
+    if let patch::MergeTarget::Branch(_) = target {
+        match target.head(repo) {
+            Ok(_) => {}
+            Err(patch::UnresolvableHead::Repository(err)) => return Err(err),
+            Err(err) => warn(err),
+        }
+    }
+    Ok(())
+}
+
 fn unknown_commits(
     err: patch::UnresolvableHead,
     verbose: bool,

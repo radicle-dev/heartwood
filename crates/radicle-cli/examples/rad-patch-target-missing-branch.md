@@ -17,6 +17,7 @@ $ git commit --allow-empty -m "Add new feature"
 
 ``` (stderr)
 $ git push -o patch.message="Add new feature" -o patch.target="refs/heads/nonexistent" rad HEAD:refs/patches
+warn: head of the target branch `refs/heads/nonexistent` could not be resolved because there is no rule that matches it
 ✓ Patch [oid=:id] opened
 To rad://[rid_key=:repo]/[=alice]
  * [new reference]   HEAD -> refs/patches
@@ -85,6 +86,7 @@ $ git commit --allow-empty -m "Add second feature"
 
 ``` (stderr)
 $ git push -o patch.message="Add second feature" -o patch.target="refs/heads/sidechain" rad HEAD:refs/patches
+warn: head of the target branch `refs/heads/sidechain` could not be resolved because there is no rule that matches it
 ✓ Patch [oid=:id2] opened
 To rad://[=repo]/[=alice]
  * [new reference]   HEAD -> refs/patches

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## Improvements
+
+- Opening a patch with `git push -o patch.target=<branch>` now warns when
+  the target branch cannot be resolved locally or by quorum.
+  The push still succeeds.
+
 ## Fixes
 
 - `rad patch show` no longer fails with `reference '<branch>' not found`

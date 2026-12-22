@@ -596,6 +596,8 @@ fn patch_open(
         return Err(Error::EmptyPatch);
     }
 
+    cli::terminal::patch::check_target(&opts.target, stored, warn)?;
+
     let (title, description) = cli::terminal::patch::get_create_message(
         opts.message,
         &stored.backend,
