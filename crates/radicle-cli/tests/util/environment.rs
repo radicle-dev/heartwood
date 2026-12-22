@@ -84,7 +84,11 @@ impl Environment {
     /// Create a new test environment.
     pub fn new() -> Self {
         Self {
-            tempdir: tempfile::TempDir::new().unwrap(),
+            tempdir: tempfile::Builder::new()
+                .prefix("")
+                .rand_bytes(3)
+                .tempdir()
+                .unwrap(),
             users: BTreeMap::new(),
             working_dirs: BTreeMap::new(),
         }
