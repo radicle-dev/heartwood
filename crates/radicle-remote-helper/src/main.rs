@@ -301,7 +301,10 @@ fn run_loop<R: BufRead, W: Write, G: service::GitService, N: service::NodeSessio
                 writeln!(output)?;
             }
             Line::Valid(Command::Option { key, value }) => match key.as_str() {
-                "object-format" if value.as_deref() == Some("true") => {
+                // Some older version of Git, like 2.39, send "object-format"
+                // without a value, and exits if the reply is not "ok".
+                // Work around that by interpreting no value as "true".
+                "object-format" if matches!(value.as_deref(), None | Some("true")) => {
                     report_object_format = true;
                     writeln!(output, "ok")?;
                 }
