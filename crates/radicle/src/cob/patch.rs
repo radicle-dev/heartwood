@@ -2469,6 +2469,11 @@ where
         self.transaction("Edit", |tx| tx.edit(title, target))
     }
 
+    /// Change the merge target while preserving the patch title.
+    pub fn retarget(&mut self, target: MergeTarget) -> Result<EntryId, Error> {
+        self.edit(self.title.clone(), target)
+    }
+
     /// Edit revision metadata.
     pub fn edit_revision(
         &mut self,

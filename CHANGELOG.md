@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Improvements
 
+- `rad patch edit` accepts `--target` to change the branch a patch is
+  meant to be merged into. Previously a wrong target could only be
+  corrected with a raw `rad cob update` action.
 - Opening a patch with `git push -o patch.target=<branch>` now warns when
   the target branch cannot be resolved locally or by quorum.
   The push still succeeds.

@@ -26,6 +26,8 @@ pub(crate) use common::*;
 pub enum Error {
     #[error(transparent)]
     Fmt(#[from] fmt::Error),
+    #[error(transparent)]
+    Target(#[from] patch::UnresolvableHead),
     #[error("git: {0}")]
     Git(#[from] git::raw::Error),
     #[error("i/o error: {0}")]
@@ -348,6 +350,27 @@ pub fn print_commits_ahead_behind(
         }
     );
     Ok(())
+}
+
+/// Compute a revision base unless the caller supplied one explicitly.
+pub fn patch_base(
+    repo: &Repository,
+    target: &patch::MergeTarget,
+    head: &git::Oid,
+    base: Option<git::Oid>,
+) -> Result<git::Oid, Error> {
+    if let Some(base) = base {
+        return Ok(base);
+    }
+    let tip = match target {
+        patch::MergeTarget::Delegates => {
+            repo.canonical_head()
+                .map_err(patch::UnresolvableHead::from)?
+                .1
+        }
+        patch::MergeTarget::Branch(_) => target.head(repo)?,
+    };
+    Ok(repo.merge_base(&tip, head)?)
 }
 
 /// Warn about an unresolved explicit target when opening or editing a patch.

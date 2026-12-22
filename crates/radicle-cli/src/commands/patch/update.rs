@@ -19,7 +19,6 @@ pub fn run(
     // `HEAD`; This is what we are proposing as a patch.
     let head_branch = try_branch(workdir.head()?)?;
 
-    let (_, target_oid) = get_merge_target(repository, &head_branch)?;
     let signer = term::signer(profile)?;
     let mut patches = term::cob::patches_mut(profile, repository, &signer)?;
     let Ok(mut patch) = patches.get_mut(&patch_id) else {
@@ -27,13 +26,10 @@ pub fn run(
     };
 
     let head_oid = branch_oid(&head_branch)?;
-    let base_oid = match base_id {
-        Some(oid) => oid,
-        None => repository
-            .backend
-            .merge_base(target_oid.into(), head_oid.into())?
-            .into(),
-    };
+    let base_oid = patch_base(repository, patch.target(), &head_oid, base_id)?;
+    if base_oid == head_oid {
+        anyhow::bail!("commits are already included in the target branch; nothing to do");
+    }
 
     // N.b. we don't update if both the head and base are the same as
     // any previous revision

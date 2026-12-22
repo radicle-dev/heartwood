@@ -490,26 +490,8 @@ pub(super) fn run(
     Ok(output)
 }
 
-fn patch_base(
-    head: &git::Oid,
-    opts: &Options,
-    stored: &storage::git::Repository,
-) -> Result<git::Oid, Error> {
-    Ok(if let Some(base) = opts.base {
-        base
-    } else {
-        // Computation of the canonical head is required only if the user
-        // did not specify a base explicitly. This allows the user to
-        // continue updating patches even while the canonical head cannot
-        // be computed, e.g. while they wait for their fellow delegates
-        // to converge and sync.
-        let (_, target) = stored.canonical_head()?;
-        stored.merge_base(&target, head)?
-    })
-}
-
 /// Before opening or updating patches, we want to evaluate the merge base of the
-/// patch and the default branch. In order to do that, the respective heads must
+/// patch and its base branch. In order to do that, the respective heads must
 /// be present in the same Git repository.
 ///
 /// Unfortunately, we don't have an easy way to transfer the objects without
@@ -587,7 +569,9 @@ fn patch_open(
 ) -> Result<Option<ExplorerResource>, Error> {
     let temp = TempPatchRef::new(stored, head, nid, git);
     temp.push(head, opts.verbosity)?;
-    let base = patch_base(head, &opts, stored)?;
+    // Opening a patch is possible even if its target cannot yet be resolved.
+    let base =
+        cli::terminal::patch::patch_base(stored, &patch::MergeTarget::Delegates, head, opts.base)?;
 
     if base == *head {
         warn(format!(
@@ -720,7 +704,7 @@ where
     let temp = TempPatchRef::new(stored, head, nid, git);
     temp.push(head, opts.verbosity)?;
 
-    let base = patch_base(head, &opts, stored)?;
+    let base = cli::terminal::patch::patch_base(stored, patch.target(), head, opts.base)?;
 
     // Don't update patch if it already has a matching revision.
     if patch

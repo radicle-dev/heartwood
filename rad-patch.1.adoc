@@ -74,7 +74,16 @@ The revision to edit.
 
 *--message*, *-m [<string>]*::
 Comment message to the patch or revision. If omitted, Radicle will prompt for
-a comment string via *$EDITOR*.
+a comment string via *$EDITOR* unless *--target* is given. Changing only
+the target preserves the title and description.
+
+*--target <ref>*::
+The branch the patch is meant to be merged into, either a qualified reference
+such as *refs/heads/main*, or the special value *delegates* to target the
+default branch of the repository delegates.
+If omitted, the patch's current target is left unchanged. Cannot be given
+with *--revision*. If the new target branch cannot be resolved locally or by
+quorum of canonical references, a warning is emitted and the edit is applied.
 
 === list
 
@@ -256,8 +265,9 @@ As with opening a patch, you will be asked to enter a reason for updating the
 patch, via your editor. Simply save and exit when you're done; or leave it
 blank to skip this step.
 
-It's also possible to change the patch _base_ during an update. Simply use the
-*patch.base* push option as described in _Opening a patch_.
+An update uses the merge base of the new head and the patch's current target.
+To supply a different base, or if the target cannot be resolved, use the
+*patch.base* push option or *rad patch update --base*.
 
 == Checking out a patch
 

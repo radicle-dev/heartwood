@@ -74,3 +74,43 @@ $ rad patch show [=id]
 │ ↑ Revision [=v2:7] @ [..   ]..[=h2:7] by alice (you) now │
 ╰──────────────────────────────────────────────────────────╯
 ```
+
+Retarget the patch to a branch that already includes the first commit.
+Updating the same head now creates a revision with a different base.
+Repeating the update with that base explicitly should do nothing.
+
+```
+$ rad id update --title "Add accepted branch" --payload xyz.radicle.crefs rules '{ "refs/heads/accepted": { "threshold": 1, "allow": "delegates" } }' -q
+[oid=:rules]
+$ git push rad [=h1]:refs/heads/accepted
+$ rad patch edit [=id] --target refs/heads/accepted --no-announce
+$ rad patch update [=id] -m "Update base" --no-announce
+[oid=:v3]
+$ rad patch update [=id] --base [=h1] --no-message --no-announce
+```
+
+A push to the patch branch uses the same target. Again, specifying the
+expected base explicitly leaves the revision unchanged.
+
+```
+$ git commit -q --allow-empty -m "Another change"
+$ git push rad HEAD:refs/heads/patches/[=id]
+$ rad patch update [=id] --base [=h1] --no-message --no-announce
+```
+
+When the target cannot be resolved, an update needs an explicit base.
+
+```
+$ rad patch edit [=id] --target refs/heads/missing --no-announce
+! Warning: head of the target branch `refs/heads/missing` could not be resolved because there is no rule that matches it
+```
+
+``` (fail)
+$ rad patch update [=id] --no-message --no-announce
+✗ Error: head of the target branch `refs/heads/missing` could not be resolved because there is no rule that matches it
+```
+
+```
+$ rad patch update [=id] --base [=h2] --no-message --no-announce
+[oid=:v5]
+```

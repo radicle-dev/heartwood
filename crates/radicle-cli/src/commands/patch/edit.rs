@@ -12,21 +12,33 @@ use crate::terminal as term;
 pub fn run(
     patch_id: &PatchId,
     revision_id: Option<patch::RevisionId>,
+    target: Option<patch::MergeTarget>,
     message: term::patch::Message,
     profile: &Profile,
     repository: &Repository,
 ) -> anyhow::Result<()> {
     let signer = term::signer(profile)?;
     let mut patches = term::cob::patches_mut(profile, repository, &signer)?;
-    let Ok(patch) = patches.get_mut(patch_id) else {
+    let Ok(mut patch) = patches.get_mut(patch_id) else {
         anyhow::bail!("Patch `{patch_id}` not found");
     };
-    let (title, description) = term::patch::get_edit_message(message, &patch)?;
-
-    match revision_id {
-        Some(id) => edit_revision(patch, id, title, description),
-        None => edit_root(patch, title, description),
+    let target_only = target.is_some() && !matches!(message, term::patch::Message::Text(_));
+    let retarget = target.filter(|target| target != patch.target());
+    if let Some(target) = &retarget {
+        term::patch::check_target(target, repository, term::warning)?;
     }
+    if target_only {
+        if let Some(target) = retarget {
+            patch.retarget(target)?;
+        }
+        return Ok(());
+    }
+
+    let (title, description) = term::patch::get_edit_message(message, &patch)?;
+    if let Some(id) = revision_id {
+        return edit_revision(patch, id, title, description);
+    }
+    edit_root(patch, title, description, retarget)
 }
 
 fn edit_root(
@@ -40,30 +52,22 @@ fn edit_root(
     >,
     title: Title,
     description: String,
+    retarget: Option<patch::MergeTarget>,
 ) -> anyhow::Result<()> {
-    let title = if title.as_ref() != patch.title() {
-        Some(title)
-    } else {
-        None
-    };
-    let description = if description != patch.description() {
-        Some(description)
-    } else {
-        None
-    };
+    // `Action::Edit` carries the title and target together.
+    let edit = (title.as_ref() != patch.title() || retarget.is_some())
+        .then(|| (title, retarget.unwrap_or_else(|| patch.target().clone())));
+    let description = (description != patch.description()).then_some(description);
 
-    if title.is_none() && description.is_none() {
-        // Nothing to do.
+    if edit.is_none() && description.is_none() {
         return Ok(());
     }
 
     let (root, _) = patch.root();
-    let target = patch.target().clone();
     let embeds = patch.embeds().to_owned();
-
     patch.transaction("Edit root", |tx| {
-        if let Some(t) = title {
-            tx.edit(t, target)?;
+        if let Some((title, target)) = edit {
+            tx.edit(title, target)?;
         }
         if let Some(d) = description {
             tx.edit_revision(root, d, embeds)?;

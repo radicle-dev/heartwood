@@ -2,8 +2,6 @@ use anyhow::anyhow;
 
 use radicle::git;
 use radicle::git::Oid;
-use radicle::prelude::*;
-use radicle::storage::git::Repository;
 
 use crate::terminal as term;
 
@@ -15,31 +13,6 @@ pub fn branch_oid(branch: &git::raw::Branch) -> anyhow::Result<Oid> {
         .target()
         .ok_or(anyhow!("invalid HEAD ref; aborting"))?;
     Ok(oid.into())
-}
-
-#[inline]
-fn get_branch(git_ref: git::fmt::Qualified) -> git::fmt::RefString {
-    let (_, _, head, tail) = git_ref.non_empty_components();
-    std::iter::once(head).chain(tail).collect()
-}
-
-/// Determine the merge target for this patch. This can be any followed remote's "default" branch,
-/// as well as your own (eg. `rad/master`).
-pub fn get_merge_target(
-    storage: &Repository,
-    head_branch: &git::raw::Branch,
-) -> anyhow::Result<(git::fmt::RefString, git::Oid)> {
-    let (qualified_ref, target_oid) = storage.canonical_head()?;
-    let head_oid = branch_oid(head_branch)?;
-    let merge_base = storage
-        .raw()
-        .merge_base(head_oid.into(), target_oid.into())?;
-
-    if head_oid == merge_base {
-        anyhow::bail!("commits are already included in the target branch; nothing to do");
-    }
-
-    Ok((get_branch(qualified_ref), (target_oid)))
 }
 
 /// Get the diff stats between two commits.

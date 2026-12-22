@@ -3,8 +3,10 @@ use core::result::Result::Err;
 use clap::{Parser, Subcommand};
 
 use radicle::cob::Label;
+use radicle::cob::patch::TargetBranch;
 use radicle::git;
 use radicle::git::fmt::RefString;
+use radicle::patch::MergeTarget;
 use radicle::patch::Status;
 use radicle::patch::Verdict;
 use radicle::prelude::Did;
@@ -254,6 +256,11 @@ pub(super) enum Command {
         /// ID of the patch revision
         #[arg(long, value_name = "REVISION_ID")]
         revision: Option<Rev>,
+
+        /// The special value `delegates` selects the default branch of the
+        /// repository delegates.
+        #[arg(long, value_name = "TARGET", value_parser = parse_target, conflicts_with = "revision")]
+        target: Option<MergeTarget>,
 
         #[clap(flatten)]
         message: MessageArgs,
@@ -770,4 +777,14 @@ pub(super) struct LabelArgs {
 
 fn parse_refstr(refstr: &str) -> Result<RefString, git::fmt::Error> {
     RefString::try_from(refstr)
+}
+
+fn parse_target(target: &str) -> Result<MergeTarget, String> {
+    if target == "delegates" {
+        Ok(MergeTarget::Delegates)
+    } else {
+        TargetBranch::try_from(target)
+            .map(MergeTarget::Branch)
+            .map_err(|e| e.to_string())
+    }
 }
