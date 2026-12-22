@@ -156,8 +156,8 @@ pub enum RepositoryError {
     Quorum(Box<canonical::error::QuorumError>),
     #[error(transparent)]
     Refs(Box<refs::Error>),
-    #[error("missing canonical reference rule for default branch")]
-    MissingBranchRule,
+    #[error("missing canonical reference rule for `{0}`")]
+    MissingRefRule(RefString),
     #[error("could not get the default branch rule: {0}")]
     DefaultBranchRule(#[from] doc::DefaultBranchError),
     #[error("failed to get canonical reference rules: {0}")]
@@ -215,7 +215,7 @@ impl RepositoryError {
             | Self::Payload(_)
             | Self::Quorum(_)
             | Self::Refs(_)
-            | Self::MissingBranchRule
+            | Self::MissingRefRule(_)
             | Self::DefaultBranchRule(_)
             | Self::CanonicalRefs(_)
             | Self::FindObjects(_)

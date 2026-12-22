@@ -16,7 +16,6 @@ use std::{fs, io};
 use crate::cob::identity::TYPENAME as IDENTITY_TYPENAME;
 use crate::cob::object::{self, collaboration::get_from_objects};
 use crate::cob::{ObjectId, TypedId, error, store};
-use crate::git::canonical::Quorum;
 use crate::git::raw::ErrorExt as _;
 use crate::identity::doc::{DocError, GetPayload as _};
 use crate::identity::{Doc, DocAt, RepoId};
@@ -450,6 +449,30 @@ pub enum Validation {
 }
 
 impl Repository {
+    /// Compute the canonical target and object ID without consulting local
+    /// top-level references. Resolve symbolic names through the identity
+    /// document before evaluating the rule for the final reference.
+    pub fn canonical_ref(
+        &self,
+        name: &RefString,
+    ) -> Result<(Qualified<'static>, Oid), RepositoryError> {
+        let refs = self.identity_doc()?.canonical_refs()?;
+        let target = refs
+            .symbolic()
+            .resolve(name)
+            .cloned()
+            .or_else(|| Qualified::from_refstr(name.clone()))
+            .ok_or_else(|| RepositoryError::MissingRefRule(name.clone()))?;
+        let quorum = refs
+            .rules()
+            .canonical(target, self)
+            .ok_or_else(|| RepositoryError::MissingRefRule(name.clone()))?
+            .find_objects()?
+            .quorum()?;
+
+        Ok((quorum.refname, quorum.object.id()))
+    }
+
     /// Open an existing repository.
     pub fn open<P: AsRef<Path>>(path: P, id: RepoId) -> Result<Self, RepositoryError> {
         let backend = git::raw::Repository::open_ext(
@@ -1000,19 +1023,7 @@ impl ReadRepository for Repository {
     }
 
     fn canonical_head(&self) -> Result<(Qualified<'_>, Oid), RepositoryError> {
-        let doc = self.identity_doc()?;
-        Ok(doc
-            .canonical_refs()?
-            .rules()
-            .canonical(doc.default_branch()?, self)
-            .ok_or(RepositoryError::MissingBranchRule)?
-            .find_objects()?
-            .quorum()?)
-        .map(
-            |Quorum {
-                 refname, object, ..
-             }| (refname.to_owned(), object.id()),
-        )
+        self.canonical_ref(&git::fmt::refname!("HEAD"))
     }
 
     fn identity_head(&self) -> Result<Oid, RepositoryError> {
@@ -1370,6 +1381,32 @@ mod tests {
     use crate::crypto::{Signer as _, SigningKey};
     use crate::storage::{ReadRepository, ReadStorage};
     use crate::test::fixtures;
+
+    #[test]
+    fn canonical_ref_uses_the_identity_and_namespaced_refs() {
+        let node = crate::test::setup::NodeWithRepo::default();
+        let repo = &node.repo;
+        let (branch, oid) = repo.head().unwrap();
+        let name = branch.to_ref_string();
+        let head = git::fmt::refname!("HEAD");
+
+        // Neither the local symbolic target nor its branch tip is authoritative.
+        repo.backend.set_head("refs/heads/other").unwrap();
+        repo.backend
+            .find_reference(name.as_str())
+            .unwrap()
+            .delete()
+            .unwrap();
+        let expected = (branch, oid);
+        assert_eq!(repo.canonical_ref(&name).unwrap(), expected);
+        assert_eq!(repo.canonical_ref(&head).unwrap(), expected);
+        assert_eq!(repo.canonical_head().unwrap(), expected);
+        let other = git::fmt::refname!("refs/heads/other");
+        assert!(matches!(
+            repo.canonical_ref(&other),
+            Err(RepositoryError::MissingRefRule(name)) if name == other
+        ));
+    }
 
     #[test]
     fn scan_skips_unsupported_repositories() {
