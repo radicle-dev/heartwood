@@ -223,7 +223,7 @@ where
 
         let patches = self.store.all()?;
         let mut progress = cache::Progress::new(patches.len());
-        for patch in self.store.all()? {
+        for patch in patches {
             progress.inc();
             match callback(&patch, &progress) {
                 ControlFlow::Continue(()) => match patch {

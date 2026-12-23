@@ -184,7 +184,7 @@ where
 
         let issues = self.store.all()?;
         let mut progress = cache::Progress::new(issues.len());
-        for issue in self.store.all()? {
+        for issue in issues {
             progress.inc();
             match on_issue(&issue, &progress) {
                 ControlFlow::Continue(()) => match issue {
