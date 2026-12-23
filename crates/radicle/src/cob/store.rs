@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use nonempty::NonEmpty;
-use radicle_cob::{CollaborativeObject, Loaded};
+use radicle_cob::Loaded;
 use radicle_oid::ObjectFormat;
 use serde::{Deserialize, Serialize};
 
@@ -608,16 +608,25 @@ where
         T::Action: Serialize + Clone,
         Repo: ReadRepository + SignRepository + cob::Store<Namespace = NodeId>,
     {
+        let updated = self.commit_with_reachability(msg, id, store)?;
+        Ok((updated.object.object, updated.head))
+    }
+
+    /// Keep the evaluation result for write-through caches.
+    pub(super) fn commit_with_reachability<'a>(
+        self,
+        msg: &str,
+        id: ObjectId,
+        store: &mut Store<T, Repo, WriteAs<'a, impl crypto::Signer>>,
+    ) -> Result<Updated<T>, Error>
+    where
+        T::Action: Serialize + Clone,
+        Repo: ReadRepository + SignRepository + cob::Store<Namespace = NodeId>,
+    {
         let actions = NonEmpty::from_vec(self.actions)
             .expect("Transaction::commit: transaction must not be empty");
 
-        let Updated {
-            head,
-            object: CollaborativeObject { object, .. },
-            ..
-        } = store.update(&self.type_name, id, msg, actions, self.embeds)?;
-
-        Ok((object, head))
+        store.update(&self.type_name, id, msg, actions, self.embeds)
     }
 }
 

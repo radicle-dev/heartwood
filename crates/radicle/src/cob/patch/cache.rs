@@ -168,20 +168,14 @@ impl<'a, 'b, Repo, Signer: crypto::Signer, C> Cache<'a, Repo, WriteAs<'b, Signer
         )
     }
 
-    /// Remove the given `id` from the [`super::Patches`] storage, and
-    /// removing the entry from the `cache`.
+    /// Remove our ref and refresh the cache from any surviving refs.
     pub fn remove(&mut self, id: &PatchId) -> Result<(), super::Error>
     where
         Repo: ReadRepository + SignRepository + cob::Store<Namespace = NodeId>,
-        C: Remove<Patch>,
+        C: Update<Patch> + Remove<Patch>,
     {
         self.store.raw.remove(id)?;
-        self.cache
-            .remove(id)
-            .map_err(|e| super::Error::CacheRemove {
-                id: *id,
-                err: e.into(),
-            })?;
+        self.refresh(id)?;
         Ok(())
     }
 }
@@ -190,23 +184,41 @@ impl<'a, Repo, Access, C> Cache<'a, Repo, Access, C>
 where
     Access: cob::store::access::Access,
 {
-    /// Read the given `id` from the [`super::Patches`] store and
-    /// writing it to the `cache`.
+    /// Cache an existing patch, including one whose root was pruned.
     pub fn write(&mut self, id: &PatchId) -> Result<(), super::Error>
     where
         Repo: ReadRepository + cob::Store<Namespace = NodeId>,
-        C: Update<Patch>,
+        C: Update<Patch> + Remove<Patch>,
     {
-        let loaded = self.store.get_with_reachability(id)?;
+        let loaded = self.refresh(id)?;
         if loaded.object.is_none() && loaded.unreachable_authors.is_empty() {
             return Err(store::Error::NotFound(super::TYPENAME.clone(), *id).into());
         }
-        self.update_loaded(&self.rid(), &loaded)
-            .map_err(|e| super::Error::CacheUpdate {
-                id: *id,
-                err: e.into(),
-            })?;
         Ok(())
+    }
+
+    /// Re-evaluate the patch after a ref change, evicting missing objects.
+    pub fn refresh(&mut self, id: &PatchId) -> Result<cob::Loaded<Patch>, super::Error>
+    where
+        Repo: ReadRepository + cob::Store<Namespace = NodeId>,
+        C: Update<Patch> + Remove<Patch>,
+    {
+        let loaded = self.store.get_with_reachability(id)?;
+        if loaded.object.is_none() && loaded.unreachable_authors.is_empty() {
+            self.cache
+                .remove(id)
+                .map_err(|e| super::Error::CacheRemove {
+                    id: *id,
+                    err: e.into(),
+                })?;
+        } else {
+            self.update_loaded(&self.rid(), &loaded)
+                .map_err(|e| super::Error::CacheUpdate {
+                    id: *id,
+                    err: e.into(),
+                })?;
+        }
+        Ok(loaded)
     }
 }
 
@@ -248,7 +260,7 @@ where
         &'g mut self,
         id: &ObjectId,
     ) -> Result<PatchMut<'a, 'b, 'g, Repo, Signer, StoreWriter>, Error> {
-        let patch = Patches::get(self, id)?
+        let patch = cache::for_update(self.get_with_reachability(id)?)?
             .ok_or_else(move || Error::NotFound(super::TYPENAME.clone(), *id))?;
 
         Ok(PatchMut {
@@ -399,6 +411,8 @@ impl Remove<Patch> for StoreWriter {
 pub enum Error {
     #[error("object `{1}` of type `{0}` was not found")]
     NotFound(TypeName, ObjectId),
+    #[error(transparent)]
+    PrunedRoot(#[from] cache::PrunedRoot),
     #[error(transparent)]
     ObjectId(#[from] cob::object::ParseObjectId),
     #[error("object {0} failed to parse: {1}")]

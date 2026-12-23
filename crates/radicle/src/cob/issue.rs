@@ -708,21 +708,21 @@ where
         let mut tx = Transaction::default();
         operations(&mut tx)?;
 
-        let (issue, commit) = tx.commit(message, self.id, &mut self.store.raw)?;
+        let updated = tx.commit_with_reachability(message, self.id, &mut self.store.raw)?;
         self.cache
             .update(
                 &self.store.as_ref().id(),
                 &self.id,
-                Some(&issue),
-                &BTreeSet::new(),
+                Some(&updated.object.object),
+                &updated.unreachable_authors,
             )
             .map_err(|e| Error::CacheUpdate {
                 id: self.id,
                 err: e.into(),
             })?;
-        self.issue = issue;
+        self.issue = updated.object.object;
 
-        Ok(commit)
+        Ok(updated.head)
     }
 }
 
@@ -1543,6 +1543,70 @@ mod test {
             );
             assert_eq!(store::ops(&id, &TYPENAME, &*repo).unwrap().len(), count);
         }
+    }
+
+    #[test]
+    fn cached_edit_reports_a_pruned_root() {
+        use crate::cob::cache::{StoreWriter, migrate};
+        let test::setup::NodeWithRepo { node, repo } = test::setup::NodeWithRepo::default();
+        let db = StoreWriter::memory()
+            .unwrap()
+            .with_migrations(&node.storage, migrate::ignore)
+            .unwrap();
+        let store = Issues::open(&*repo, WriteAs::new(&node.signer)).unwrap();
+        let mut issues = Cache::open(store, db);
+        let bob = SigningKey::mock(42);
+        let root = legacy_entry(&repo, &bob, vec![], &[comment("Issue")]);
+        let id = root.into();
+        publish(&repo, &node.signer, &id, root);
+        issues.write(&id).unwrap();
+
+        let Err(cache::Error::PrunedRoot(err)) = issues.get_mut(&id) else {
+            panic!("expected a pruned root");
+        };
+        assert_eq!(err.id, id);
+        assert_eq!(err.authors, BTreeSet::from([*bob.public_key()]));
+    }
+
+    #[test]
+    fn local_writes_cache_reachability_from_surviving_refs() {
+        use crate::cob::cache::{StoreWriter, migrate};
+        let test::setup::NodeWithRepo { node, repo } = test::setup::NodeWithRepo::default();
+        let db = StoreWriter::memory()
+            .unwrap()
+            .with_migrations(&node.storage, migrate::ignore)
+            .unwrap();
+        let store = Issues::open(&*repo, WriteAs::new(&node.signer)).unwrap();
+        let mut issues = Cache::open(store, db);
+        let id = issues
+            .create(cob::Title::new("Bug").unwrap(), "Details", &[], &[], [])
+            .unwrap()
+            .id;
+        let bob = SigningKey::mock(42);
+        let reply = legacy_entry(&repo, &bob, vec![*id], &[comment("Reply")]);
+        publish(&repo, &SigningKey::mock(43), &id, reply);
+
+        // Our update can proceed on a separate branch.
+        issues
+            .get_mut(&id)
+            .unwrap()
+            .comment("Other", *id, [])
+            .unwrap();
+        let loaded = issues.get_with_reachability(&id).unwrap();
+        assert_eq!(
+            loaded.unreachable_authors,
+            BTreeSet::from([*bob.public_key()])
+        );
+        assert_eq!(loaded.object.unwrap().comments().count(), 2);
+
+        // Our ref disappears, but the other branch still exposes Bob's reply.
+        issues.remove(&id).unwrap();
+        let loaded = issues.get_with_reachability(&id).unwrap();
+        assert_eq!(
+            loaded.unreachable_authors,
+            BTreeSet::from([*bob.public_key()])
+        );
+        assert_eq!(loaded.object.unwrap().comments().count(), 1);
     }
 
     #[test]

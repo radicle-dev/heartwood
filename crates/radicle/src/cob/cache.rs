@@ -121,6 +121,27 @@ pub enum Error {
     Rebuild(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
+/// A cached object cannot be edited until its root is reachable again.
+#[derive(Debug, Error)]
+#[error(
+    "cannot update {id}: its root was pruned. Try fetching these namespaces: {}",
+    .authors.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+)]
+pub struct PrunedRoot {
+    pub id: ObjectId,
+    pub authors: BTreeSet<NodeId>,
+}
+
+pub(super) fn for_update<T>(loaded: Loaded<T>) -> Result<Option<T>, PrunedRoot> {
+    if loaded.object.is_none() && !loaded.unreachable_authors.is_empty() {
+        return Err(PrunedRoot {
+            id: loaded.id,
+            authors: loaded.unreachable_authors,
+        });
+    }
+    Ok(loaded.object)
+}
+
 /// Read from and write to the store.
 pub type StoreWriter = Store<Write>;
 

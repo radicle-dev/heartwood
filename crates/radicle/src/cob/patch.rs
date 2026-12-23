@@ -2452,21 +2452,21 @@ where
         let mut tx = Transaction::default();
         operations(&mut tx)?;
 
-        let (patch, commit) = tx.commit(message, self.id, &mut self.store.raw)?;
+        let updated = tx.commit_with_reachability(message, self.id, &mut self.store.raw)?;
         self.cache
             .update(
                 &self.store.as_ref().id(),
                 &self.id,
-                Some(&patch),
-                &BTreeSet::new(),
+                Some(&updated.object.object),
+                &updated.unreachable_authors,
             )
             .map_err(|e| Error::CacheUpdate {
                 id: self.id,
                 err: e.into(),
             })?;
-        self.patch = patch;
+        self.patch = updated.object.object;
 
-        Ok(commit)
+        Ok(updated.head)
     }
 
     /// Edit patch metadata.
