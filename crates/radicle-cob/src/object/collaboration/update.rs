@@ -1,4 +1,5 @@
 // Copyright © 2022 The Radicle Link Contributors
+use std::collections::BTreeSet;
 use std::iter;
 
 use nonempty::NonEmpty;
@@ -21,6 +22,8 @@ pub struct Updated<T> {
     pub object: CollaborativeObject<T>,
     /// Entry parents.
     pub parents: Vec<EntryId>,
+    /// Authors whose unreachable changes were pruned before this update.
+    pub unreachable_authors: BTreeSet<crypto::PublicKey>,
 }
 
 /// The data required to update an object
@@ -101,7 +104,7 @@ where
             });
         }
     }
-    let (graph, _) = graph.prune(typename, &object_id);
+    let (graph, unreachable_authors) = graph.prune(typename, &object_id);
     let graph = graph.ok_or(error::Update::NoSuchObject)?;
     let mut object: CollaborativeObject<T> =
         graph.evaluate(storage).map_err(error::Update::evaluate)?;
@@ -144,5 +147,6 @@ where
         object,
         head,
         parents,
+        unreachable_authors,
     })
 }

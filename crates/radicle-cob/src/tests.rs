@@ -913,6 +913,10 @@ mod git {
         f.publish_as(carol.public_key(), object, second.id);
         let updated = f.try_update(object, b"update").unwrap();
         assert_eq!(updated.parents, vec![tip.id]);
+        assert_eq!(
+            updated.unreachable_authors,
+            BTreeSet::from([*eve.public_key()])
+        );
     }
 
     #[test]
