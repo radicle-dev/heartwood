@@ -56,6 +56,9 @@ rtnetlink = { version = "0.24", default-features = false }
 radicle-windows = { workspace = true }
 uds_windows = { workspace = true }
 
+[target.'cfg(false)'.dependencies]
+noise-framework = "=0.4.1" # 0.4.2 appears to be incompatible on the wire
+
 [dev-dependencies]
 mio = { version = "1", features = ["os-ext"] }
 qcheck = { workspace = true }

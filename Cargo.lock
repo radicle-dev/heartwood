@@ -3317,6 +3317,7 @@ dependencies = [
  "libc",
  "log",
  "mio",
+ "noise-framework",
  "qcheck",
  "radicle",
  "radicle-crypto",
