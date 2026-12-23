@@ -1,5 +1,7 @@
 // Copyright © 2022 The Radicle Link Contributors
 
+use std::collections::BTreeSet;
+
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -61,6 +63,15 @@ pub enum Update {
     Evaluate(Box<dyn std::error::Error + Send + Sync + 'static>),
     #[error("no object found")]
     NoSuchObject,
+    #[error(
+        "cannot update {object}: your tip {tip} was pruned. Try fetching these namespaces: {}",
+        .authors.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+    )]
+    PrunedTip {
+        object: crate::ObjectId,
+        tip: crate::EntryId,
+        authors: BTreeSet<crypto::PublicKey>,
+    },
     #[error(transparent)]
     #[cfg(feature = "git2")]
     CreateChange(#[from] crate::backend::git::change::error::Create),

@@ -48,7 +48,7 @@ fn ancestors(graph: &Dag<Oid, Entry>, mut tips: Vec<Oid>) -> impl Iterator<Item 
 
 /// Only an author's public ref for this object can vouch for their changes.
 /// Trust the supplied snapshot of local refs and refs verified at fetch time.
-fn public_tips(
+pub(crate) fn public_tips(
     refs: &object::Objects,
     typename: &TypeName,
     oid: &ObjectId,
@@ -83,6 +83,13 @@ impl TreeChanges {
     }
 }
 
+/// Keep the graph intact until callers have inspected the changes that
+/// would be pruned, including those underneath other unreachable changes.
+pub(crate) struct Unpruned {
+    graph: Dag<Oid, Entry>,
+    unreachable: BTreeMap<crypto::PublicKey, BTreeSet<Oid>>,
+}
+
 impl ChangeGraph {
     /// Check all authors against the same graph before pruning unreachable
     /// changes and their dependents. Report authors even if no graph remains.
@@ -100,19 +107,30 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
+        Self::load_unpruned(storage, refs, typename, oid).prune(typename, oid)
+    }
+
+    pub(crate) fn load_unpruned<S>(
+        storage: &S,
+        refs: &object::Objects,
+        typename: &TypeName,
+        oid: &ObjectId,
+    ) -> Unpruned
+    where
+        S: change::Storage<
+                ObjectId = Oid,
+                Parent = Oid,
+                PublicKey = crypto::PublicKey,
+                Signature = crypto::Signature,
+            >,
+    {
         let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
         let graph = Self::load_raw(storage, typename, oid, tips, |entry| {
             changes.record(entry);
             None
         });
-        Self::prune(
-            graph,
-            changes,
-            public_tips(refs, typename, oid),
-            typename,
-            oid,
-        )
+        Unpruned::new(graph, changes, public_tips(refs, typename, oid))
     }
 
     /// A restored tip can introduce further authors. Queue it just like a
@@ -144,16 +162,16 @@ impl ChangeGraph {
             public.insert(author, tip);
             Some(tip)
         });
-        Self::prune(graph, changes, public, typename, oid)
+        Unpruned::new(graph, changes, public).prune(typename, oid)
     }
+}
 
-    fn prune(
-        mut graph: Dag<Oid, Entry>,
+impl Unpruned {
+    fn new(
+        graph: Dag<Oid, Entry>,
         changes: TreeChanges,
         public: impl IntoIterator<Item = (crypto::PublicKey, Oid)>,
-        typename: &TypeName,
-        oid: &ObjectId,
-    ) -> (Option<Self>, BTreeSet<crypto::PublicKey>) {
+    ) -> Self {
         let mut pending = changes.by_author;
 
         for (author, tip) in public {
@@ -172,18 +190,50 @@ impl ChangeGraph {
             }
         }
 
-        for id in pending.values().flatten() {
+        Self {
+            graph,
+            unreachable: pending,
+        }
+    }
+
+    /// Only operations in this tip's ancestry can cause it to be pruned.
+    pub(crate) fn unreachable_authors(&self, tip: Oid) -> BTreeSet<crypto::PublicKey> {
+        if self.unreachable.is_empty() {
+            return BTreeSet::new();
+        }
+        ancestors(&self.graph, vec![tip])
+            .filter(|entry| {
+                self.unreachable
+                    .get(entry.author())
+                    .is_some_and(|ids| ids.contains(&entry.id))
+            })
+            .map(|entry| *entry.author())
+            .collect()
+    }
+
+    pub(crate) fn prune(
+        self,
+        typename: &TypeName,
+        oid: &ObjectId,
+    ) -> (Option<ChangeGraph>, BTreeSet<crypto::PublicKey>) {
+        let Self {
+            mut graph,
+            unreachable,
+        } = self;
+        for id in unreachable.values().flatten() {
             log::warn!(target: "cob", "Change {id} is unreachable from its author's ref for {typename}/{oid}");
             graph.remove(id);
         }
         let has_root = graph.roots().next().is_some();
-        let graph = has_root.then_some(Self {
+        let graph = has_root.then_some(ChangeGraph {
             object_id: *oid,
             graph,
         });
-        (graph, pending.into_keys().collect())
+        (graph, unreachable.into_keys().collect())
     }
+}
 
+impl ChangeGraph {
     /// A single covered change in the protected history makes a ref necessary.
     pub(crate) fn required_authors(
         storage: &impl crate::Store,

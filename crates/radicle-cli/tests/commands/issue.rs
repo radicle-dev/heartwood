@@ -47,13 +47,13 @@ fn rad_issue_follow() {
         vec![],
     );
     radicle::test::cob::publish(&repo, &bob.secret_key, &issue::TYPENAME, &id, reply);
-    issues
+    let tip = issues
         .get_mut(&id)
         .unwrap()
         .comment("That worked.", reply, [])
         .unwrap();
 
-    // Alice's reply keeps Bob's comment in the history without his ref.
+    // Alice's cached reply depends on Bob's now unreachable comment.
     let name = cob_with_namespace(&bob.id, &issue::TYPENAME, &id);
     repo.backend
         .find_reference(&name)
@@ -66,6 +66,8 @@ fn rad_issue_follow() {
         .bind("repo", rid)
         .unwrap()
         .bind("issue", id)
+        .unwrap()
+        .bind("tip", tip)
         .unwrap()
         .assert();
 }

@@ -288,6 +288,14 @@ mod git {
         }
 
         fn update(&self, object: ObjectId, contents: &[u8]) -> Oid {
+            self.try_update(object, contents).unwrap().head
+        }
+
+        fn try_update(
+            &self,
+            object: ObjectId,
+            contents: &[u8],
+        ) -> Result<Updated<NonEmpty<Entry>>, crate::object::collaboration::error::Update> {
             update::<NonEmpty<Entry>, _>(
                 &self.storage,
                 &self.signer,
@@ -302,8 +310,6 @@ mod git {
                     message: "updating com.example.foo".to_string(),
                 },
             )
-            .unwrap()
-            .head
         }
 
         fn store_dual_as(&self, signer: &SigningKey, tips: Vec<Oid>, contents: &[u8]) -> Entry {
@@ -864,6 +870,67 @@ mod git {
             crate::info::required_authors(&f.storage, &f.typename, &object, &refs, &[reply.id])
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn update_preserves_our_pruned_tip_and_reports_only_its_missing_authors() {
+        use crate::object::collaboration::error;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let carol = SigningKey::mock(3);
+        let eve = SigningKey::mock(4);
+        let object = f.create(b"issue");
+        let first = f.store_tree_only_as(&bob, vec![*object], b"first", 100);
+        let second = f.store_tree_only_as(&carol, vec![first.id], b"second", 200);
+        let third = f.store_tree_only_as(&bob, vec![second.id], b"third", 300);
+        let left = f.store_dual_as(&f.signer, vec![*object], b"left");
+        let tip = f.store_dual_as(&f.signer, vec![left.id, third.id], b"reply");
+        f.publish(object, tip.id);
+
+        // Eve's unreachable change is on a different branch.
+        let other = f.store_tree_only_as(&eve, vec![*object], b"other", 400);
+        f.publish_as(SigningKey::mock(5).public_key(), object, other.id);
+        let err = f.try_update(object, b"update").unwrap_err();
+        let error::Update::PrunedTip {
+            object: id,
+            tip: old,
+            authors,
+        } = err
+        else {
+            panic!("unexpected error: {err}");
+        };
+        assert_eq!(id, object);
+        assert_eq!(old, tip.id);
+        assert_eq!(
+            authors,
+            BTreeSet::from([*bob.public_key(), *carol.public_key()])
+        );
+
+        // Once both refs are present the update must build on our old tip,
+        // even though Eve's change is still unreachable.
+        f.publish_as(bob.public_key(), object, third.id);
+        f.publish_as(carol.public_key(), object, second.id);
+        let updated = f.try_update(object, b"update").unwrap();
+        assert_eq!(updated.parents, vec![tip.id]);
+    }
+
+    #[test]
+    fn update_reports_a_pruned_tip_even_when_the_root_is_pruned() {
+        use crate::object::collaboration::error;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let root = f.store_tree_only_as(&bob, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let reply = f.store_dual_as(&f.signer, vec![root.id], b"reply");
+        f.publish(object, reply.id);
+
+        assert!(matches!(
+            f.try_update(object, b"update"),
+            Err(error::Update::PrunedTip { tip, authors, .. })
+                if tip == reply.id && authors == BTreeSet::from([*bob.public_key()])
+        ));
     }
 
     #[test]

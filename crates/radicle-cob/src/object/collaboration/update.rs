@@ -5,7 +5,8 @@ use nonempty::NonEmpty;
 use oid::Oid;
 
 use crate::{
-    CollaborativeObject, Embed, Evaluate, ObjectId, TypeName, change, change_graph::ChangeGraph,
+    CollaborativeObject, Embed, Evaluate, ObjectId, TypeName, change,
+    change_graph::{ChangeGraph, public_tips},
     history::EntryId,
 };
 
@@ -85,7 +86,22 @@ where
         .objects(typename, &object_id)
         .map_err(|err| error::Update::Refs { err: Box::new(err) })?;
 
-    let (graph, _) = ChangeGraph::load(storage, &existing_refs, typename, &object_id);
+    let graph = ChangeGraph::load_unpruned(storage, &existing_refs, typename, &object_id);
+    // Building on the surviving tips would rewind our ref. Peers that
+    // already have our tip would reject the entire signed snapshot.
+    if let Some((_, tip)) = public_tips(&existing_refs, typename, &object_id)
+        .find(|(author, _)| author == signer.public_key())
+    {
+        let authors = graph.unreachable_authors(tip);
+        if !authors.is_empty() {
+            return Err(error::Update::PrunedTip {
+                object: object_id,
+                tip,
+                authors,
+            });
+        }
+    }
+    let (graph, _) = graph.prune(typename, &object_id);
     let graph = graph.ok_or(error::Update::NoSuchObject)?;
     let mut object: CollaborativeObject<T> =
         graph.evaluate(storage).map_err(error::Update::evaluate)?;
