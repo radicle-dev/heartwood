@@ -1,6 +1,6 @@
 [package]
 name = "radicle-dag"
-version = "0.10.0"
+version = "0.11.0"
 description = "Radicle DAG implementation"
 
 edition.workspace = true

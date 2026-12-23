@@ -1,6 +1,6 @@
 [package]
 name = "radicle-signals"
-version = "0.12.1"
+version = "0.12.2"
 description = "Radicle signal handling"
 
 edition.workspace = true

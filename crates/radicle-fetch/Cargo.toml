@@ -1,6 +1,6 @@
 [package]
 name = "radicle-fetch"
-version = "0.21.1"
+version = "0.22.0"
 description = "Radicle fetch protocol"
 
 edition.workspace = true

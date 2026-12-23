@@ -1,6 +1,6 @@
 [package]
 name = "radicle-systemd"
-version = "0.13.0"
+version = "0.13.1"
 description = "Radicle integration with Systemd"
 
 edition.workspace = true
