@@ -121,6 +121,7 @@
           nativeCheckInputs = with pkgs; [
             jq
             jujutsu
+            openssh
           ];
 
           env =

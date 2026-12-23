@@ -9,7 +9,7 @@ use thiserror::Error;
 use radicle::crypto::Signer as _;
 use radicle::crypto::ssh::keystore::Keystore;
 use radicle::node::NodeId;
-use radicle::{git, profile};
+use radicle::{git, openssh, profile};
 
 use radicle_node::fingerprint::{Fingerprint, FingerprintVerification};
 use radicle_node::{VERSION, runtime::Runtime};
@@ -198,6 +198,10 @@ enum ExecutionError {
     #[error("Git {required} or later is required, found Git {0}", required = git::VERSION_REQUIRED)]
     UnsupportedGit(git::Version),
     #[error(transparent)]
+    OpenSshVersion(#[from] openssh::VersionError),
+    #[error("OpenSSH {required} or later is required, found OpenSSH {0}", required = openssh::VERSION_REQUIRED)]
+    UnsupportedOpenSsh(openssh::Version),
+    #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
     ConfigurationLoading(#[from] profile::config::LoadError),
@@ -268,6 +272,11 @@ fn execute(options: Options) -> Result<(), ExecutionError> {
     let version = git::version()?;
     if version < git::VERSION_REQUIRED {
         return Err(ExecutionError::UnsupportedGit(version));
+    }
+
+    let version = openssh::version()?;
+    if version < openssh::VERSION_REQUIRED {
+        return Err(ExecutionError::UnsupportedOpenSsh(version));
     }
 
     let home = profile::home()?;

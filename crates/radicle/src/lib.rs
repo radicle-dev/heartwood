@@ -15,6 +15,7 @@ pub mod git;
 pub mod identity;
 pub mod io;
 pub mod node;
+pub mod openssh;
 pub mod profile;
 pub mod rad;
 #[cfg(feature = "schemars")]

@@ -7,7 +7,7 @@ use anyhow::{Context, anyhow};
 use radicle::crypto;
 use radicle::node::Alias;
 use radicle::profile::env;
-use radicle::{Profile, git, profile};
+use radicle::{Profile, git, openssh, profile};
 
 use crate::terminal as term;
 
@@ -33,6 +33,16 @@ pub fn init(args: Args) -> anyhow::Result<()> {
         }
     } else {
         anyhow::bail!("A Git installation is required for Radicle to run.");
+    }
+
+    if openssh::version().context("An OpenSSH installation is required for Radicle to run.")?
+        < openssh::VERSION_REQUIRED
+    {
+        term::warning(format!(
+            "Your OpenSSH version is unsupported, please upgrade to {} or later",
+            openssh::VERSION_REQUIRED,
+        ));
+        term::blank();
     }
 
     let alias: Alias = if let Some(alias) = args.alias {

@@ -51,7 +51,7 @@ fn debug(profile: Option<&Profile>) -> anyhow::Result<()> {
         git_remote_rad_version: stdout_of("git-remote-rad", &["--version"])
             .unwrap_or("git-remote-rad <unknown>".into()),
         git_version: stdout_of("git", &["--version"]).unwrap_or("<unknown>".into()),
-        ssh_version: stderr_of("ssh", &["-V"]).unwrap_or("<unknown>".into()),
+        ssh_version: radicle::openssh::version_string().unwrap_or("<unknown>".into()),
         git_head: GIT_HEAD,
         log: profile.map(|p| LogFile::new(p.node().join("node.log"))),
         old_log: profile.map(|p| LogFile::new(p.node().join("node.log.old"))),
@@ -136,24 +136,12 @@ impl LogFile {
     }
 }
 
-fn output_of(bin: &str, args: &[&str]) -> anyhow::Result<(String, String)> {
+fn stdout_of(bin: &str, args: &[&str]) -> anyhow::Result<String> {
     let output = Command::new(bin).args(args).output()?;
     if !output.status.success() {
         return Err(anyhow!("command failed: {bin:?} {args:?}"));
     }
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    Ok((stdout, stderr))
-}
-
-fn stdout_of(bin: &str, args: &[&str]) -> anyhow::Result<String> {
-    let (stdout, _) = output_of(bin, args)?;
-    Ok(stdout)
-}
-
-fn stderr_of(bin: &str, args: &[&str]) -> anyhow::Result<String> {
-    let (_, stderr) = output_of(bin, args)?;
-    Ok(stderr)
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 fn collect_warnings(profile: Option<&Profile>) -> Vec<String> {

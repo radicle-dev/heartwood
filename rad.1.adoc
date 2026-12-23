@@ -22,11 +22,10 @@ Radicle profiles and publish repositories to the Radicle network.
 
 == Requirements
 
-There are a few important requirements for running the Radicle CLI: first, a
-recent version of *git* (*2.47.0* or later) must be installed. You can check
-your installation by running *git --version*. Second, *ssh-agent* must be
-installed and running. To bypass ssh-agent, it's possible to set the
-*RAD_PASSPHRASE* environment variable. See the _Environment_ section.
+Radicle requires *Git 2.47.0* or later and *OpenSSH 9.5* or later.
+Check the installed versions with *git --version* and *ssh -V*.
+If you prefer to not run *ssh-agent*, but use an encrypted key,
+set the *RAD_PASSPHRASE* environment variable.
 
 == Getting started
 

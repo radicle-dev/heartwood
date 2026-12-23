@@ -24,7 +24,7 @@ in-depth description of how Radicle works.
 
 * *Linux* or *Unix* based operating system.
 * Git 2.47 or later
-* OpenSSH 9.1 or later with `ssh-agent`
+* OpenSSH 9.5 or later with `ssh-agent`
 
 ### 📀 From binaries
 
