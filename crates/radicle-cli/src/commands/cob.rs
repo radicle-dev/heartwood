@@ -178,20 +178,21 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
 
             let repo = storage.repository_mut(repo)?;
             let policies = profile.policies()?;
+            let cache = term::cob::cache_writer(&profile)?;
             let followed = policies.seed_policy(&repo.id())?.scope() == Some(Scope::Followed);
             let needs_follow = |id: &NodeId| -> anyhow::Result<bool> {
                 Ok(followed && id != profile.id() && !policies.is_following(id)?)
             };
             match (type_name, object, user) {
                 (Some(ty), Some(oid), None) => {
-                    restore_object(&repo, &ty, &oid, followed, needs_follow)?
+                    restore_object(&repo, &cache, &ty, &oid, followed, needs_follow)?
                 }
                 (None, None, Some(user)) => {
                     if needs_follow(&user)? {
                         term::hint(format!("rad follow {user}"));
                         bail!("You are not following {user}");
                     }
-                    restore_user(&repo, *user)?;
+                    restore_user(&repo, &cache, *user)?;
                 }
                 _ => bail!("Specify either --type and --object together or --user"),
             }
@@ -261,8 +262,30 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Re-evaluate the affected object once all of its refs have been restored.
+fn refresh_cache(
+    repo: &storage::git::Repository,
+    cache: &cob::cache::StoreWriter,
+    ty: &cob::TypeName,
+    id: &cob::ObjectId,
+) -> anyhow::Result<Option<BTreeSet<NodeId>>> {
+    use cob::{issue, patch};
+    if ty == &*issue::TYPENAME {
+        let store = issue::Issues::open(repo, ReadOnly)?;
+        let loaded = issue::Cache::open(store, cache.clone()).refresh(id)?;
+        Ok(Some(loaded.unreachable_authors))
+    } else if ty == &*patch::TYPENAME {
+        let store = patch::Patches::open(repo, ReadOnly)?;
+        let loaded = patch::Cache::open(store, cache.clone()).refresh(id)?;
+        Ok(Some(loaded.unreachable_authors))
+    } else {
+        Ok(None)
+    }
+}
+
 fn restore_object(
     repo: &storage::git::Repository,
+    cache: &cob::cache::StoreWriter,
     type_name: &cob::TypeName,
     object: &cob::ObjectId,
     followed: bool,
@@ -272,7 +295,7 @@ fn restore_object(
     let mut failed = false;
 
     // A deleted ref may only be known through the user's signed history.
-    let results = repo.remote_ids()?.map(|remote| -> anyhow::Result<()> {
+    let results = repo.remote_ids()?.map(|remote| -> anyhow::Result<bool> {
         let id = remote?;
         let name = git::refs::storage::cob_with_namespace(&id, type_name, object);
         restore_ref(repo, &name, || {
@@ -289,27 +312,42 @@ fn restore_object(
             Ok(None)
         })
     });
+    let mut changed = false;
     for result in results {
-        if let Err(err) = result {
-            term::warning(format!("{err:#}"));
-            failed = true;
+        match result {
+            Ok(restored) => changed |= restored,
+            Err(err) => {
+                term::warning(format!("{err:#}"));
+                failed = true;
+            }
         }
     }
 
-    // Restored tips can reveal authors whose signed refs are absent locally.
-    if followed {
-        match radicle_cob::info::unreachable_authors(repo, type_name, object) {
-            Ok(authors) => {
-                for author in authors {
-                    if needs_follow(&author)? {
-                        follow.insert(author);
-                    }
+    // Even a partial restore can change the cached value and reveal authors
+    // whose signed refs are absent locally.
+    let authors = if changed {
+        refresh_cache(repo, cache, type_name, object)
+    } else {
+        Ok(None)
+    };
+    let authors = authors.and_then(|authors| match authors {
+        Some(authors) => Ok(authors),
+        None if followed => Ok(radicle_cob::info::unreachable_authors(
+            repo, type_name, object,
+        )?),
+        None => Ok(BTreeSet::new()),
+    });
+    match authors {
+        Ok(authors) => {
+            for author in authors {
+                if needs_follow(&author)? {
+                    follow.insert(author);
                 }
             }
-            Err(err) => {
-                term::warning(format!("Cannot determine missing authors: {err}"));
-                failed = true;
-            }
+        }
+        Err(err) => {
+            term::warning(format!("Cannot determine missing authors: {err}"));
+            failed = true;
         }
     }
     for id in &follow {
@@ -326,7 +364,11 @@ fn restore_object(
     Ok(())
 }
 
-fn restore_user(repo: &storage::git::Repository, id: NodeId) -> anyhow::Result<()> {
+fn restore_user(
+    repo: &storage::git::Repository,
+    cache: &cob::cache::StoreWriter,
+    id: NodeId,
+) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     let mut failed = false;
 
@@ -345,7 +387,13 @@ fn restore_user(repo: &storage::git::Repository, id: NodeId) -> anyhow::Result<(
             }
             // Never fall back to an older target if the newest is unavailable.
             seen.insert(reference.clone());
-            if let Err(err) = restore_ref(repo, &name, || Ok(Some(*target))) {
+            let result = restore_ref(repo, &name, || Ok(Some(*target))).and_then(|changed| {
+                if changed {
+                    refresh_cache(repo, cache, &ty, &oid)?;
+                }
+                Ok(())
+            });
+            if let Err(err) = result {
                 term::warning(format!("{err:#}"));
                 failed = true;
             }
@@ -368,15 +416,15 @@ fn restore_ref(
     repo: &storage::git::Repository,
     name: &git::fmt::Namespaced,
     resolve: impl FnOnce() -> anyhow::Result<Option<git::Oid>>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     use git::raw::ErrorExt as _;
     match repo.backend.find_reference(name) {
-        Ok(_) => return Ok(()),
+        Ok(_) => return Ok(false),
         Err(err) if err.is_not_found() => {}
         Err(err) => return Err(err.into()),
     }
     let Some(target) = resolve()? else {
-        return Ok(());
+        return Ok(false);
     };
     repo.backend
         .find_commit(target.into())
@@ -384,7 +432,7 @@ fn restore_ref(
     repo.backend
         .reference(name, target.into(), false, "rad cob restore")?;
     term::success!("Restored {name} at {target}");
-    Ok(())
+    Ok(true)
 }
 
 /// Walk verified snapshots newest first, loading parents only on demand.

@@ -44,8 +44,7 @@ fn cache(id: Option<IssueId>, repository: &Repository, profile: &Profile) -> any
         // since these convenience functions pair a writable cache with a writable
         // store, and respectively a read-only cache with a read-only store.
 
-        let db = profile.cobs_db_mut()?;
-        db.check_version()?;
+        let db = term::cob::cache_writer(profile)?;
         let store = radicle::cob::issue::Issues::open(repository, ReadOnly)?;
 
         radicle::cob::issue::Cache::open(store, db)

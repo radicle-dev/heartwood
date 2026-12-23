@@ -1,7 +1,9 @@
 mod args;
 
-use radicle::storage;
-use radicle::storage::WriteStorage;
+use std::ops::ControlFlow;
+
+use radicle::cob::{cache::Remove, issue, patch, store::access::ReadOnly};
+use radicle::storage::{self, ReadStorage, WriteStorage};
 
 use crate::terminal as term;
 
@@ -18,7 +20,19 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     }
 
     if args.no_confirm || term::confirm(format!("Clean {rid}?")) {
+        let mut db = term::cob::cache_writer(&profile)?;
         let cleaned = storage.clean(rid)?;
+        if !path.exists() {
+            Remove::<issue::Issue>::remove_all(&mut db, &rid)?;
+            Remove::<patch::Patch>::remove_all(&mut db, &rid)?;
+        } else if !cleaned.is_empty() {
+            // Removing a namespace can change any object it contributed to.
+            let repo = storage.repository(rid)?;
+            issue::Cache::open(issue::Issues::open(&repo, ReadOnly)?, db.clone())
+                .write_all(|_, _| ControlFlow::Continue(()))?;
+            patch::Cache::open(patch::Patches::open(&repo, ReadOnly)?, db)
+                .write_all(|_, _| ControlFlow::Continue(()))?;
+        }
         for remote in cleaned {
             term::info!("Removed {remote}");
         }

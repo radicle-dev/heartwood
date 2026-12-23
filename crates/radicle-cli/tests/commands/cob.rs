@@ -218,7 +218,9 @@ fn cob_deletion() {
 fn show_suggests_following_unreachable_authors() {
     use radicle::cob::{Title, issue, patch};
     use radicle::git::refs::storage::cob_with_namespace;
+    use radicle::issue::cache::Issues as _;
     use radicle::node::policy::Scope;
+    use radicle::patch::cache::Patches as _;
     use radicle::prelude::*;
 
     let mut env = Environment::new();
@@ -260,6 +262,7 @@ fn show_suggests_following_unreachable_authors() {
     };
     let issue = legacy(&issue::TYPENAME, issue);
     let patch = legacy(&patch::TYPENAME, patch);
+    repo.sign_refs(&bob.secret_key).unwrap();
     issues.write(&issue).unwrap();
     patches.write(&patch).unwrap();
 
@@ -327,7 +330,39 @@ fn show_suggests_following_unreachable_authors() {
         let output = show(false, false);
         assert!(output.contains("root was pruned"), "{output}");
         assert!(output.contains("rad follow "), "{output}");
+
+        alice.policies.seed(&rid, Scope::All).unwrap();
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_rad"))
+            .env("RAD_HOME", alice.home.path())
+            .args([
+                "cob",
+                "restore",
+                "--repo",
+                &rid.to_string(),
+                "--type",
+                &ty.to_string(),
+                "--object",
+                &id.to_string(),
+            ])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        alice.policies.seed(&rid, Scope::Followed).unwrap();
+        let output = show(false, true);
+        assert!(output.contains(title), "{output}");
+        assert!(!output.contains("rad follow "), "{output}");
     }
+
+    // Only Bob's ref remains for both objects. Cleaning his namespace
+    // must evict both cached objects.
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_rad"))
+        .env("RAD_HOME", alice.home.path())
+        .args(["clean", &rid.to_string(), "--no-confirm"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(issues.list().unwrap().count(), 0);
+    assert_eq!(patches.list().unwrap().count(), 0);
 }
 
 #[test]

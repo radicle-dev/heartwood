@@ -114,6 +114,13 @@ pub mod migrate {
     }
 }
 
+/// Open a cache writer before changing refs without a COB transaction.
+pub fn cache_writer(profile: &Profile) -> anyhow::Result<cob::cache::StoreWriter> {
+    let db = profile.cobs_db_mut()?;
+    db.check_version().map_err(|e| with_hint(e.into()))?;
+    Ok(db)
+}
+
 /// Return a read-only handle for the patches cache.
 pub fn patches<'a, Repo>(
     profile: &Profile,
