@@ -3297,7 +3297,6 @@ dependencies = [
  "chrono",
  "colored",
  "log",
- "radicle-localtime",
 ]
 
 [[package]]

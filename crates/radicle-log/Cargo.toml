@@ -14,7 +14,6 @@ test = []
 [dependencies]
 chrono = { workspace = true, features = ["clock"] }
 colored = { workspace = true }
-radicle-localtime = { workspace = true, features = ["serde"] }
 log = { version = "0.4", features = ["std"] }
 
 [lints]

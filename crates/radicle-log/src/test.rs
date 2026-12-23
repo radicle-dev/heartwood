@@ -1,5 +1,6 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use log::*;
-use radicle_localtime::LocalTime;
 
 pub struct Logger {
     level: Level,
@@ -19,7 +20,10 @@ impl Log for Logger {
 
     fn log(&self, record: &Record) {
         use colored::Colorize;
-        let time = LocalTime::now().as_secs();
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
 
         match record.target() {
             "test" => {
@@ -40,7 +44,6 @@ impl Log for Logger {
                 if self.enabled(record.metadata()) {
                     let current = std::thread::current();
                     let msg = format!("{:>10} {}", format!("{target}:"), record.args());
-                    let time = LocalTime::now().as_secs();
                     let s = if let Some(name) = current.name() {
                         format!("{time} {name:<16} {msg}")
                     } else {
