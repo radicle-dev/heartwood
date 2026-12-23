@@ -1,7 +1,5 @@
 //! Re-evaluate issues and patches under the author reachability rules.
-use std::ops::ControlFlow;
-
-use crate::cob::cache::{Error, MigrateCallback, MigrateProgress, Progress, StoreWriter};
+use crate::cob::cache::{Error, MigrateCallback, MigrateProgress, Progress, StoreWriter, Update};
 use crate::cob::{issue, patch, store::access::ReadOnly};
 use crate::storage::{ReadStorage, git::Storage};
 
@@ -27,13 +25,15 @@ fn rebuild(
         migration,
         rows: &rows,
     });
+    // The schema is already empty and the migration owns the transaction.
     for info in repos {
         let repo = storage.repository(info.rid)?;
-        // Both handles share the connection running the migration.
-        issue::Cache::open(issue::Issues::open(&repo, ReadOnly)?, cache.clone())
-            .write_all(|_, _| ControlFlow::Continue(()))?;
-        patch::Cache::open(patch::Patches::open(&repo, ReadOnly)?, cache.clone())
-            .write_all(|_, _| ControlFlow::Continue(()))?;
+        for issue in issue::Issues::open(&repo, ReadOnly)?.all_with_reachability()? {
+            cache.update_loaded(&info.rid, &issue)?;
+        }
+        for patch in patch::Patches::open(&repo, ReadOnly)?.all_with_reachability()? {
+            cache.update_loaded(&info.rid, &patch)?;
+        }
         rows.inc();
         callback.progress(MigrateProgress {
             migration,
@@ -54,6 +54,7 @@ mod tests {
     use crate::crypto::Signer as _;
     use crate::storage::ReadRepository as _;
     use crate::test::{cob, setup::NodeWithRepo};
+    use std::ops::ControlFlow;
 
     #[test]
     fn rebuild_from_storage() {
@@ -136,7 +137,7 @@ mod tests {
         );
         let patches = patch::Cache::reader(
             patch::Patches::open(repo, ReadOnly).unwrap(),
-            db.read_only(),
+            db.clone().read_only(),
         );
         assert_eq!(issues.list().unwrap().count(), 2);
         assert_eq!(patches.list().unwrap().count(), 2);
@@ -155,5 +156,15 @@ mod tests {
         assert_eq!(patch.unreachable_authors, missing);
         assert!(issues.list().unwrap().any(|row| row.unwrap() == issue));
         assert!(patches.list().unwrap().any(|row| row.unwrap() == patch));
+
+        // A subsequent manual rebuild must retain the same pruned rows.
+        issue::Cache::open(issue::Issues::open(repo, ReadOnly).unwrap(), db.clone())
+            .write_all(|_, _| ControlFlow::Continue(()))
+            .unwrap();
+        patch::Cache::open(patch::Patches::open(repo, ReadOnly).unwrap(), db)
+            .write_all(|_, _| ControlFlow::Continue(()))
+            .unwrap();
+        assert_eq!(issues.get_with_reachability(&pruned_issue).unwrap(), issue);
+        assert_eq!(patches.get_with_reachability(&pruned_patch).unwrap(), patch);
     }
 }

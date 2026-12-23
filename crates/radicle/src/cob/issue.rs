@@ -87,11 +87,8 @@ pub enum Error {
         #[source]
         err: Box<dyn std::error::Error + Send + Sync + 'static>,
     },
-    #[error("failed to remove issues from cache: {err}")]
-    CacheRemoveAll {
-        #[source]
-        err: Box<dyn std::error::Error + Send + Sync + 'static>,
-    },
+    #[error("failed to cache issues: {0}")]
+    CacheWriteAll(#[from] cob::cache::Error),
 }
 
 /// Reason why an issue was closed.

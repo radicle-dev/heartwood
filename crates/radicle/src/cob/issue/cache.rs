@@ -169,39 +169,6 @@ where
             })?;
         Ok(())
     }
-
-    /// Read all the issues from the [`super::Issues`] store and
-    /// writing them to `cache`.
-    ///
-    /// The callback reports progress after each write, including pruned roots.
-    pub fn write_all(
-        &mut self,
-        callback: impl Fn(&cob::Loaded<Issue>, &cache::Progress) -> ControlFlow<()>,
-    ) -> Result<(), super::Error>
-    where
-        Repo: ReadRepository + cob::Store<Namespace = NodeId>,
-        C: Update<Issue> + Remove<Issue>,
-    {
-        // Start by clearing the cache. This will get rid of issues that are cached but
-        // no longer exist in storage.
-        self.remove_all(&self.rid())
-            .map_err(|e| super::Error::CacheRemoveAll { err: e.into() })?;
-
-        let issues = self.store.all_with_reachability()?;
-        let mut progress = cache::Progress::new(issues.len());
-        for loaded in issues {
-            self.update_loaded(&self.rid(), &loaded)
-                .map_err(|e| super::Error::CacheUpdate {
-                    id: loaded.id,
-                    err: e.into(),
-                })?;
-            progress.inc();
-            if callback(&loaded, &progress).is_break() {
-                break;
-            }
-        }
-        Ok(())
-    }
 }
 
 impl<'a, 'b, Repo, Signer> Cache<'a, Repo, WriteAs<'b, Signer>, cache::NoCache>
@@ -248,6 +215,21 @@ impl<'a, Repo> Cache<'a, Repo, ReadOnly, StoreReader> {
 impl<'a, Repo, Access> Cache<'a, Repo, Access, StoreWriter> {
     pub fn open(store: super::Issues<'a, Repo, Access>, cache: StoreWriter) -> Self {
         Self { store, cache }
+    }
+
+    /// Replace the cached issues in a single transaction. Returning
+    /// [`ControlFlow::Break`] cancels the rebuild and preserves the old rows.
+    pub fn write_all(
+        &mut self,
+        callback: impl Fn(&cob::Loaded<Issue>, &cache::Progress) -> ControlFlow<()>,
+    ) -> Result<(), super::Error>
+    where
+        Repo: ReadRepository + cob::Store<Namespace = NodeId>,
+        Access: store::access::Access,
+    {
+        let objects = self.store.all_with_reachability()?;
+        self.cache.replace_all(&self.rid(), objects, callback)?;
+        Ok(())
     }
 }
 

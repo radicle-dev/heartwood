@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::Arc;
 use std::time;
@@ -114,6 +115,8 @@ pub enum Error {
     /// Schema is out of date, migrations need to be run.
     #[error("collaborative objects database is out of date")]
     OutOfDate,
+    #[error("cache rebuild cancelled")]
+    Cancelled,
     #[error("failed to rebuild collaborative objects cache: {0}")]
     Rebuild(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
@@ -223,6 +226,32 @@ impl Store<Write> {
         E: From<sql::Error>,
     {
         transaction(&self.db, query)
+    }
+
+    /// Replace one repository's objects of a given type atomically.
+    pub(super) fn replace_all<T>(
+        &mut self,
+        rid: &RepoId,
+        objects: impl ExactSizeIterator<Item = Loaded<T>>,
+        callback: impl Fn(&Loaded<T>, &Progress) -> ControlFlow<()>,
+    ) -> Result<(), Error>
+    where
+        Self: Update<T> + Remove<T, RemoveError = sql::Error>,
+    {
+        let db = self.db.clone();
+        transaction(&db, |_| {
+            Remove::<T>::remove_all(self, rid)?;
+            let mut progress = Progress::new(objects.len());
+            for loaded in objects {
+                self.update_loaded(rid, &loaded)
+                    .map_err(|e| Error::Rebuild(e.into()))?;
+                progress.inc();
+                if callback(&loaded, &progress).is_break() {
+                    return Err(Error::Cancelled);
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Migrate this database, re-evaluating objects from storage when required.
@@ -499,6 +528,52 @@ mod tests {
         )
         .unwrap();
         assert_matches!(db.check_version(), Ok(()));
+    }
+
+    #[test]
+    fn write_all_rolls_back_on_error_or_cancellation() {
+        use crate::cob::{Title, issue, issue::cache::Issues as _, store::access::ReadOnly};
+        use crate::test::setup::NodeWithRepo;
+
+        let alice = NodeWithRepo::default();
+        let repo = &*alice.repo;
+        let mut store = issue::Cache::no_cache(repo, &alice.signer).unwrap();
+        let db = StoreWriter::memory()
+            .unwrap()
+            .with_migrations(&alice.storage, migrate::ignore)
+            .unwrap();
+        let mut cache =
+            issue::Cache::open(issue::Issues::open(repo, ReadOnly).unwrap(), db.clone());
+        let mut create = |title| {
+            *store
+                .create(Title::new(title).unwrap(), "Details", &[], &[], [])
+                .unwrap()
+                .id()
+        };
+        let old = create("Old");
+        cache.write(&old).unwrap();
+        let new = create("New");
+
+        // Abort the second insert after clearing the old cache.
+        db.db
+            .execute(
+                "CREATE TRIGGER fail BEFORE INSERT ON issues
+            WHEN (SELECT count(*) FROM issues) = 1
+            BEGIN SELECT RAISE(ABORT, 'failed insert'); END",
+            )
+            .unwrap();
+        assert!(cache.write_all(|_, _| ControlFlow::Continue(())).is_err());
+        assert!(cache.get(&old).unwrap().is_some());
+        assert!(cache.get(&new).unwrap().is_none());
+        db.db.execute("DROP TRIGGER fail").unwrap();
+        assert!(matches!(
+            cache.write_all(|_, _| ControlFlow::Break(())),
+            Err(issue::Error::CacheWriteAll(Error::Cancelled))
+        ));
+        assert!(cache.get(&old).unwrap().is_some());
+        assert!(cache.get(&new).unwrap().is_none());
+        cache.write_all(|_, _| ControlFlow::Continue(())).unwrap();
+        assert_eq!(cache.counts().unwrap().total(), 2);
     }
 
     #[test]
