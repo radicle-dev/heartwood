@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.11.0 - 2026-12-23
 
-## Improvements
+### Improvements
 
 - `rad patch edit` accepts `--target` to change the branch a patch is
   meant to be merged into. Previously a wrong target could only be
@@ -15,10 +15,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening a patch with `git push -o patch.target=<branch>` now warns when
   the target branch cannot be resolved locally or by quorum.
   The push still succeeds.
+- If you seed only the namespaces of users you follow, `rad issue show`
+  and `rad patch show` suggest whom to follow to recover missing changes.
+- Fetches now discover former delegates whose votes may be needed to
+  verify the repository identity. `rad clean` keeps references needed to
+  verify the repository identity, issues and patches.
+- Fetches reject non-fast-forward updates to collaborative object (COB)
+  references and keep references needed to verify other changes.
+- You can no longer delete an issue or patch if doing so would invalidate
+  other users' changes, or update it if doing so would discard your own
+  published changes.
+- Listing issues and patches from storage is faster. If a cache rebuild
+  fails or is interrupted, the previous list remains available.
+- Repository initialization, fetches and pushes now update canonical
+  references atomically.
+- Nodes use less CPU when replaying gossip. They replay announcements in
+  small batches, keep track of missed announcements per peer and use
+  database indexes for routing and gossip.
 - The default routing table limits increase from 1_000 to 1_000_000
   entries (`routingMaxSize`) and from 7 to 30 days (`routingMaxAge`).
+- If a project name starts with `.`, `rad clone` uses the repository ID as
+  the directory name unless you specify a destination.
 
-## Fixes
+### Fixes
 
 - `rad patch show` no longer fails with `reference '<branch>' not found`
   when the patch targets a branch that is not a canonical reference of the
@@ -40,6 +59,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rad <name>` now exits with the exit code of the external command
   `rad-<name>` instead of always 1, and no longer prints a generic error
   when it fails.
+- Repositories whose founder never published `rad/root` can be cloned again.
+  This fixes a regression in 1.10.2.
+- The Git remote helper no longer reports `HEAD` for user namespaces. This
+  reverts a change made in 1.10.3.
+- An invalid optional payload in an old identity revision no longer prevents
+  loading a repository. For example, delegates can repair an invalid project
+  name with `rad id update`.
+- `rad/id` now follows the current identity revision even when accepting one
+  revision also adopts a pending child revision.
+- Nodes no longer disconnect a peer after two minutes while it is still
+  sending a large Git pack.
+- Nodes no longer use a full CPU core after a peer resets a connection.
+  They no longer crash on simultaneous connections or a very large
+  `gossipMaxAge`.
+- When a node connects to a peer, it now checks for updates it first
+  heard about through a relay but could not fetch at the time.
+- Nodes now enforce `routingMaxSize` even when all routing entries are
+  younger than `routingMaxAge`.
+- The node's rate limiter now accounts for partial refill intervals and
+  avoids overflow at high rates.
+- Nodes built without SHA-256 support ignore announcements for SHA-256
+  repositories without disconnecting from the peer.
+- `git push` and `rad sync --announce` now count all seeds when deciding
+  whether a repository is already in sync. Both ends of a replication
+  range are capped at the number of available seeds.
+- `rad sync` reports fetch counts correctly and excludes the local node
+  when choosing seeds for private repositories.
+- `rad cob create` can create issues and patches from JSON. They appear in
+  `rad issue list` and `rad patch list` immediately.
+- Removing the last reaction from a patch revision no longer leaves an
+  empty entry behind.
+- `rad inbox show` no longer crashes on deleted issues and patches.
+  `rad id` handles signing failures and `rad` works in terminals that
+  report a size of zero.
+- If the editor exits with an error, `rad` discards the edited text.
+- Diffs show the destination of copied files and the correct similarity
+  scores and line counts for renamed and copied files.
+- `rad inspect` works in Jujutsu repositories with secondary workspaces.
+- The explorer URL printed after pushing an annotated tag now points to
+  the tagged commit.
+- On Windows, `rad` no longer hangs after a fetch and SSH signatures use
+  the same line endings as on Unix.
+
+### Security
+
+- **Private repositories remain at risk.** Traffic between nodes is still
+  unencrypted and peers can impersonate other nodes. `rad init` now warns
+  about this when creating a private repository. We recommend that you stop
+  seeding private repositories until a fix is available. See the
+  [security disclosure][disclosure] for details and instructions.
+- **Replayed changes.** Anyone could replay a signed change in its author's
+  name on the same or another COB, for example to close an issue again
+  after it had been reopened. New changes carry a second signature over
+  the Git commit, which binds each change to its place in the history.
+  Versions before 1.11.0 signed only the Git tree. These older changes
+  count only if they appear in the history their author published for
+  that object.
+- **Forged delegate privileges.** Anyone could act as a delegate on issues
+  and patches by citing a forged identity document. Only accepted revisions
+  of the repository identity now confer privileges. If a change cites an
+  unaccepted revision, its nearest accepted ancestor determines the
+  author's privileges.
+- **Changes applied to two objects.** Anyone could cause a delegate's next
+  change to one issue or patch to apply to another as well. Only changes
+  already applied to the same object can serve as parents of a new change.
+- **Identity rollback.** Cloning or fetching could restore the privileges
+  of a removed delegate by falling back to an older repository identity.
+  Clones now fail if the advertised revision cannot be verified as part of
+  the accepted history. Fetches preserve the locally verified identity if
+  a peer offers an older or conflicting revision.
+- **Mismatched identity documents.** An identity revision is now rejected
+  if it contains a different document from the one the delegates signed.
+- **Denial of service.** A peer could crash a node with an oversized message,
+  invalid timestamps or a very long COB history. Missing or malformed
+  references could stop fetches, and a single COB reference pointing to a
+  non-commit object could prevent users from listing issues or patches.
+  Nodes now handle these cases without crashing or blocking unrelated
+  fetches and listings.
+- **Dependencies.** We updated `anyhow`, `faster-hex`, `memmap2` and `rand`
+  in response to RustSec advisories.
+
+[disclosure]: https://radicle.dev/2026/09/23/disclosure-of-vulnerability-in-network-protocol
+
+### Upgrading
+
+- Git 2.47 or later and OpenSSH 9.5 or later are now required.
+  `rad auth` warns when creating an identity with older versions, and
+  `radicle-node` refuses to start.
+- On first startup after the upgrade, the node rebuilds the issue and
+  patch cache from Git to apply the new verification rules. If you use
+  the CLI without running the node, run `rad cob migrate`.
+
+### Features
+
+- `rad cob restore` recovers missing references from signed reference
+  history, either for one COB across namespaces or for all COBs in one
+  user's namespace. It leaves existing references intact.
+- `rad patch show` reports how many files would conflict when merging the
+  latest revision into its target branch.
+- Identity document payloads can now specify a version and whether they
+  are mandatory. Verification fails if a mandatory payload is invalid or
+  unsupported.
 
 ## 1.10.3 - 2026-09-07
 
