@@ -34,8 +34,10 @@ pub use update::{Update, Updated, update};
 /// An evaluated object and reachability information from the same local refs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loaded<T> {
-    /// The retrieved value.
-    pub object: T,
+    /// The identifier of the object.
+    pub id: ObjectId,
+    /// The retrieved value, or `None` if pruning left no root to evaluate.
+    pub object: Option<T>,
     /// Authors with at least one change unreachable from their public ref
     /// for this object. Fetching their signed refs may establish reachability.
     /// Unreachable tree-signed changes and their dependents are pruned
@@ -47,7 +49,8 @@ impl<T> Loaded<T> {
     /// Transform the value while preserving its reachability information.
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Loaded<U> {
         Loaded {
-            object: f(self.object),
+            id: self.id,
+            object: self.object.map(f),
             unreachable_authors: self.unreachable_authors,
         }
     }

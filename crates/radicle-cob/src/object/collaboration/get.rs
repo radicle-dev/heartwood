@@ -30,15 +30,16 @@ where
             Signature = crypto::Signature,
         >,
 {
-    Ok(get_with_reachability(storage, typename, oid)?.map(|loaded| loaded.object))
+    Ok(get_with_reachability(storage, typename, oid)?.object)
 }
 
-/// Like [`get`], also reporting authors with unreachable changes.
+/// Like [`get`], also reporting authors with unreachable changes. The
+/// authors are reported even if pruning left no root to evaluate.
 pub fn get_with_reachability<T, S>(
     storage: &S,
     typename: &TypeName,
     oid: &ObjectId,
-) -> Result<Option<Loaded<CollaborativeObject<T>>>, error::Retrieve>
+) -> Result<Loaded<CollaborativeObject<T>>, error::Retrieve>
 where
     T: Evaluate<S>,
     S: crate::object::Storage,
@@ -120,19 +121,17 @@ where
             Signature = crypto::Signature,
         >,
 {
-    Ok(
-        get_from_objects_with_reachability(storage, typename, oid, objects)?
-            .map(|loaded| loaded.object),
-    )
+    Ok(get_from_objects_with_reachability(storage, typename, oid, objects)?.object)
 }
 
 /// Like [`get_from_objects`], also reporting authors with unreachable changes.
+/// The authors are reported even if pruning left no root to evaluate.
 pub fn get_from_objects_with_reachability<T, S>(
     storage: &S,
     typename: &TypeName,
     oid: &ObjectId,
     objects: &Objects,
-) -> Result<Option<Loaded<CollaborativeObject<T>>>, error::Retrieve>
+) -> Result<Loaded<CollaborativeObject<T>>, error::Retrieve>
 where
     T: Evaluate<S>,
     S: crate::change::Storage<
@@ -143,13 +142,12 @@ where
         >,
 {
     let (graph, unreachable_authors) = ChangeGraph::load(storage, objects, typename, oid);
-    graph
-        .map(|graph| {
-            let object = graph.evaluate(storage).map_err(error::Retrieve::evaluate)?;
-            Ok(Loaded {
-                object,
-                unreachable_authors,
-            })
-        })
-        .transpose()
+    let object = graph
+        .map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate))
+        .transpose()?;
+    Ok(Loaded {
+        id: *oid,
+        object,
+        unreachable_authors,
+    })
 }

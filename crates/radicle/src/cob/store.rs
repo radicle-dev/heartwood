@@ -428,13 +428,14 @@ where
 {
     /// Get an object.
     pub fn get(&self, id: &ObjectId) -> Result<Option<T>, Error> {
-        Ok(self.get_with_reachability(id)?.map(|loaded| loaded.object))
+        Ok(self.get_with_reachability(id)?.object)
     }
 
     /// Get an object and the authors with unreachable changes in its history.
-    pub fn get_with_reachability(&self, id: &ObjectId) -> Result<Option<Loaded<T>>, Error> {
+    /// The authors are reported even if pruning left no object.
+    pub fn get_with_reachability(&self, id: &ObjectId) -> Result<Loaded<T>, Error> {
         let raw = cob::get_with_reachability::<T, _>(self.repo, self.scope.type_name, id)?;
-        Ok(raw.map(|loaded| loaded.map(|cob| cob.object)))
+        Ok(raw.map(|cob| cob.object))
     }
 
     /// Return all objects.
@@ -446,20 +447,18 @@ where
     > {
         Ok(self
             .all_with_reachability()?
-            .map(|loaded| Ok(loaded.object)))
+            .filter_map(|loaded| Some(Ok((loaded.id, loaded.object?))))
+            .collect::<Vec<_>>()
+            .into_iter())
     }
 
-    /// Return all objects with the unreachable authors for each one.
+    /// Return all objects with the unreachable authors for each one. Objects
+    /// whose root was pruned are returned without a value.
     pub fn all_with_reachability(
         &self,
-    ) -> Result<
-        impl ExactSizeIterator<Item = Loaded<(ObjectId, T)>> + use<'a, T, Repo, Access>,
-        Error,
-    > {
+    ) -> Result<impl ExactSizeIterator<Item = Loaded<T>> + use<'a, T, Repo, Access>, Error> {
         let raw = cob::list_with_reachability::<T, _>(self.repo, self.scope.type_name)?;
-        Ok(raw
-            .into_iter()
-            .map(|loaded| loaded.map(|cob| (cob.id, cob.object))))
+        Ok(raw.into_iter().map(|loaded| loaded.map(|cob| cob.object)))
     }
 
     /// Return true if the list of issues is empty.

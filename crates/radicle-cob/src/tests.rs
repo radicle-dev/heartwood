@@ -557,6 +557,11 @@ mod git {
             crate::info::unreachable_authors(&f.storage, &f.typename, &object).unwrap(),
             authors
         );
+        let pruned =
+            crate::get_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename, &object)
+                .unwrap();
+        assert!(pruned.object.is_none());
+        assert_eq!(pruned.unreachable_authors, authors);
 
         f.publish(object, root.id);
         let (graph, authors) = load();
@@ -565,17 +570,16 @@ mod git {
 
         let loaded =
             crate::get_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename, &object)
-                .unwrap()
                 .unwrap();
         assert_eq!(loaded.unreachable_authors, authors);
-        assert_eq!(loaded.object.object.len(), 1);
+        assert_eq!(loaded.object.unwrap().object.len(), 1);
 
         let other = f.store_tree_only_as(&f.signer, vec![], b"other", 400);
         f.publish(other.id.into(), other.id);
         let listed = crate::list_with_reachability::<NonEmpty<Entry>, _>(&f.storage, &f.typename)
             .unwrap()
             .into_iter()
-            .map(|loaded| (loaded.object.id, loaded.unreachable_authors))
+            .map(|loaded| (loaded.id, loaded.unreachable_authors))
             .collect::<std::collections::BTreeMap<_, _>>();
         assert_eq!(
             listed,

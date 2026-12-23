@@ -27,11 +27,13 @@ where
 {
     Ok(list_with_reachability(storage, typename)?
         .into_iter()
-        .map(|loaded| loaded.object)
+        .filter_map(|loaded| loaded.object)
         .collect())
 }
 
 /// Like [`list`], reporting unreachable authors separately for each object.
+/// Objects whose root was pruned are listed without a value, so that callers
+/// can tell whom to fetch for objects that can no longer be evaluated.
 pub fn list_with_reachability<T, S>(
     storage: &S,
     typename: &TypeName,
@@ -54,15 +56,15 @@ where
     for (oid, tip_refs) in references {
         log::trace!(target: "cob", "Loading object '{oid}'");
         match get_from_objects_with_reachability(storage, typename, &oid, &tip_refs) {
-            Ok(Some(obj)) => {
+            Ok(loaded) if loaded.object.is_some() || !loaded.unreachable_authors.is_empty() => {
                 log::trace!(target: "cob", "Object '{oid}' found");
-                result.push(obj);
+                result.push(loaded);
+            }
+            Ok(_) => {
+                log::trace!(target: "cob", "Object '{oid}' not found");
             }
             Err(e) => {
                 log::trace!(target: "cob", "Object '{oid}' failed to load: {e}")
-            }
-            Ok(None) => {
-                log::trace!(target: "cob", "Object '{oid}' not found");
             }
         }
     }

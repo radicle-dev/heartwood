@@ -2032,16 +2032,16 @@ mod test {
         write_cob_ref(&repo, &node.signer, &id, reply);
 
         let issues = Issues::open(&*repo, store::access::ReadOnly).unwrap();
-        let load = || issues.get_with_reachability(&id).unwrap().unwrap();
+        let load = || issues.get_with_reachability(&id).unwrap();
         let loaded = load();
         assert_eq!(
             loaded.unreachable_authors,
             BTreeSet::from([*bob.public_key()])
         );
-        assert_eq!(loaded.object, issues.get(&id).unwrap().unwrap());
+        assert_eq!(loaded.object, issues.get(&id).unwrap());
         let mut listed = issues.all_with_reachability().unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed.next().unwrap(), loaded.map(|issue| (id, issue)));
+        assert_eq!(listed.next().unwrap(), loaded);
 
         write_cob_ref(&repo, &bob, &id, reply);
         assert!(load().unreachable_authors.is_empty());
