@@ -18,7 +18,7 @@ diffie-hellman = []
 multibase = ["dep:multibase", "cyphernet?/multibase"]
 schemars = ["dep:schemars", "serde"]
 serde = ["dep:serde", "ed25519-dalek/serde", "zeroize/serde"]
-ssh = ["ssh-agent-lib", "ssh-key", "alloc"]
+ssh = ["ssh-agent-lib", "ssh-key", "alloc", "getrandom/sys_rng"]
 std = ["alloc", "getrandom?/std", "multibase?/std", "schemars?/std", "serde?/std", "ssh-key?/std", "thiserror/std", "zeroize/std" ]
 test = ["alloc", "qcheck"]
 
@@ -31,8 +31,8 @@ qcheck = { workspace = true, optional = true }
 schemars = { workspace = true, default-features = false, features = ["derive"], optional = true }
 serde = { workspace = true, default-features = false, features = ["derive"], optional = true }
 sqlite = { workspace = true, features = ["bundled"], optional = true }
-ssh-agent-lib = { version = "0.6", default-features = false, features = ["log"], optional = true }
-ssh-key = { version = "0.6.3", default-features = false, features = ["ed25519", "encryption"], optional = true }
+ssh-agent-lib = { version = "0.7.0-rc.0", default-features = false, features = ["log"], optional = true }
+ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "encryption"], optional = true }
 thiserror = { workspace = true, default-features = false }
 zeroize = { workspace = true, default-features = false }
 
