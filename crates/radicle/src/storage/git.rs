@@ -679,30 +679,52 @@ impl Repository {
     }
 
     /// Keep the local peer, delegates of every accepted identity revision
-    /// and authors whose refs establish reachability in our COB histories.
+    /// and authors whose refs establish reachability in the identity
+    /// history or our own COB histories.
     ///
     /// N.b. failure to delete remotes or references will not result
     /// in an early exit. Instead, this method continues to delete the
     /// next available remote or reference.
     pub fn clean(&self, local: &RemoteId) -> Result<Vec<RemoteId>, RepositoryError> {
         // Refuse to prune if the stored head is no longer accepted.
-        self.identity_doc()?;
-        let mut keep = self
-            .identity()?
+        let head = self.identity_doc()?.commit;
+        let root = self.identity_root()?.into();
+        let delegates = self
+            .identity_from(&root)?
             .revisions()
             .filter(|rev| rev.is_accepted())
             .flat_map(|rev| rev.delegates().iter().map(|did| **did))
             .collect::<BTreeSet<_>>();
-        keep.insert(*local);
-        // Check all of our histories before deleting any namespace.
-        for (TypedId { type_name, id }, tips) in self.local_cob_tips(local)? {
+
+        // Even a fork without a local identity ref needs to verify rad/id.
+        let mut protected = self.local_cob_tips(local)?;
+        protected
+            .entry(TypedId {
+                type_name: IDENTITY_TYPENAME.clone(),
+                id: root,
+            })
+            .or_default()
+            .push(head);
+
+        let mut keep = BTreeSet::from([*local]);
+        for (TypedId { type_name, id }, mut tips) in protected {
             let refs = object::Storage::objects(self, &type_name, &id)
                 .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })
                 .map_err(store::Error::from)?;
+            if type_name == *IDENTITY_TYPENAME && id == root {
+                // A deciding vote can come after the accepted revision. Its
+                // ancestors can include votes on rejected branches by authors
+                // who were never delegates of an accepted revision.
+                tips.extend(refs.iter().filter_map(|r| {
+                    let (owner, _) = git::parse_ref_namespaced::<RemoteId>(r.name.as_str()).ok()?;
+                    delegates.contains(&owner).then_some(r.target.id)
+                }));
+            }
             keep.extend(object::info::required_authors(
                 self, &type_name, &id, &refs, &tips,
             ));
         }
+        keep.extend(delegates);
 
         let mut deleted = Vec::new();
         for id in self.remote_ids()? {

@@ -524,7 +524,7 @@ pub trait WriteStorage: ReadStorage {
     /// If the local peer has initialised `rad/sigrefs` by forking or
     /// creating any COBs, keep the local namespace, delegates of every
     /// accepted identity revision and authors whose COB refs establish
-    /// reachability for operations in our COB histories.
+    /// reachability in the identity history or our own COB histories.
     /// Delete the remaining namespaces.
     ///
     /// If the local peer has no initialised `rad/sigrefs`, then the

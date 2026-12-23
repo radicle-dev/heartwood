@@ -7,10 +7,9 @@ const ABOUT: &str = "Remove unused remotes from a repository";
 const LONG_ABOUT: &str = r#"
 Removes all unused remotes from a repository.
 
-Keeps local references, and those of delegates.
-References of delegates may still be needed to verify the identity history.
-Also keeps references for authors whose COB refs are still needed.
-Removes the other remotes.
+Keeps local references and those of current and former delegates.
+Also keeps namespaces needed to verify the repository's identity history
+or our own COB histories.
 
 If there are no local signed references,
 removes the entire repository.

@@ -3,7 +3,9 @@ and those of delegates of every accepted identity revision. We may still
 need a former delegate's votes to verify the identity history.
 
 `rad clean` also keeps an author's namespace if their COB ref establishes
-reachability for an operation in one of our COB histories.
+reachability for an operation in our own COB histories or the repository's
+identity history. Even a vote on a rejected proposal can be an ancestor
+of a deciding vote on an accepted revision.
 
 First let's look at what we have locally:
 
