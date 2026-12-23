@@ -304,21 +304,18 @@ where
     Repo: cob::Store<Namespace = NodeId> + ReadRepository,
     C: cob::cache::Update<T> + cob::cache::Remove<T>,
 {
-    match store.get(&tid.id) {
-        Ok(Some(obj)) => {
-            // Object loaded correctly, update cache.
-            return cache
-                .update(rid, &tid.id, Some(&obj), &BTreeSet::new())
-                .map(|_| ())
-                .map_err(|e| error::Cache::Update {
+    match store.get_with_reachability(&tid.id) {
+        // A pruned root still tells clients which namespaces to fetch.
+        Ok(loaded) if loaded.object.is_some() || !loaded.unreachable_authors.is_empty() => {
+            return cache.update_loaded(rid, &loaded).map(|_| ()).map_err(|e| {
+                error::Cache::Update {
                     id: tid.id,
                     type_name: tid.type_name,
                     err: e.into(),
-                });
+                }
+            });
         }
-        Ok(None) => {
-            // Object was not found. Fall-through.
-        }
+        Ok(_) => {}
         Err(e) => {
             // Object was found, but failed to load. Fall-through.
             log::debug!(target: "fetch", "Failed to load COB {tid} from storage: {e}");
@@ -396,4 +393,63 @@ fn set_canonical_refs(
         LOG_MESSAGE,
     )?;
     Ok(updated_refs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use radicle::cob::issue::{self, cache::Issues as _};
+    use radicle::crypto::{Signer as _, SigningKey};
+    use radicle::test::{self, setup::NodeWithRepo};
+
+    #[test]
+    fn cache_tracks_pruned_and_restored_roots() {
+        let alice = NodeWithRepo::default();
+        let repo = &*alice.repo;
+        let bob = SigningKey::mock(42);
+        let mut db = cob::cache::StoreWriter::memory()
+            .unwrap()
+            .with_migrations(&alice.storage, cob::migrate::ignore)
+            .unwrap();
+        let issues = issue::Cache::reader(
+            issue::Issues::open(repo, ReadOnly).unwrap(),
+            db.clone().read_only(),
+        );
+        let mut store = issue::Cache::no_cache(repo, &bob).unwrap();
+        let original = *store
+            .create(cob::Title::new("Bug").unwrap(), "Details", &[], &[], [])
+            .unwrap()
+            .id();
+        let oid = test::cob::as_tree_only(repo, &bob, *original);
+        let id = oid.into();
+        let mut change = |signer: &SigningKey, publish: bool| {
+            let name =
+                git::refs::storage::cob_with_namespace(signer.public_key(), &issue::TYPENAME, &id)
+                    .to_ref_string();
+            let update = if publish {
+                test::cob::publish(repo, signer, &issue::TYPENAME, &id, oid);
+                RefUpdate::Created { name, oid }
+            } else {
+                cob::object::Storage::remove(repo, signer.public_key(), &issue::TYPENAME, &id)
+                    .unwrap();
+                RefUpdate::Deleted { name, oid }
+            };
+            cache_cobs(&repo.id(), &[update], repo, &mut db).unwrap();
+        };
+        change(&alice.signer, true);
+        let pruned = issues.get_with_reachability(&id).unwrap();
+        assert!(pruned.object.is_none());
+        assert_eq!(
+            pruned.unreachable_authors,
+            BTreeSet::from([*bob.public_key()])
+        );
+        change(&bob, true);
+        let restored = issues.get_with_reachability(&id).unwrap();
+        assert!(restored.object.is_some());
+        assert!(restored.unreachable_authors.is_empty());
+        change(&bob, false);
+        assert_eq!(issues.get_with_reachability(&id).unwrap(), pruned);
+        change(&alice.signer, false);
+        assert_eq!(issues.list().unwrap().count(), 0);
+    }
 }
