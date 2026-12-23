@@ -110,6 +110,34 @@ pub fn required_authors(
 }
 
 /// Entry IDs pruned for failing reachability on an object.
+/// Authors whose refs are missing from `refs` and whose changes are in the
+/// ancestry of the tip that `author` published. While there are any,
+/// [`crate::update`] refuses to update the object as `author` with
+/// [`error::Update::PrunedTip`].
+///
+/// Callers can check this before an update, to avoid preparing changes
+/// that cannot be saved.
+pub fn blocking_authors<S>(
+    storage: &S,
+    refs: &crate::object::Objects,
+    typename: &TypeName,
+    oid: &ObjectId,
+    author: &crypto::PublicKey,
+) -> BTreeSet<crypto::PublicKey>
+where
+    S: crate::change::Storage<
+            ObjectId = Oid,
+            Parent = Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
+    ChangeGraph::load_unpruned(storage, refs, typename, oid)
+        .pruned_tip(refs, typename, oid, author)
+        .map(|(_, authors)| authors)
+        .unwrap_or_default()
+}
+
 pub fn pruned_entries<S>(
     storage: &S,
     refs: &crate::object::Objects,

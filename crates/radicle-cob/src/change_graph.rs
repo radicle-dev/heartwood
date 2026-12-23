@@ -196,8 +196,23 @@ impl Unpruned {
         }
     }
 
+    /// The tip that `author` published in `refs`, with the authors of the
+    /// unreachable changes in its ancestry, if there are any. Pruning would
+    /// leave this tip out of the evaluated history.
+    pub(crate) fn pruned_tip(
+        &self,
+        refs: &object::Objects,
+        typename: &TypeName,
+        oid: &ObjectId,
+        author: &crypto::PublicKey,
+    ) -> Option<(Oid, BTreeSet<crypto::PublicKey>)> {
+        let (_, tip) = public_tips(refs, typename, oid).find(|(key, _)| key == author)?;
+        let authors = self.unreachable_authors(tip);
+        (!authors.is_empty()).then_some((tip, authors))
+    }
+
     /// Only operations in this tip's ancestry can cause it to be pruned.
-    pub(crate) fn unreachable_authors(&self, tip: Oid) -> BTreeSet<crypto::PublicKey> {
+    fn unreachable_authors(&self, tip: Oid) -> BTreeSet<crypto::PublicKey> {
         if self.unreachable.is_empty() {
             return BTreeSet::new();
         }

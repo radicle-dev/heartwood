@@ -874,6 +874,7 @@ mod git {
 
     #[test]
     fn update_preserves_our_pruned_tip_and_reports_only_its_missing_authors() {
+        use crate::object::Storage as _;
         use crate::object::collaboration::error;
 
         let f = Fixture::new();
@@ -891,6 +892,14 @@ mod git {
         // Eve's unreachable change is on a different branch.
         let other = f.store_tree_only_as(&eve, vec![*object], b"other", 400);
         f.publish_as(SigningKey::mock(5).public_key(), object, other.id);
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        let blocking = crate::info::blocking_authors(
+            &f.storage,
+            &refs,
+            &f.typename,
+            &object,
+            f.signer.public_key(),
+        );
         let err = f.try_update(object, b"update").unwrap_err();
         let error::Update::PrunedTip {
             object: id,
@@ -906,11 +915,23 @@ mod git {
             authors,
             BTreeSet::from([*bob.public_key(), *carol.public_key()])
         );
+        assert_eq!(blocking, authors);
 
         // Once both refs are present the update must build on our old tip,
         // even though Eve's change is still unreachable.
         f.publish_as(bob.public_key(), object, third.id);
         f.publish_as(carol.public_key(), object, second.id);
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        assert!(
+            crate::info::blocking_authors(
+                &f.storage,
+                &refs,
+                &f.typename,
+                &object,
+                f.signer.public_key(),
+            )
+            .is_empty()
+        );
         let updated = f.try_update(object, b"update").unwrap();
         assert_eq!(updated.parents, vec![tip.id]);
         assert_eq!(
