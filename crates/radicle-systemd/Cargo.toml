@@ -8,10 +8,8 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
-[dependencies]
-log = { workspace = true, optional = true }
-
 [target.'cfg(target_os = "linux")'.dependencies]
+log = { workspace = true, optional = true }
 systemd-journal-logger = { version = "2.2.2", optional = true }
 
 [features]
