@@ -34,17 +34,15 @@ pub fn run(
     workdir: Option<&git::raw::Repository>,
 ) -> anyhow::Result<()> {
     let patches = term::cob::patches(profile, stored)?;
-    let Some(patch) = patches
-        .get(patch_id)
-        .map_err(|e| Error::with_hint(e, "reset the cache with `rad patch cache` and try again"))?
+    let loaded = patches
+        .get_with_reachability(patch_id)
+        .map_err(|e| Error::with_hint(e, "reset the cache with `rad patch cache` and try again"))?;
+    let Some(patch) = term::cob::show(profile, &stored.id(), loaded, quiet, |patch| {
+        term::patch::show(patch, patch_id, verbose, stored, workdir, profile)
+    })?
     else {
         anyhow::bail!("Patch `{patch_id}` not found");
     };
-
-    term::patch::show(&patch, patch_id, verbose, stored, workdir, profile)?;
-    if !quiet {
-        term::cob::suggest_follow(profile, stored, &patch::TYPENAME, patch_id);
-    }
 
     if diff {
         term::blank();

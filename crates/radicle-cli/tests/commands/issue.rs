@@ -61,6 +61,8 @@ fn rad_issue_follow() {
         .delete()
         .unwrap();
 
+    issues.write(&id).unwrap();
+
     env.formula("rad-issue-follow")
         .unwrap()
         .bind("repo", rid)

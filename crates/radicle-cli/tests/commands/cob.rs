@@ -267,7 +267,7 @@ fn show_suggests_following_unreachable_authors() {
         ("issue", &*issue::TYPENAME, issue, "Bug report"),
         ("patch", &*patch::TYPENAME, patch, "Bug fix"),
     ] {
-        let show = |quiet: bool| {
+        let show = |quiet: bool, success: bool| {
             let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_rad"));
             cmd.env("RAD_HOME", alice.home.path()).args([
                 command,
@@ -280,11 +280,11 @@ fn show_suggests_following_unreachable_authors() {
                 cmd.arg("--quiet");
             }
             let result = cmd.output().unwrap();
-            assert!(result.status.success(), "{result:?}");
+            assert_eq!(result.status.success(), success, "{result:?}");
             String::from_utf8(result.stdout).unwrap()
         };
         alice.policies.seed(&rid, Scope::Followed).unwrap();
-        assert!(!show(false).contains("rad follow "));
+        assert!(!show(false, true).contains("rad follow "));
 
         // Only Alice's namespace still points to Bob's object.
         let name = cob_with_namespace(&bob.id, ty, &id);
@@ -294,28 +294,39 @@ fn show_suggests_following_unreachable_authors() {
             .unwrap()
             .rename(&other, false, "test")
             .unwrap();
-        let output = show(false);
+        // An out-of-band ref change cannot mix fresh hints with stale content.
+        let output = show(false, true);
+        assert!(output.contains(title), "{output}");
+        assert!(!output.contains("rad follow "), "{output}");
+        if ty == &*issue::TYPENAME {
+            issues.write(&issue).unwrap();
+        } else {
+            patches.write(&patch).unwrap();
+        }
+        let output = show(false, false);
+        assert!(output.contains("root was pruned"), "{output}");
+        assert!(!output.contains(title), "{output}");
         assert!(output.contains("unreachable"), "{output}");
         assert_eq!(output.matches("rad follow ").count(), 1, "{output}");
         assert!(output.contains(&format!("rad follow {}", Did::from(bob.id))));
-        assert!(!show(true).contains("rad follow "));
+        assert!(!show(true, false).contains("rad follow "));
 
         alice.policies.follow(&bob.id, None).unwrap();
-        assert!(!show(false).contains("rad follow "));
+        assert!(!show(false, false).contains("rad follow "));
         alice.policies.unfollow(&bob.id).unwrap();
         alice.policies.seed(&rid, Scope::All).unwrap();
-        assert!(!show(false).contains("rad follow "));
+        assert!(!show(false, false).contains("rad follow "));
 
-        // With no refs left, only the cache can supply the object.
+        // The missing authors must also come from the cache.
         alice.policies.seed(&rid, Scope::Followed).unwrap();
         repo.backend
             .find_reference(&other)
             .unwrap()
             .delete()
             .unwrap();
-        let output = show(false);
-        assert!(output.contains(title), "{output}");
-        assert!(!output.contains("rad follow "), "{output}");
+        let output = show(false, false);
+        assert!(output.contains("root was pruned"), "{output}");
+        assert!(output.contains("rad follow "), "{output}");
     }
 }
 

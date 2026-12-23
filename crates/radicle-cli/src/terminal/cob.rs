@@ -7,30 +7,48 @@ use radicle::{
     },
     crypto,
     node::policy::Scope,
-    prelude::{Did, NodeId},
+    prelude::{Did, NodeId, RepoId},
     profile,
-    storage::{ReadRepository, git::Repository},
+    storage::ReadRepository,
 };
 use radicle_term as term;
 
 use crate::terminal;
 
-/// Suggest following authors whose public refs may establish reachability.
-/// Check current refs independently of the cached object. A failed lookup
-/// should not prevent displaying it.
-pub fn suggest_follow(
+/// Display the cached value and report reachability from the same evaluation.
+/// Follow policy can change independently of the cache.
+pub fn show<T>(
     profile: &Profile,
-    repo: &Repository,
-    ty: &cob::TypeName,
-    id: &cob::ObjectId,
-) {
+    rid: &RepoId,
+    loaded: cob::Loaded<T>,
+    quiet: bool,
+    display: impl FnOnce(&T) -> anyhow::Result<()>,
+) -> anyhow::Result<Option<T>> {
+    if let Some(object) = &loaded.object {
+        display(object)?;
+    }
+    if !loaded.unreachable_authors.is_empty() {
+        if !quiet {
+            suggest_follow(profile, rid, loaded.unreachable_authors);
+        }
+        if loaded.object.is_none() {
+            anyhow::bail!(
+                "Cannot evaluate `{}` because its root was pruned",
+                loaded.id
+            );
+        }
+    }
+    Ok(loaded.object)
+}
+
+fn suggest_follow(profile: &Profile, rid: &RepoId, authors: impl IntoIterator<Item = NodeId>) {
     let candidates = || -> anyhow::Result<Vec<Did>> {
         let policies = profile.policies()?;
         let mut follow = Vec::new();
-        if policies.seed_policy(&repo.id())?.scope() != Some(Scope::Followed) {
+        if policies.seed_policy(rid)?.scope() != Some(Scope::Followed) {
             return Ok(follow);
         }
-        for author in radicle_cob::info::unreachable_authors(repo, ty, id)? {
+        for author in authors {
             if &author != profile.id() && !policies.is_following(&author)? {
                 follow.push(Did::from(author));
             }
@@ -46,7 +64,7 @@ pub fn suggest_follow(
         }
         Ok(_) => {}
         Err(err) => {
-            log::warn!(target: "cli", "Failed to determine whom to follow for {ty}/{id}: {err}")
+            log::warn!(target: "cli", "Failed to determine whom to follow for {rid}: {err}")
         }
     }
 }

@@ -114,16 +114,13 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
             };
 
             let id = id.resolve(&repo.backend)?;
-            let issue = issues
-                .get(&id)
-                .map_err(|e| {
-                    Error::with_hint(e, "reset the cache with `rad issue cache` and try again")
-                })?
-                .context("No issue with the given ID exists")?;
-            term::issue::show(&issue, &id, format, args.verbose, &profile)?;
-            if !args.quiet {
-                term::cob::suggest_follow(&profile, &repo, &issue::TYPENAME, &id);
-            }
+            let loaded = issues.get_with_reachability(&id).map_err(|e| {
+                Error::with_hint(e, "reset the cache with `rad issue cache` and try again")
+            })?;
+            term::cob::show(&profile, &rid, loaded, args.quiet, |issue| {
+                term::issue::show(issue, &id, format, args.verbose, &profile)
+            })?
+            .context("No issue with the given ID exists")?;
         }
         Command::State { id, target_state } => {
             let to: StateArg = target_state.into();

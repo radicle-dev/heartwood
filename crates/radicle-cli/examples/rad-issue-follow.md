@@ -1,6 +1,6 @@
-Alice seeds this repository with `--scope followed`. She replied to Bob's
-comment, so her cached copy of the issue includes it even though she no longer
-has Bob's issue ref. When she shows the issue, Radicle suggests following Bob.
+Alice seeds this repository with `--scope followed`. After she loses Bob's
+issue ref, the cache omits his tree-signed comment and her reply to it.
+Showing the issue suggests following Bob.
 
 ``` ~alice
 $ rad issue show [=issue] --repo [=repo] --header
