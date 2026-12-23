@@ -6,6 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fmt,
     fmt::Write,
+    iter,
     ops::{ControlFlow, Deref, Index},
 };
 
@@ -379,14 +380,15 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     }
 
     /// Get the nodes that are neither an ancestor nor a descendant of the given node.
-    fn siblings_of(&self, node: &Node<K, V>) -> impl Iterator<Item = &K> {
-        let ancestors = self.ancestors_of(node);
-        let descendants = self.descendants_of(node);
-        let key = node.key;
+    fn siblings_of<'a>(&'a self, node: &'a Node<K, V>) -> impl Iterator<Item = &'a K> {
+        iter::once_with(move || {
+            let mut related = BTreeSet::from([node.key]);
+            related.extend(self.ancestors_of(node));
+            related.extend(self.descendants_of(node));
 
-        self.graph
-            .keys()
-            .filter(move |k| !ancestors.contains(k) && !descendants.contains(k) && **k != key)
+            self.graph.keys().filter(move |k| !related.contains(k))
+        })
+        .flatten()
     }
 
     fn visit(&self, key: &K, visited: &mut BTreeSet<K>, order: &mut VecDeque<K>) {
@@ -944,6 +946,50 @@ mod tests {
 
         let siblings: Vec<_> = dag.siblings_of(dag.get(&"R").unwrap()).copied().collect();
         assert_eq!(siblings, Vec::<&str>::new());
+    }
+
+    /// Traversing the ancestors and descendants of every node would make
+    /// pruning quadratic in the length of the history.
+    #[test]
+    fn prune_without_siblings_is_not_quadratic() {
+        use std::cell::Cell;
+
+        thread_local!(static COMPARISONS: Cell<usize> = const { Cell::new(0) });
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        struct Key(usize);
+
+        impl Ord for Key {
+            fn cmp(&self, other: &Self) -> Ordering {
+                COMPARISONS.set(COMPARISONS.get() + 1);
+                self.0.cmp(&other.0)
+            }
+        }
+
+        impl PartialOrd for Key {
+            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        const LEN: usize = 1_000;
+
+        let mut dag = Dag::root(Key(0), ());
+        for i in 1..LEN {
+            dag.node(Key(i), ());
+            dag.dependency(Key(i), Key(i - 1));
+        }
+
+        COMPARISONS.set(0);
+        let mut visited = 0;
+        dag.prune(vec![Key(0)], |_, _, _| {
+            visited += 1;
+            ControlFlow::Continue(())
+        });
+
+        assert_eq!(visited, LEN);
+        let comparisons = COMPARISONS.get();
+        assert!(comparisons < LEN * LEN, "{comparisons} comparisons");
     }
 
     #[test]
