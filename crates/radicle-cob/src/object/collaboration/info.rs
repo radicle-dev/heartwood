@@ -10,7 +10,7 @@ use oid::Oid;
 
 use crate::{ObjectId, TypeName, change_graph::ChangeGraph};
 
-use super::error;
+use super::{Loaded, error};
 
 /// Additional information about the change graph of an object
 pub struct ChangeGraphInfo {
@@ -67,8 +67,30 @@ pub fn unreachable_authors(
     let refs = storage
         .objects(typename, oid)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
-    let (_, authors) = ChangeGraph::load(storage, &refs, typename, oid);
-    Ok(authors)
+    Ok(reachability(storage, typename, oid, &refs).unreachable_authors)
+}
+
+/// Check the reachability of the changes of an object from the supplied
+/// refs, without evaluating it.
+///
+/// [`Loaded::object`] is `Some(())` if a root remains after pruning.
+/// Evaluation can still fail.
+///
+/// Looking up the refs of one object globs over all refs in the repository.
+/// Callers checking many objects can list all refs of a type once, with
+/// [`crate::object::Storage::types`], and pass each object's refs here.
+pub fn reachability(
+    storage: &impl crate::Store,
+    typename: &TypeName,
+    oid: &ObjectId,
+    refs: &crate::object::Objects,
+) -> Loaded<()> {
+    let (graph, unreachable_authors) = ChangeGraph::load(storage, refs, typename, oid);
+    Loaded {
+        id: *oid,
+        object: graph.map(|_| ()),
+        unreachable_authors,
+    }
 }
 
 /// Authors whose refs in `refs` establish reachability for changes in the

@@ -31,7 +31,7 @@ pub use remove::remove;
 mod update;
 pub use update::{Update, Updated, update};
 
-/// An evaluated object and reachability information from the same local refs.
+/// The result of loading an object's change graph from a set of refs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loaded<T> {
     /// The identifier of the object.
