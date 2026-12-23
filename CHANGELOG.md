@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening a patch with `git push -o patch.target=<branch>` now warns when
   the target branch cannot be resolved locally or by quorum.
   The push still succeeds.
+- The default routing table limits increase from 1_000 to 1_000_000
+  entries (`routingMaxSize`) and from 7 to 30 days (`routingMaxAge`).
 
 ## Fixes
 

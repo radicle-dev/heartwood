@@ -23,8 +23,8 @@ $ rad config
     "log": "INFO",
     "relay": "auto",
     "limits": {
-      "routingMaxSize": 1000,
-      "routingMaxAge": 604800,
+      "routingMaxSize": 1000000,
+      "routingMaxAge": 2592000,
       "gossipMaxAge": 1209600,
       "fetchConcurrency": 1,
       "maxOpenFiles": 4096,
@@ -268,8 +268,8 @@ $ rad config schema
           "description": "Configured service limits.",
           "$ref": "#/$defs/Limits",
           "default": {
-            "routingMaxSize": 1000,
-            "routingMaxAge": 604800,
+            "routingMaxSize": 1000000,
+            "routingMaxAge": 2592000,
             "gossipMaxAge": 1209600,
             "fetchConcurrency": 1,
             "maxOpenFiles": 4096,
@@ -502,12 +502,12 @@ $ rad config schema
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "default": 1000
+          "default": 1000000
         },
         "routingMaxAge": {
           "description": "How long to keep a routing table entry before being pruned.",
           "$ref": "#/$defs/LocalDuration",
-          "default": 604800
+          "default": 2592000
         },
         "gossipMaxAge": {
           "description": "How long to keep a gossip message entry before pruning it.",
@@ -813,7 +813,7 @@ alice
 $ rad config get preferredSeeds
 z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.network:8776
 $ rad config get node.limits.routingMaxSize
-1000
+1000000
 ```
 
 You can set scalar values by path.

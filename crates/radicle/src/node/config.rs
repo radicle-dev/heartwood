@@ -793,7 +793,7 @@ pub struct LimitRoutingMaxAge(localtime::LocalDuration);
 
 impl Default for LimitRoutingMaxAge {
     fn default() -> Self {
-        Self(localtime::LocalDuration::from_mins(7 * 24 * 60)) // One week
+        Self(localtime::LocalDuration::from_mins(30 * 24 * 60))
     }
 }
 
@@ -873,7 +873,7 @@ macro_rules! wrapper {
 wrapper!(Workers, usize, 8, Copy);
 wrapper!(LimitConnectionsInbound, usize, 128, Copy);
 wrapper!(LimitConnectionsOutbound, usize, 16, Copy);
-wrapper!(LimitRoutingMaxSize, usize, 1000, Copy);
+wrapper!(LimitRoutingMaxSize, usize, 1_000_000, Copy);
 wrapper!(LimitFetchConcurrency, usize, 1, Copy);
 wrapper!(
     LimitRateInbound,
