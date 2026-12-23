@@ -60,7 +60,14 @@ impl ConnectError {
 pub enum IntoSignerError {
     #[error(transparent)]
     Agent(#[from] AgentError),
-    #[error("Identity {identity} not found in agent.")]
+    #[cfg_attr(
+        feature = "multibase",
+        error("Identity {identity} not found in agent.")
+    )]
+    #[cfg_attr(
+        not(feature = "multibase"),
+        error("Identity {} not found in agent.", super::fmt::fingerprint(.identity))
+    )]
     IdentityNotFound { identity: PublicKey },
 }
 
@@ -217,18 +224,13 @@ impl AgentSigner {
 mod test {
     use super::*;
 
-    use ssh_agent_lib::blocking::Client;
-    use ssh_agent_lib::proto::{PublicCredential, SignRequest};
-    use ssh_agent_lib::ssh_key::public::{Ed25519PublicKey, KeyData};
+    use ssh_agent_lib::proto::SignRequest;
 
-    use crate::VerifyingKey;
+    use crate::ssh::TEST_KEY;
 
     #[test]
     fn agent_encoding_remove() {
-        use std::str::FromStr;
-
-        let pk =
-            VerifyingKey::from_str("z6MktWkM9vcfysWFq1c2aaLjJ6j4PYYg93TLPswR4qtuoAeT").unwrap();
+        let pk = VerifyingKey::try_from(&TEST_KEY).unwrap();
         let expected = [
             0, 0, 0, 56, // Message length
             18, // Message type (remove identity)
@@ -247,7 +249,7 @@ mod test {
         // since we are not actually connected to SSH agent.
         assert!(
             matches!(client.remove_identity(ssh_agent_lib::proto::RemoveIdentity {
-                credential: PublicCredential::Key(KeyData::Ed25519(Ed25519PublicKey(pk.to_bytes()))),
+                credential: PublicCredential::Key(Agent::key_data(&pk)),
             }),
                 Err(
                     super::AgentError::Proto(ssh_agent_lib::proto::ProtoError::IO(err)),
@@ -260,10 +262,7 @@ mod test {
 
     #[test]
     fn agent_encoding_sign() {
-        use std::str::FromStr;
-
-        let pk =
-            VerifyingKey::from_str("z6MktWkM9vcfysWFq1c2aaLjJ6j4PYYg93TLPswR4qtuoAeT").unwrap();
+        let pk = VerifyingKey::try_from(&TEST_KEY).unwrap();
         let expected = [
             0, 0, 0, 73, // Message length
             13, // Message type (sign request)
@@ -283,9 +282,7 @@ mod test {
 
         client
             .sign(SignRequest {
-                credential: PublicCredential::Key(KeyData::Ed25519(Ed25519PublicKey(
-                    pk.to_bytes(),
-                ))),
+                credential: PublicCredential::Key(Agent::key_data(&pk)),
                 data,
                 flags: 0,
             })

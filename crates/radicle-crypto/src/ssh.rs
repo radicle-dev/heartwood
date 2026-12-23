@@ -13,6 +13,12 @@ pub mod keystore;
 #[cfg(feature = "std")]
 pub use keystore::{Keystore, Passphrase};
 
+#[cfg(test)]
+const TEST_KEY: crate::PublicKey = crate::PublicKey::from_bytes([
+    208, 232, 92, 138, 225, 114, 116, 99, 156, 177, 148, 93, 65, 93, 198, 25, 46, 203, 79, 37, 145,
+    51, 176, 174, 61, 136, 160, 107, 4, 95, 175, 144,
+]);
+
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ExtendedSignaturePemError {
@@ -76,28 +82,20 @@ pub mod fmt {
 
     #[cfg(test)]
     mod test {
-        use super::*;
-
-        use alloc::str::FromStr;
+        use crate::ssh::TEST_KEY;
 
         #[test]
         fn key() {
-            let pk =
-                PublicKey::from_str("z6MktWkM9vcfysWFq1c2aaLjJ6j4PYYg93TLPswR4qtuoAeT").unwrap();
-
             assert_eq!(
-                super::key(&pk),
+                super::key(&TEST_KEY),
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINDoXIrhcnRjnLGUXUFdxhkuy08lkTOwrj2IoGsEX6+Q"
             );
         }
 
         #[test]
         fn fingerprint() {
-            let pk =
-                PublicKey::from_str("z6MktWkM9vcfysWFq1c2aaLjJ6j4PYYg93TLPswR4qtuoAeT").unwrap();
-
             assert_eq!(
-                super::fingerprint(&pk),
+                super::fingerprint(&TEST_KEY),
                 "SHA256:gE/Ty4fuXzww49lcnNe9/GI0L7xSEQdFp/v9tOjFwB4"
             );
         }

@@ -30,7 +30,7 @@ impl AsRef<[u8; Self::BYTES]> for Seed {
     }
 }
 
-#[cfg(feature = "qcheck")]
+#[cfg(any(test, feature = "qcheck"))]
 impl qcheck::Arbitrary for Seed {
     fn arbitrary(g: &mut qcheck::Gen) -> Self {
         Self::new(qcheck::Arbitrary::arbitrary(g))

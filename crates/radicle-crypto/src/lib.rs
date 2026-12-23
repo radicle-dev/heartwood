@@ -144,7 +144,7 @@ impl PublicKey {
 
 impl<'a> From<&'a PublicKeyBytes> for &'a PublicKey {
     fn from(other: &'a PublicKeyBytes) -> Self {
-        let ptr = std::ptr::from_ref(other).cast::<PublicKey>();
+        let ptr = core::ptr::from_ref(other).cast::<PublicKey>();
         // SAFETY: `PublicKey` is `#[repr(transparent)]` over the same array type,
         // so the cast preserves layout and alignment, and every byte pattern is valid.
         unsafe { &*ptr }
@@ -418,7 +418,7 @@ pub struct VerifyingKey(dalek::ed::VerifyingKey);
 impl VerifyingKey {
     #[allow(clippy::wrong_self_convention)] // Name copied from dalek.
     #[inline]
-    #[cfg(any(feature = "diffie-hellman", feature = "ssh"))]
+    #[cfg(any(feature = "diffie-hellman", all(feature = "ssh", feature = "std")))]
     pub(crate) fn to_bytes(&self) -> PublicKeyBytes {
         self.0.to_bytes()
     }
@@ -713,10 +713,10 @@ impl cyphernet::Ecdh for SigningKey {
     }
 }
 
-#[cfg(feature = "qcheck")]
+#[cfg(any(test, feature = "qcheck"))]
 impl qcheck::Arbitrary for SigningKey {
     fn arbitrary(g: &mut qcheck::Gen) -> Self {
-        SigningKey::mock(usize::arbitrary(g))
+        Self::from_seed(Seed::arbitrary(g))
     }
 }
 
@@ -754,10 +754,10 @@ impl TryFrom<String> for VerifyingKey {
     }
 }
 
-#[cfg(feature = "qcheck")]
+#[cfg(any(test, feature = "qcheck"))]
 impl qcheck::Arbitrary for PublicKey {
     fn arbitrary(g: &mut qcheck::Gen) -> Self {
-        *SigningKey::from_seed(Seed::arbitrary(g)).public_key()
+        *SigningKey::arbitrary(g).public_key()
     }
 }
 
@@ -813,10 +813,11 @@ mod tests {
 
     use qcheck_macros::quickcheck;
 
-    use crate::SigningKey;
-
-    /// See <https://w3c-ccg.github.io/did-key-spec/#example-a-simple-ed25519-did-key-value>.
-    const DID_KEY_SAMPLE: &str = "z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+    #[quickcheck]
+    fn prop_borrowed_public_key(bytes: PublicKeyBytes) {
+        let borrowed: &PublicKey = (&bytes).into();
+        assert_eq!(*borrowed, PublicKey::from_bytes(bytes));
+    }
 
     #[cfg(feature = "diffie-hellman")]
     #[quickcheck]
@@ -829,7 +830,7 @@ mod tests {
         assert_eq!(output_a, output_b);
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", feature = "multibase"))]
     #[quickcheck]
     fn prop_encode_decode(input: PublicKey) {
         use alloc::str::FromStr as _;
@@ -840,10 +841,13 @@ mod tests {
         assert_eq!(input, decoded);
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", feature = "multibase"))]
     #[test]
     fn did_key_sample() {
         use alloc::str::FromStr as _;
+
+        /// See <https://w3c-ccg.github.io/did-key-spec/#example-a-simple-ed25519-did-key-value>.
+        const DID_KEY_SAMPLE: &str = "z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
 
         let key = PublicKey::from_str(DID_KEY_SAMPLE).unwrap();
 
