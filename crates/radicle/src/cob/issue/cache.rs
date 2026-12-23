@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::str::FromStr;
 
@@ -21,15 +22,21 @@ pub trait Issues {
     type Error: std::error::Error + Send + Sync + 'static;
 
     /// An iterator for returning a set of issues from the store.
-    type Iter<'a>: Iterator<Item = Result<(IssueId, Issue), Self::Error>> + 'a
+    type Iter<'a>: Iterator<Item = Result<cob::Loaded<Issue>, Self::Error>> + 'a
     where
         Self: 'a;
 
-    /// Get the `Issue`, identified by `id`, returning `None` if it
-    /// was not found.
-    fn get(&self, id: &IssueId) -> Result<Option<Issue>, Self::Error>;
+    /// Get the issue, returning `None` if it is missing or its root was pruned.
+    /// Use [`Self::get_with_reachability`] to distinguish these cases.
+    fn get(&self, id: &IssueId) -> Result<Option<Issue>, Self::Error> {
+        Ok(self.get_with_reachability(id)?.object)
+    }
 
-    /// List all issues that are in the store.
+    /// Read the issue and unreachable authors from the same evaluation.
+    /// A missing issue has no value and no unreachable authors.
+    fn get_with_reachability(&self, id: &IssueId) -> Result<cob::Loaded<Issue>, Self::Error>;
+
+    /// List all issues, including pruned roots and their unreachable authors.
     fn list(&self) -> Result<Self::Iter<'_>, Self::Error>;
 
     /// List all issues in the store that match the provided `status`.
@@ -59,7 +66,7 @@ pub trait Issues {
         })
     }
 
-    /// Returns `true` if there are no issues in the store.
+    /// Returns `true` if there are no materialized issues in the store.
     fn is_empty(&self) -> Result<bool, Self::Error> {
         Ok(self.counts()?.total() == 0)
     }
@@ -151,11 +158,11 @@ where
         Repo: ReadRepository + cob::Store<Namespace = NodeId>,
         C: Update<Issue>,
     {
-        let issue = self
-            .store
-            .get(id)?
-            .ok_or_else(|| store::Error::NotFound((*super::TYPENAME).clone(), *id))?;
-        self.update(&self.rid(), id, &issue)
+        let loaded = self.store.get_with_reachability(id)?;
+        if loaded.object.is_none() && loaded.unreachable_authors.is_empty() {
+            return Err(store::Error::NotFound(super::TYPENAME.clone(), *id).into());
+        }
+        self.update_loaded(&self.rid(), &loaded)
             .map_err(|e| super::Error::CacheUpdate {
                 id: *id,
                 err: e.into(),
@@ -166,12 +173,10 @@ where
     /// Read all the issues from the [`super::Issues`] store and
     /// writing them to `cache`.
     ///
-    /// The `callback` is used for reporting success, failures, and
-    /// progress to the caller. The caller may also decide to continue
-    /// or break from the process.
+    /// The callback reports progress after each write, including pruned roots.
     pub fn write_all(
         &mut self,
-        on_issue: impl Fn(&Result<(IssueId, Issue), store::Error>, &cache::Progress) -> ControlFlow<()>,
+        callback: impl Fn(&cob::Loaded<Issue>, &cache::Progress) -> ControlFlow<()>,
     ) -> Result<(), super::Error>
     where
         Repo: ReadRepository + cob::Store<Namespace = NodeId>,
@@ -182,19 +187,17 @@ where
         self.remove_all(&self.rid())
             .map_err(|e| super::Error::CacheRemoveAll { err: e.into() })?;
 
-        let issues = self.store.all()?;
+        let issues = self.store.all_with_reachability()?;
         let mut progress = cache::Progress::new(issues.len());
-        for issue in issues {
+        for loaded in issues {
+            self.update_loaded(&self.rid(), &loaded)
+                .map_err(|e| super::Error::CacheUpdate {
+                    id: loaded.id,
+                    err: e.into(),
+                })?;
             progress.inc();
-            match on_issue(&issue, &progress) {
-                ControlFlow::Continue(()) => match issue {
-                    Ok((id, issue)) => {
-                        self.update(&self.rid(), &id, &issue)
-                            .map_err(|e| super::Error::CacheUpdate { id, err: e.into() })?;
-                    }
-                    Err(_) => continue,
-                },
-                ControlFlow::Break(()) => break,
+            if callback(&loaded, &progress).is_break() {
+                break;
             }
         }
         Ok(())
@@ -281,9 +284,10 @@ where
         &mut self,
         rid: &RepoId,
         id: &ObjectId,
-        object: &Issue,
+        object: Option<&Issue>,
+        unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
-        self.cache.update(rid, id, object)
+        self.cache.update(rid, id, object, unreachable_authors)
     }
 }
 
@@ -319,18 +323,23 @@ impl Update<Issue> for StoreWriter {
         &mut self,
         rid: &RepoId,
         id: &ObjectId,
-        object: &Issue,
+        object: Option<&Issue>,
+        unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
         let mut stmt = self.db.prepare(
-            "INSERT INTO issues (id, repo, issue)
-             VALUES (?1, ?2, ?3)
+            "INSERT INTO issues (id, repo, issue, unreachable_authors)
+             VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT DO UPDATE
-             SET issue = (?3)",
+             SET issue = excluded.issue, unreachable_authors = excluded.unreachable_authors",
         )?;
 
         stmt.bind((1, sql::Value::String(id.to_string())))?;
         stmt.bind((2, rid))?;
-        stmt.bind((3, sql::Value::String(serde_json::to_string(&object)?)))?;
+        stmt.bind((
+            3,
+            sql::Value::from(object.map(serde_json::to_string).transpose()?),
+        ))?;
+        stmt.bind((4, serde_json::to_string(unreachable_authors)?.as_str()))?;
         stmt.next()?;
 
         Ok(self.db.change_count() > 0)
@@ -367,11 +376,11 @@ impl Remove<Issue> for StoreWriter {
 }
 
 pub struct NoCacheIter<'a> {
-    inner: Box<dyn Iterator<Item = Result<(IssueId, Issue), super::Error>> + 'a>,
+    inner: Box<dyn Iterator<Item = Result<cob::Loaded<Issue>, super::Error>> + 'a>,
 }
 
 impl Iterator for NoCacheIter<'_> {
-    type Item = Result<(IssueId, Issue), super::Error>;
+    type Item = Result<cob::Loaded<Issue>, super::Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
@@ -393,30 +402,33 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &IssueId) -> Result<Option<Issue>, Self::Error> {
-        self.store.get(id).map_err(super::Error::from)
+    fn get_with_reachability(&self, id: &IssueId) -> Result<cob::Loaded<Issue>, Self::Error> {
+        self.store
+            .get_with_reachability(id)
+            .map_err(super::Error::from)
     }
 
     fn list(&self) -> Result<Self::Iter<'_>, Self::Error> {
-        self.store
-            .all()
-            .map(|inner| NoCacheIter {
-                inner: Box::new(inner.into_iter().map(|res| res.map_err(super::Error::from))),
-            })
-            .map_err(super::Error::from)
+        Ok(NoCacheIter {
+            inner: Box::new(self.store.all_with_reachability()?.map(Ok)),
+        })
     }
 
     fn list_by_status(&self, status: &State) -> Result<Self::Iter<'_>, Self::Error> {
         let status = *status;
-        self.store
-            .all()
-            .map(move |inner| NoCacheIter {
-                inner: Box::new(inner.into_iter().filter_map(move |res| match res {
-                    Ok((id, issue)) => (status == issue.state).then_some((id, issue)).map(Ok),
-                    Err(e) => Some(Err(e.into())),
-                })),
-            })
-            .map_err(super::Error::from)
+        let objects = self.store.all_with_reachability()?;
+        Ok(NoCacheIter {
+            inner: Box::new(
+                objects
+                    .filter(move |loaded| {
+                        loaded
+                            .object
+                            .as_ref()
+                            .is_some_and(|issue| status == issue.state)
+                    })
+                    .map(Ok),
+            ),
+        })
     }
 
     fn counts(&self) -> Result<IssueCounts, Self::Error> {
@@ -439,25 +451,17 @@ pub enum Error {
 /// Iterator that returns a set of issues based on an SQL query.
 ///
 /// The query is expected to return rows with columns identified by
-/// the `id` and `issue` names.
+/// the `id`, `issue` and `unreachable_authors` names.
 pub struct IssuesIter<'a> {
     inner: sql::CursorWithOwnership<'a>,
 }
 
-impl IssuesIter<'_> {
-    fn parse_row(row: sql::Row) -> Result<(IssueId, Issue), Error> {
-        let id = IssueId::from_str(row.try_read::<&str, _>("id")?)?;
-        let issue = serde_json::from_str::<Issue>(row.try_read::<&str, _>("issue")?)?;
-        Ok((id, issue))
-    }
-}
-
 impl Iterator for IssuesIter<'_> {
-    type Item = Result<(IssueId, Issue), Error>;
+    type Item = Result<cob::Loaded<Issue>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let row = self.inner.next()?;
-        Some(row.map_err(Error::from).and_then(IssuesIter::parse_row))
+        Some(row.map_err(Error::from).and_then(query::parse_loaded))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -475,7 +479,7 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &IssueId) -> Result<Option<Issue>, Self::Error> {
+    fn get_with_reachability(&self, id: &IssueId) -> Result<cob::Loaded<Issue>, Self::Error> {
         query::get(&self.cache.db, &self.rid(), id)
     }
 
@@ -502,7 +506,7 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &IssueId) -> Result<Option<Issue>, Self::Error> {
+    fn get_with_reachability(&self, id: &IssueId) -> Result<cob::Loaded<Issue>, Self::Error> {
         query::get(&self.cache.db, &self.rid(), id)
     }
 
@@ -525,28 +529,40 @@ mod query {
 
     use super::*;
 
+    pub(super) fn parse_loaded(row: sql::Row) -> Result<cob::Loaded<Issue>, Error> {
+        let id = ObjectId::from_str(row.try_read("id")?)?;
+        let object = row
+            .try_read::<Option<&str>, _>("issue")?
+            .map(serde_json::from_str)
+            .transpose()?;
+        let unreachable_authors = serde_json::from_str(row.try_read("unreachable_authors")?)?;
+        Ok(cob::Loaded {
+            id,
+            object,
+            unreachable_authors,
+        })
+    }
+
     pub(super) fn get(
         db: &sql::ConnectionThreadSafe,
         rid: &RepoId,
         id: &IssueId,
-    ) -> Result<Option<Issue>, Error> {
-        let id = sql::Value::String(id.to_string());
+    ) -> Result<cob::Loaded<Issue>, Error> {
         let mut stmt = db.prepare(
-            "SELECT issue
+            "SELECT id, issue, unreachable_authors
              FROM issues
-             WHERE id = ?1 and repo = ?2",
+             WHERE id = ?1 AND repo = ?2",
         )?;
-
-        stmt.bind((1, id))?;
+        stmt.bind((1, id.to_string().as_str()))?;
         stmt.bind((2, rid))?;
 
         match stmt.into_iter().next().transpose()? {
-            None => Ok(None),
-            Some(row) => {
-                let issue = row.try_read::<&str, _>("issue")?;
-                let issue = serde_json::from_str(issue)?;
-                Ok(Some(issue))
-            }
+            Some(row) => parse_loaded(row),
+            None => Ok(cob::Loaded {
+                id: *id,
+                object: None,
+                unreachable_authors: BTreeSet::new(),
+            }),
         }
     }
 
@@ -555,7 +571,7 @@ mod query {
         rid: &RepoId,
     ) -> Result<IssuesIter<'a>, Error> {
         let mut stmt = db.prepare(
-            "SELECT id, issue
+            "SELECT id, issue, unreachable_authors
              FROM issues
              WHERE repo = ?1
             ",
@@ -572,7 +588,7 @@ mod query {
         filter: &State,
     ) -> Result<IssuesIter<'a>, Error> {
         let mut stmt = db.prepare(
-            "SELECT id, issue
+            "SELECT id, issue, unreachable_authors
              FROM issues
              WHERE repo = ?1
              AND issue->>'$.state.status' = ?2
@@ -595,7 +611,7 @@ mod query {
                  issue->'$.state' AS state,
                  COUNT(*) AS count
              FROM issues
-             WHERE repo = ?1
+             WHERE repo = ?1 AND issue IS NOT NULL
              GROUP BY issue->'$.state.status'",
         )?;
         stmt.bind((1, rid))?;
@@ -637,7 +653,10 @@ mod tests {
         let store = super::super::Issues::open(store, ReadOnly).unwrap();
         let cache = Store::<Write>::memory()
             .unwrap()
-            .with_migrations(migrate::ignore)
+            .with_migrations(
+                &crate::test::setup::Node::default().storage,
+                migrate::ignore,
+            )
             .unwrap();
         Cache { store, cache }
     }
@@ -650,7 +669,9 @@ mod tests {
 
         let issue = Issue::new(Thread::default());
         let id = ObjectId::from_str("47799cbab2eca047b6520b9fce805da42b49ecab").unwrap();
-        cache.update(&cache.rid(), &id, &issue).unwrap();
+        cache
+            .update(&cache.rid(), &id, Some(&issue), &BTreeSet::new())
+            .unwrap();
 
         let issue = Issue {
             state: State::Closed {
@@ -659,7 +680,9 @@ mod tests {
             ..Issue::new(Thread::default())
         };
         let id = ObjectId::from_str("ae981ded6ed2ed2cdba34c8603714782667f18a3").unwrap();
-        cache.update(&cache.rid(), &id, &issue).unwrap();
+        cache
+            .update(&cache.rid(), &id, Some(&issue), &BTreeSet::new())
+            .unwrap();
 
         assert!(!cache.is_empty().unwrap())
     }
@@ -680,7 +703,12 @@ mod tests {
         for id in open_ids.iter() {
             let issue = Issue::new(Thread::default());
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -692,7 +720,12 @@ mod tests {
                 ..Issue::new(Thread::default())
             };
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -726,7 +759,12 @@ mod tests {
                 ..Issue::new(Thread::default())
             };
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             issues.push((*id, issue));
         }
@@ -756,7 +794,12 @@ mod tests {
                 ..Issue::new(Thread::default())
             };
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             issues.push((*id, issue));
         }
@@ -764,6 +807,7 @@ mod tests {
         let mut list = cache
             .list()
             .unwrap()
+            .map(|row| row.map(|loaded| (loaded.id, loaded.object.unwrap())))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         list.sort_by_key(|(id, _)| *id);
@@ -787,7 +831,12 @@ mod tests {
                 ..Issue::new(Thread::default())
             };
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             issues.push((*id, issue));
         }
@@ -795,6 +844,7 @@ mod tests {
         let mut list = cache
             .list_by_status(&State::Open)
             .unwrap()
+            .map(|row| row.map(|loaded| (loaded.id, loaded.object.unwrap())))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         list.sort_by_key(|(id, _)| *id);
@@ -816,7 +866,12 @@ mod tests {
                 ..Issue::new(Thread::default())
             };
             cache
-                .update(&cache.rid(), &IssueId::from(*id), &issue)
+                .update(
+                    &cache.rid(),
+                    &IssueId::from(*id),
+                    Some(&issue),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             assert_eq!(Some(issue), cache.get(id).unwrap());
             super::Remove::remove(&mut cache, id).unwrap();

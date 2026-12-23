@@ -56,15 +56,13 @@ fn cache(id: Option<IssueId>, repository: &Repository, profile: &Profile) -> any
             issues.write(&id)?;
             term::success!("Successfully cached issue `{id}`");
         }
-        None => issues.write_all(|result, progress| {
-            match result {
-                Ok((id, _)) => term::success!(
-                    "Successfully cached issue {id} ({}/{})",
-                    progress.current(),
-                    progress.total()
-                ),
-                Err(e) => term::warning(format!("Failed to retrieve issue: {e}")),
-            };
+        None => issues.write_all(|loaded, progress| {
+            term::success!(
+                "Successfully cached issue {} ({}/{})",
+                loaded.id,
+                progress.current(),
+                progress.total()
+            );
             ControlFlow::Continue(())
         })?,
     }

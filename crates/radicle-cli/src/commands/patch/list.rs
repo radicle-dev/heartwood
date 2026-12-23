@@ -32,7 +32,10 @@ pub fn run(
     };
     for patch in iter {
         let (id, patch) = match patch {
-            Ok((id, patch)) => (id, patch),
+            Ok(loaded) => {
+                let Some(patch) = loaded.object else { continue };
+                (loaded.id, patch)
+            }
             Err(e) => {
                 // Skip patches that failed to load.
                 log::error!(target: "cli", "Patch load error: {e}");

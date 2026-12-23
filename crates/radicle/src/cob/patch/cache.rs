@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::str::FromStr;
 
@@ -24,19 +25,25 @@ pub trait Patches {
     type Error: std::error::Error + Send + Sync + 'static;
 
     /// An iterator for returning a set of patches from the store.
-    type Iter<'a>: Iterator<Item = Result<(PatchId, Patch), Self::Error>> + 'a
+    type Iter<'a>: Iterator<Item = Result<cob::Loaded<Patch>, Self::Error>> + 'a
     where
         Self: 'a;
 
-    /// Get the `Patch`, identified by `id`, returning `None` if it
-    /// was not found.
-    fn get(&self, id: &PatchId) -> Result<Option<Patch>, Self::Error>;
+    /// Get the patch, returning `None` if it is missing or its root was pruned.
+    /// Use [`Self::get_with_reachability`] to distinguish these cases.
+    fn get(&self, id: &PatchId) -> Result<Option<Patch>, Self::Error> {
+        Ok(self.get_with_reachability(id)?.object)
+    }
+
+    /// Read the patch and unreachable authors from the same evaluation.
+    /// A missing patch has no value and no unreachable authors.
+    fn get_with_reachability(&self, id: &PatchId) -> Result<cob::Loaded<Patch>, Self::Error>;
 
     /// Get the `Patch` and its `Revision`, identified by the revision
     /// `id`, returning `None` if it was not found.
     fn find_by_revision(&self, id: &RevisionId) -> Result<Option<ByRevision>, Self::Error>;
 
-    /// List all patches that are in the store.
+    /// List all patches, including pruned roots and their unreachable authors.
     fn list(&self) -> Result<Self::Iter<'_>, Self::Error>;
 
     /// List all patches in the store that match the provided
@@ -69,7 +76,7 @@ pub trait Patches {
         self.list_by_status(&Status::Merged)
     }
 
-    /// Returns `true` if there are no patches in the store.
+    /// Returns `true` if there are no materialized patches in the store.
     fn is_empty(&self) -> Result<bool, Self::Error> {
         Ok(self.counts()?.total() == 0)
     }
@@ -190,11 +197,11 @@ where
         Repo: ReadRepository + cob::Store<Namespace = NodeId>,
         C: Update<Patch>,
     {
-        let issue = self
-            .store
-            .get(id)?
-            .ok_or_else(|| store::Error::NotFound((*super::TYPENAME).clone(), *id))?;
-        self.update(&self.rid(), id, &issue)
+        let loaded = self.store.get_with_reachability(id)?;
+        if loaded.object.is_none() && loaded.unreachable_authors.is_empty() {
+            return Err(store::Error::NotFound(super::TYPENAME.clone(), *id).into());
+        }
+        self.update_loaded(&self.rid(), &loaded)
             .map_err(|e| super::Error::CacheUpdate {
                 id: *id,
                 err: e.into(),
@@ -205,12 +212,10 @@ where
     /// Read all the patches from the [`super::Patches`] store and
     /// writing them to `cache`.
     ///
-    /// The `callback` is used for reporting success, failures, and
-    /// progress to the caller. The caller may also decide to continue
-    /// or break from the process.
+    /// The callback reports progress after each write, including pruned roots.
     pub fn write_all(
         &mut self,
-        callback: impl Fn(&Result<(PatchId, Patch), store::Error>, &cache::Progress) -> ControlFlow<()>,
+        callback: impl Fn(&cob::Loaded<Patch>, &cache::Progress) -> ControlFlow<()>,
     ) -> Result<(), super::Error>
     where
         Repo: ReadRepository + cob::Store<Namespace = NodeId>,
@@ -221,19 +226,17 @@ where
         self.remove_all(&self.rid())
             .map_err(|e| super::Error::CacheRemoveAll { err: e.into() })?;
 
-        let patches = self.store.all()?;
+        let patches = self.store.all_with_reachability()?;
         let mut progress = cache::Progress::new(patches.len());
-        for patch in patches {
+        for loaded in patches {
+            self.update_loaded(&self.rid(), &loaded)
+                .map_err(|e| super::Error::CacheUpdate {
+                    id: loaded.id,
+                    err: e.into(),
+                })?;
             progress.inc();
-            match callback(&patch, &progress) {
-                ControlFlow::Continue(()) => match patch {
-                    Ok((id, patch)) => {
-                        self.update(&self.rid(), &id, &patch)
-                            .map_err(|e| super::Error::CacheUpdate { id, err: e.into() })?;
-                    }
-                    Err(_) => continue,
-                },
-                ControlFlow::Break(()) => break,
+            if callback(&loaded, &progress).is_break() {
+                break;
             }
         }
         Ok(())
@@ -319,9 +322,10 @@ where
         &mut self,
         rid: &RepoId,
         id: &radicle_cob::ObjectId,
-        object: &Patch,
+        object: Option<&Patch>,
+        unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
-        self.cache.update(rid, id, object)
+        self.cache.update(rid, id, object, unreachable_authors)
     }
 }
 
@@ -357,18 +361,23 @@ impl Update<Patch> for StoreWriter {
         &mut self,
         rid: &RepoId,
         id: &ObjectId,
-        object: &Patch,
+        object: Option<&Patch>,
+        unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
         let mut stmt = self.db.prepare(
-            "INSERT INTO patches (id, repo, patch)
-             VALUES (?1, ?2, ?3)
+            "INSERT INTO patches (id, repo, patch, unreachable_authors)
+             VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT DO UPDATE
-             SET patch = (?3)",
+             SET patch = excluded.patch, unreachable_authors = excluded.unreachable_authors",
         )?;
 
         stmt.bind((1, sql::Value::String(id.to_string())))?;
         stmt.bind((2, rid))?;
-        stmt.bind((3, sql::Value::String(serde_json::to_string(&object)?)))?;
+        stmt.bind((
+            3,
+            sql::Value::from(object.map(serde_json::to_string).transpose()?),
+        ))?;
+        stmt.bind((4, serde_json::to_string(unreachable_authors)?.as_str()))?;
         stmt.next()?;
 
         Ok(self.db.change_count() > 0)
@@ -421,26 +430,17 @@ pub enum Error {
 /// Iterator that returns a set of patches based on an SQL query.
 ///
 /// The query is expected to return rows with columns identified by
-/// the `id` and `patch` names.
+/// the `id`, `patch` and `unreachable_authors` names.
 pub struct PatchesIter<'a> {
     inner: sql::CursorWithOwnership<'a>,
 }
 
-impl PatchesIter<'_> {
-    fn parse_row(row: sql::Row) -> Result<(PatchId, Patch), Error> {
-        let id = PatchId::from_str(row.try_read::<&str, _>("id")?)?;
-        let patch = serde_json::from_str::<Patch>(row.try_read::<&str, _>("patch")?)
-            .map_err(|e| Error::Object(id, e))?;
-        Ok((id, patch))
-    }
-}
-
 impl Iterator for PatchesIter<'_> {
-    type Item = Result<(PatchId, Patch), Error>;
+    type Item = Result<cob::Loaded<Patch>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let row = self.inner.next()?;
-        Some(row.map_err(Error::from).and_then(PatchesIter::parse_row))
+        Some(row.map_err(Error::from).and_then(query::parse_loaded))
     }
 }
 
@@ -454,7 +454,7 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &PatchId) -> Result<Option<Patch>, Self::Error> {
+    fn get_with_reachability(&self, id: &PatchId) -> Result<cob::Loaded<Patch>, Self::Error> {
         query::get(&self.cache.db, &self.rid(), id)
     }
 
@@ -476,11 +476,11 @@ where
 }
 
 pub struct NoCacheIter<'a> {
-    inner: Box<dyn Iterator<Item = Result<(PatchId, Patch), super::Error>> + 'a>,
+    inner: Box<dyn Iterator<Item = Result<cob::Loaded<Patch>, super::Error>> + 'a>,
 }
 
 impl Iterator for NoCacheIter<'_> {
-    type Item = Result<(PatchId, Patch), super::Error>;
+    type Item = Result<cob::Loaded<Patch>, super::Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
@@ -498,8 +498,10 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &PatchId) -> Result<Option<Patch>, Self::Error> {
-        self.store.get(id).map_err(super::Error::from)
+    fn get_with_reachability(&self, id: &PatchId) -> Result<cob::Loaded<Patch>, Self::Error> {
+        self.store
+            .get_with_reachability(id)
+            .map_err(super::Error::from)
     }
 
     fn find_by_revision(&self, id: &RevisionId) -> Result<Option<ByRevision>, Self::Error> {
@@ -507,29 +509,26 @@ where
     }
 
     fn list(&self) -> Result<Self::Iter<'_>, Self::Error> {
-        self.store
-            .all()
-            .map(|inner| NoCacheIter {
-                inner: Box::new(inner.into_iter().map(|res| res.map_err(super::Error::from))),
-            })
-            .map_err(super::Error::from)
+        Ok(NoCacheIter {
+            inner: Box::new(self.store.all_with_reachability()?.map(Ok)),
+        })
     }
 
     fn list_by_status(&self, status: &Status) -> Result<Self::Iter<'_>, Self::Error> {
         let status = *status;
-        self.store
-            .all()
-            .map(move |inner| NoCacheIter {
-                inner: Box::new(inner.into_iter().filter_map(move |res| {
-                    match res {
-                        Ok((id, patch)) => (status == Status::from(&patch.state))
-                            .then_some((id, patch))
-                            .map(Ok),
-                        Err(e) => Some(Err(e.into())),
-                    }
-                })),
-            })
-            .map_err(super::Error::from)
+        let objects = self.store.all_with_reachability()?;
+        Ok(NoCacheIter {
+            inner: Box::new(
+                objects
+                    .filter(move |loaded| {
+                        loaded
+                            .object
+                            .as_ref()
+                            .is_some_and(|patch| status == Status::from(&patch.state))
+                    })
+                    .map(Ok),
+            ),
+        })
     }
 
     fn counts(&self) -> Result<PatchCounts, Self::Error> {
@@ -548,7 +547,7 @@ where
     where
         Self: 'b;
 
-    fn get(&self, id: &PatchId) -> Result<Option<Patch>, Self::Error> {
+    fn get_with_reachability(&self, id: &PatchId) -> Result<cob::Loaded<Patch>, Self::Error> {
         query::get(&self.cache.db, &self.rid(), id)
     }
 
@@ -577,28 +576,41 @@ mod query {
 
     use super::*;
 
+    pub(super) fn parse_loaded(row: sql::Row) -> Result<cob::Loaded<Patch>, Error> {
+        let id = ObjectId::from_str(row.try_read("id")?)?;
+        let object = row
+            .try_read::<Option<&str>, _>("patch")?
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|e| Error::Object(id, e))?;
+        let unreachable_authors = serde_json::from_str(row.try_read("unreachable_authors")?)?;
+        Ok(cob::Loaded {
+            id,
+            object,
+            unreachable_authors,
+        })
+    }
+
     pub(super) fn get(
         db: &sql::ConnectionThreadSafe,
         rid: &RepoId,
         id: &PatchId,
-    ) -> Result<Option<Patch>, Error> {
-        let key = sql::Value::String(id.to_string());
+    ) -> Result<cob::Loaded<Patch>, Error> {
         let mut stmt = db.prepare(
-            "SELECT patch
+            "SELECT id, patch, unreachable_authors
              FROM patches
              WHERE id = ?1 AND repo = ?2",
         )?;
-
-        stmt.bind((1, key))?;
+        stmt.bind((1, id.to_string().as_str()))?;
         stmt.bind((2, rid))?;
 
         match stmt.into_iter().next().transpose()? {
-            None => Ok(None),
-            Some(row) => {
-                let patch = row.try_read::<&str, _>("patch")?;
-                let patch = serde_json::from_str(patch).map_err(|e| Error::Object(*id, e))?;
-                Ok(Some(patch))
-            }
+            Some(row) => parse_loaded(row),
+            None => Ok(cob::Loaded {
+                id: *id,
+                object: None,
+                unreachable_authors: BTreeSet::new(),
+            }),
         }
     }
 
@@ -641,7 +653,7 @@ mod query {
         rid: &RepoId,
     ) -> Result<PatchesIter<'a>, Error> {
         let mut stmt = db.prepare(
-            "SELECT id, patch
+            "SELECT id, patch, unreachable_authors
              FROM patches
              WHERE repo = ?1
              ORDER BY id
@@ -659,7 +671,7 @@ mod query {
         filter: &Status,
     ) -> Result<PatchesIter<'a>, Error> {
         let mut stmt = db.prepare(
-            "SELECT patches.id, patch
+            "SELECT patches.id, patch, unreachable_authors
              FROM patches
              WHERE repo = ?1
              AND patch->>'$.state.status' = ?2
@@ -682,7 +694,7 @@ mod query {
                  patch->'$.state' AS state,
                  COUNT(*) AS count
              FROM patches
-             WHERE repo = ?1
+             WHERE repo = ?1 AND patch IS NOT NULL
              GROUP BY patch->'$.state.status'",
         )?;
         stmt.bind((1, rid))?;
@@ -732,7 +744,10 @@ mod tests {
         let store = super::super::Patches::open(store, ReadOnly).unwrap();
         let cache = Store::<Write>::memory()
             .unwrap()
-            .with_migrations(migrate::ignore)
+            .with_migrations(
+                &crate::test::setup::Node::default().storage,
+                migrate::ignore,
+            )
             .unwrap();
         Cache { store, cache }
     }
@@ -780,7 +795,9 @@ mod tests {
             revision(format),
         );
         let id = ObjectId::from_str("47799cbab2eca047b6520b9fce805da42b49ecab").unwrap();
-        cache.update(&cache.rid(), &id, &patch).unwrap();
+        cache
+            .update(&cache.rid(), &id, Some(&patch), &BTreeSet::new())
+            .unwrap();
 
         let patch = Patch {
             state: State::Archived,
@@ -791,7 +808,9 @@ mod tests {
             )
         };
         let id = ObjectId::from_str("ae981ded6ed2ed2cdba34c8603714782667f18a3").unwrap();
-        cache.update(&cache.rid(), &id, &patch).unwrap();
+        cache
+            .update(&cache.rid(), &id, Some(&patch), &BTreeSet::new())
+            .unwrap();
 
         assert!(!cache.is_empty().unwrap())
     }
@@ -825,7 +844,12 @@ mod tests {
                 revision(format),
             );
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -839,7 +863,12 @@ mod tests {
                 )
             };
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -853,7 +882,12 @@ mod tests {
                 )
             };
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -870,7 +904,12 @@ mod tests {
                 )
             };
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
         }
 
@@ -908,7 +947,12 @@ mod tests {
                 revision(format),
             );
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             patches.push((*id, patch));
         }
@@ -948,7 +992,12 @@ mod tests {
             .revisions
             .extend(revisions.iter().map(|(id, rev)| (*id, Some(rev.clone()))));
         cache
-            .update(&cache.rid(), &PatchId::from(*patch_id), &patch)
+            .update(
+                &cache.rid(),
+                &PatchId::from(*patch_id),
+                Some(&patch),
+                &BTreeSet::new(),
+            )
             .unwrap();
 
         for entry in timeline {
@@ -982,7 +1031,12 @@ mod tests {
                 revision(format),
             );
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             patches.push((*id, patch));
         }
@@ -990,6 +1044,7 @@ mod tests {
         let mut list = cache
             .list()
             .unwrap()
+            .map(|row| row.map(|loaded| (loaded.id, loaded.object.unwrap())))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         list.sort_by_key(|(id, _)| *id);
@@ -1014,7 +1069,12 @@ mod tests {
                 revision(format),
             );
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             patches.push((*id, patch));
         }
@@ -1022,6 +1082,7 @@ mod tests {
         let mut list = cache
             .list_by_status(&Status::Open)
             .unwrap()
+            .map(|row| row.map(|loaded| (loaded.id, loaded.object.unwrap())))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         list.sort_by_key(|(id, _)| *id);
@@ -1045,7 +1106,12 @@ mod tests {
                 revision(format),
             );
             cache
-                .update(&cache.rid(), &PatchId::from(*id), &patch)
+                .update(
+                    &cache.rid(),
+                    &PatchId::from(*id),
+                    Some(&patch),
+                    &BTreeSet::new(),
+                )
                 .unwrap();
             assert_eq!(Some(patch), cache.get(id).unwrap());
             super::Remove::remove(&mut cache, id).unwrap();

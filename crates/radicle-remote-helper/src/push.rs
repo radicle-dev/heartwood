@@ -871,7 +871,10 @@ fn patch_revert_all(
     let merged = patches
         .merged()?
         // Skip patches that failed to load.
-        .filter_map(|patch| patch.ok())
+        .filter_map(|patch| {
+            let loaded = patch.ok()?;
+            Some((loaded.id, loaded.object?))
+        })
         // Only consider patches that target the destination branch
         .filter(|(id, patch)| merge_targets_match(pushed_dst, identity_doc, id, patch))
         .collect::<Vec<_>>();
@@ -954,7 +957,10 @@ where
         .opened()?
         .chain(patches.drafted()?)
         // Skip patches that failed to load.
-        .filter_map(|patch| patch.ok())
+        .filter_map(|patch| {
+            let loaded = patch.ok()?;
+            Some((loaded.id, loaded.object?))
+        })
         // Only consider patches that target the destination branch
         .filter(|(id, patch)| merge_targets_match(pushed_dst, identity_doc, id, patch))
         .collect::<Vec<_>>();

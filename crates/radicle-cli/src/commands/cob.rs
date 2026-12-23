@@ -65,12 +65,12 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                     let mut store: Store<cob::patch::Patch, _, _> =
                         Store::open(&repo, access)?.identity(repo.identity_head()?);
                     let (oid, patch) = store.create(&operation.message, actions, embeds)?;
-                    cache.update(&repo.id(), &oid, &patch).map_err(|err| {
-                        cob::patch::Error::CacheUpdate {
+                    cache
+                        .update(&repo.id(), &oid, Some(&patch), &BTreeSet::new())
+                        .map_err(|err| cob::patch::Error::CacheUpdate {
                             id: oid,
                             err: err.into(),
-                        }
-                    })?;
+                        })?;
                     oid
                 }
                 Issue => {
@@ -79,12 +79,12 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                     let mut store: Store<cob::issue::Issue, _, _> =
                         Store::open(&repo, access)?.identity(repo.identity_head()?);
                     let (oid, issue) = store.create(&operation.message, actions, embeds)?;
-                    cache.update(&repo.id(), &oid, &issue).map_err(|err| {
-                        cob::issue::Error::CacheUpdate {
+                    cache
+                        .update(&repo.id(), &oid, Some(&issue), &BTreeSet::new())
+                        .map_err(|err| cob::issue::Error::CacheUpdate {
                             id: oid,
                             err: err.into(),
-                        }
-                    })?;
+                        })?;
                     oid
                 }
                 Identity => anyhow::bail!(
@@ -106,7 +106,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
             if db.check_version().is_ok() {
                 term::success!("Collaborative objects database is already up to date");
             } else {
-                let version = db.migrate(term::cob::migrate::spinner())?;
+                let version = db.migrate(storage, term::cob::migrate::spinner())?;
                 term::success!(
                     "Migrated collaborative objects database successfully (version={version})"
                 );

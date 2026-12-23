@@ -176,7 +176,7 @@ impl Environment {
         .unwrap();
 
         let mut db = home.cobs_db_mut().unwrap();
-        db.migrate(radicle::cob::migrate::ignore).unwrap();
+        db.migrate(&storage, radicle::cob::migrate::ignore).unwrap();
 
         policy::Store::open(policies_db).unwrap();
         home.database_mut(node::db::config::Config::default())

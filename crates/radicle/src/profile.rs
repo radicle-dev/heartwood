@@ -267,7 +267,7 @@ impl Profile {
 
         // Migrate COBs cache.
         let mut cobs = home.cobs_db_mut()?;
-        cobs.migrate(migrate::ignore)?;
+        cobs.migrate(&storage, migrate::ignore)?;
 
         transport::local::register(storage.clone());
 

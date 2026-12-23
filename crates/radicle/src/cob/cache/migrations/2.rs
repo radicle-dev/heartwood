@@ -4,10 +4,12 @@ use serde_json as json;
 
 /// Run migration.
 pub fn run(
-    db: &sql::Connection,
+    cache: &mut StoreWriter,
+    _storage: &Storage,
     migration: &Progress,
     callback: &mut dyn MigrateCallback,
 ) -> Result<usize, Error> {
+    let db = &cache.db;
     // Select patches with reviews.
     let rows = db
         .prepare("SELECT id, patch FROM patches WHERE json_extract(patch, '$.reviews') != '{}'")?
@@ -87,8 +89,9 @@ mod tests {
 
     #[test]
     fn migration_2() {
+        let node = crate::test::setup::Node::default();
         let mut db = StoreWriter::memory().unwrap();
-        db.migrate_to(1, migrate::ignore).unwrap();
+        db.migrate_to(1, &node.storage, migrate::ignore).unwrap();
         db.raw_query(|conn| {
             let mut stmt = conn.prepare(
                 "INSERT INTO patches (id, repo, patch)
@@ -103,7 +106,7 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(db.migrate_to(2, migrate::ignore).unwrap(), 2);
+        assert_eq!(db.migrate_to(2, &node.storage, migrate::ignore).unwrap(), 2);
 
         let row = db
             .raw_query(|conn| {

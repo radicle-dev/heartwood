@@ -1,6 +1,6 @@
 mod migrations;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::fmt;
 use std::marker::PhantomData;
@@ -8,12 +8,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time;
 
-use radicle_cob::ObjectId;
+use radicle_cob::{Loaded, ObjectId};
 use sqlite as sql;
 use thiserror::Error;
 
-use crate::prelude::RepoId;
+use crate::prelude::{NodeId, RepoId};
 use crate::sql::transaction;
+use crate::storage::git::Storage;
 
 /// File suffix for storing the COBs database file.
 pub const COBS_DB_FILE: &str = "cache.db";
@@ -29,10 +30,12 @@ const MIGRATIONS: &[Migration] = &[
     Migration::Sql(include_str!("cache/migrations/1.sql")),
     Migration::Native(migrations::_2::run),
     Migration::Sql(include_str!("cache/migrations/3.sql")),
+    Migration::Native(migrations::_4::run),
 ];
 
 /// Function signature for native migrations.
-type MigrateFn = fn(&sql::Connection, &Progress, &mut dyn MigrateCallback) -> Result<usize, Error>;
+type MigrateFn =
+    fn(&mut StoreWriter, &Storage, &Progress, &mut dyn MigrateCallback) -> Result<usize, Error>;
 
 /// A database migration.
 enum Migration {
@@ -111,6 +114,8 @@ pub enum Error {
     /// Schema is out of date, migrations need to be run.
     #[error("collaborative objects database is out of date")]
     OutOfDate,
+    #[error("failed to rebuild collaborative objects cache: {0}")]
+    Rebuild(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 /// Read from and write to the store.
@@ -194,8 +199,12 @@ impl Store<Write> {
     }
 
     /// Builder method that migrates the database.
-    pub fn with_migrations<M: MigrateCallback>(mut self, callback: M) -> Result<Self, Error> {
-        self.migrate(callback).map(|_| self)
+    pub fn with_migrations<M: MigrateCallback>(
+        mut self,
+        storage: &Storage,
+        callback: M,
+    ) -> Result<Self, Error> {
+        self.migrate(storage, callback).map(|_| self)
     }
 
     /// Turn this handle into a read-only handle.
@@ -216,10 +225,13 @@ impl Store<Write> {
         transaction(&self.db, query)
     }
 
-    /// Migrate this database to the latest version.
-    /// Returns the version migrated to.
-    pub fn migrate<M: MigrateCallback>(&mut self, callback: M) -> Result<usize, Error> {
-        self.migrate_to(MIGRATIONS.len(), callback)
+    /// Migrate this database, re-evaluating objects from storage when required.
+    pub fn migrate<M: MigrateCallback>(
+        &mut self,
+        storage: &Storage,
+        callback: M,
+    ) -> Result<usize, Error> {
+        self.migrate_to(MIGRATIONS.len(), storage, callback)
     }
 
     /// Migrate this database to the given target version.
@@ -227,16 +239,17 @@ impl Store<Write> {
     pub fn migrate_to<M: MigrateCallback>(
         &mut self,
         target: usize,
+        storage: &Storage,
         mut callback: M,
     ) -> Result<usize, Error> {
-        let db = &self.db;
-        let mut version = version(db)?;
+        let db = self.db.clone();
+        let mut version = version(&db)?;
         let total = MIGRATIONS.len();
 
         for (i, migration) in MIGRATIONS.iter().enumerate().take(target).skip(version) {
             let current = i + 1;
 
-            transaction(db, |db| {
+            transaction(&db, |db| {
                 match migration {
                     Migration::Sql(query) => {
                         db.execute(query)?;
@@ -246,7 +259,7 @@ impl Store<Write> {
                         });
                     }
                     Migration::Native(migrate) => {
-                        migrate(db, &Progress { total, current }, &mut callback)?;
+                        migrate(self, storage, &Progress { total, current }, &mut callback)?;
                     }
                 }
                 version = bump(db)?;
@@ -301,11 +314,26 @@ pub trait Update<T> {
     type Out;
     type UpdateError: std::error::Error + Send + Sync + 'static;
 
+    /// Record the result of a single evaluation, including a pruned root.
+    fn update_loaded(
+        &mut self,
+        rid: &RepoId,
+        loaded: &Loaded<T>,
+    ) -> Result<Self::Out, Self::UpdateError> {
+        self.update(
+            rid,
+            &loaded.id,
+            loaded.object.as_ref(),
+            &loaded.unreachable_authors,
+        )
+    }
+
     fn update(
         &mut self,
         rid: &RepoId,
         id: &ObjectId,
-        object: &T,
+        object: Option<&T>,
+        unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError>;
 }
 
@@ -351,10 +379,14 @@ where
         &mut self,
         rid: &RepoId,
         id: &ObjectId,
-        object: &T,
+        object: Option<&T>,
+        _unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
         let objects = self.inner.entry(*rid).or_default();
-        Ok(objects.insert(*id, object.clone()))
+        Ok(match object {
+            Some(object) => objects.insert(*id, object.clone()),
+            None => objects.remove(id),
+        })
     }
 }
 
@@ -375,7 +407,8 @@ impl<T> Update<T> for NoCache {
         &mut self,
         _rid: &RepoId,
         _id: &ObjectId,
-        _object: &T,
+        _object: Option<&T>,
+        _unreachable_authors: &BTreeSet<NodeId>,
     ) -> Result<Self::Out, Self::UpdateError> {
         Ok(())
     }
@@ -460,28 +493,37 @@ mod tests {
         let mut db = StoreWriter::memory().unwrap();
         assert_matches!(db.check_version(), Err(Error::OutOfDate));
 
-        db.migrate(migrate::ignore).unwrap();
+        db.migrate(
+            &crate::test::setup::Node::default().storage,
+            migrate::ignore,
+        )
+        .unwrap();
         assert_matches!(db.check_version(), Ok(()));
     }
 
     #[test]
     fn migrate_to() {
+        let node = crate::test::setup::Node::default();
         let mut db = StoreWriter::memory().unwrap();
         assert_eq!(db.version().unwrap(), 0);
 
-        assert_eq!(db.migrate_to(1, migrate::ignore).unwrap(), 1); // 0 -> 1
+        assert_eq!(db.migrate_to(1, &node.storage, migrate::ignore).unwrap(), 1); // 0 -> 1
         assert_eq!(db.version().unwrap(), 1);
 
-        assert_eq!(db.migrate_to(2, migrate::ignore).unwrap(), 2); // 1 -> 2
+        assert_eq!(db.migrate_to(2, &node.storage, migrate::ignore).unwrap(), 2); // 1 -> 2
         assert_eq!(db.version().unwrap(), 2);
 
-        assert_eq!(db.migrate_to(3, migrate::ignore).unwrap(), 3); // 2 -> 3
+        assert_eq!(db.migrate_to(3, &node.storage, migrate::ignore).unwrap(), 3); // 2 -> 3
         assert_eq!(db.version().unwrap(), 3);
 
-        assert_eq!(db.migrate_to(1, migrate::ignore).unwrap(), 3); // No-op.
+        assert_eq!(db.migrate_to(1, &node.storage, migrate::ignore).unwrap(), 3); // No-op.
         assert_eq!(db.version().unwrap(), 3);
 
-        assert_eq!(db.migrate_to(99, migrate::ignore).unwrap(), 3); // No-op.
-        assert_eq!(db.version().unwrap(), 3);
+        assert_eq!(db.migrate_to(4, &node.storage, migrate::ignore).unwrap(), 4);
+        assert_eq!(
+            db.migrate_to(99, &node.storage, migrate::ignore).unwrap(),
+            4
+        ); // No-op.
+        assert_eq!(db.version().unwrap(), 4);
     }
 }

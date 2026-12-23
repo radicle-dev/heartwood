@@ -713,7 +713,12 @@ where
 
         let (issue, commit) = tx.commit(message, self.id, &mut self.store.raw)?;
         self.cache
-            .update(&self.store.as_ref().id(), &self.id, &issue)
+            .update(
+                &self.store.as_ref().id(),
+                &self.id,
+                Some(&issue),
+                &BTreeSet::new(),
+            )
             .map_err(|e| Error::CacheUpdate {
                 id: self.id,
                 err: e.into(),
@@ -833,7 +838,7 @@ where
             Ok(())
         })?;
         cache
-            .update(&self.raw.as_ref().id(), &id, &issue)
+            .update(&self.raw.as_ref().id(), &id, Some(&issue), &BTreeSet::new())
             .map_err(|e| Error::CacheUpdate { id, err: e.into() })?;
 
         Ok(IssueMut {
@@ -1930,7 +1935,7 @@ mod test {
         let issues = issues
             .list()
             .unwrap()
-            .map(|r| r.map(|(_, i)| i))
+            .map(|r| r.map(|loaded| loaded.object.unwrap()))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
 
@@ -2303,7 +2308,7 @@ mod test {
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed.first().unwrap().0, id);
+        assert_eq!(listed.first().unwrap().id, id);
     }
 
     #[test]

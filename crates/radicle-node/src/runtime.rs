@@ -148,7 +148,7 @@ impl Runtime {
             Ok(()) => {}
             Err(cob::cache::Error::OutOfDate) => {
                 log::info!(target: "node", "Migrating COBs cache..");
-                let version = cobs_cache.migrate(migrate::log)?;
+                let version = cobs_cache.migrate(&storage, migrate::log)?;
                 log::info!(target: "node", "Migration of COBs cache complete (version={version})..");
             }
             Err(e) => return Err(e.into()),

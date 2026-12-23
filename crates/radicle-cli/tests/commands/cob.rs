@@ -61,9 +61,11 @@ fn rad_cob_migrate() {
     let profile = environment.profile("alice");
     let home = &profile.home;
 
+    // Start with the actual previous schema, including the NOT NULL columns.
+    std::fs::remove_file(home.cobs().join(radicle::cob::cache::COBS_DB_FILE)).unwrap();
     home.cobs_db_mut()
         .unwrap()
-        .raw_query(|conn| conn.execute("PRAGMA user_version = 0"))
+        .migrate_to(3, &profile.storage, radicle::cob::migrate::ignore)
         .unwrap();
 
     environment.repository(&profile);

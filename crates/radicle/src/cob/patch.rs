@@ -2457,7 +2457,12 @@ where
 
         let (patch, commit) = tx.commit(message, self.id, &mut self.store.raw)?;
         self.cache
-            .update(&self.store.as_ref().id(), &self.id, &patch)
+            .update(
+                &self.store.as_ref().id(),
+                &self.id,
+                Some(&patch),
+                &BTreeSet::new(),
+            )
             .map_err(|e| Error::CacheUpdate {
                 id: self.id,
                 err: e.into(),
@@ -3031,7 +3036,7 @@ where
             Ok(())
         })?;
         cache
-            .update(&self.raw.as_ref().id(), &id, &patch)
+            .update(&self.raw.as_ref().id(), &id, Some(&patch), &BTreeSet::new())
             .map_err(|e| Error::CacheUpdate { id, err: e.into() })?;
 
         Ok(PatchMut {
@@ -4603,7 +4608,7 @@ mod test {
             let store =
                 cob::patch::Patches::open(&*alice.repo, WriteAs::new(&alice.signer)).unwrap();
 
-            db.migrate(migrate::ignore).unwrap();
+            db.migrate(&alice.storage, migrate::ignore).unwrap();
             cob::patch::Cache::open(store, db)
         };
         let mut patch = patches

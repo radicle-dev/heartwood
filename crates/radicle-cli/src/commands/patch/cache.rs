@@ -56,15 +56,13 @@ fn cache(id: Option<PatchId>, repository: &Repository, profile: &Profile) -> any
             patches.write(&id)?;
             term::success!("Successfully cached patch `{id}`");
         }
-        None => patches.write_all(|result, progress| {
-            match result {
-                Ok((id, _)) => term::success!(
-                    "Successfully cached patch {id} ({}/{})",
-                    progress.current(),
-                    progress.total()
-                ),
-                Err(e) => term::warning(format!("Failed to retrieve patch: {e}")),
-            };
+        None => patches.write_all(|loaded, progress| {
+            term::success!(
+                "Successfully cached patch {} ({}/{})",
+                loaded.id,
+                progress.current(),
+                progress.total()
+            );
             ControlFlow::Continue(())
         })?,
     }

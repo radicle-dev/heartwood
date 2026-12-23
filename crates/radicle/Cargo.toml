@@ -74,6 +74,10 @@ libc = { workspace = true }
 radicle-windows = { workspace = true }
 uds_windows = { workspace = true }
 
+# COB migration 4 needs `ALTER COLUMN DROP NOT NULL` (SQLite 3.53.0 or later).
+[target.'cfg(false)'.dependencies]
+sqlite3-src = "0.7.2"
+
 [dev-dependencies]
 emojis = "0.6"
 jsonschema = { version = "0.30", default-features = false }

@@ -256,7 +256,7 @@ where
         .list()?
         .filter_map(|result| {
             let (id, issue) = match result {
-                Ok((id, issue)) => (id, issue),
+                Ok(loaded) => (loaded.id, loaded.object?),
                 Err(e) => {
                     // Skip issues that failed to load.
                     log::error!(target: "cli", "Issue load error: {e}");

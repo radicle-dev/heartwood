@@ -307,13 +307,14 @@ where
     match store.get(&tid.id) {
         Ok(Some(obj)) => {
             // Object loaded correctly, update cache.
-            return cache.update(rid, &tid.id, &obj).map(|_| ()).map_err(|e| {
-                error::Cache::Update {
+            return cache
+                .update(rid, &tid.id, Some(&obj), &BTreeSet::new())
+                .map(|_| ())
+                .map_err(|e| error::Cache::Update {
                     id: tid.id,
                     type_name: tid.type_name,
                     err: e.into(),
-                }
-            });
+                });
         }
         Ok(None) => {
             // Object was not found. Fall-through.

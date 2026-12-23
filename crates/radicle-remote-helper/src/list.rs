@@ -106,10 +106,12 @@ fn patch_refs<R: ReadRepository + cob::Store<Namespace = NodeId> + 'static>(
     let mut lines = Vec::new();
     let patches = crate::patches(profile, stored)?;
     for patch in patches.list()? {
-        let Ok((id, patch)) = patch else {
+        let Ok(loaded) = patch else {
             // Ignore patches that fail to decode.
             continue;
         };
+        let Some(patch) = loaded.object else { continue };
+        let id = loaded.id;
         let head = patch.head();
 
         if patch.is_open() && stored.commit(*head).is_ok() {
