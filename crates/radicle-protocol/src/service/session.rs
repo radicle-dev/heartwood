@@ -322,6 +322,8 @@ impl Session {
             self.is_disconnected(),
             "Can only transition to 'initial' state from 'disconnected' state"
         );
+        // Reconnection is always outbound, even if the previous session was inbound.
+        self.link = Link::Outbound;
         self.state = State::Initial;
     }
 

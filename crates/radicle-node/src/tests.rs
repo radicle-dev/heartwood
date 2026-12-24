@@ -1641,6 +1641,73 @@ fn persistent_peer_reconnect_success() {
     amy.connected(*bob.nid(), bob.address(), Link::Outbound);
 }
 
+// Bob dialed us before our first outbound connection completed. When that
+// inbound session ends, we dial Bob using the same persistent session.
+fn retry_inbound_peer() -> (Peer<MockStorage>, Peer<MockStorage>, RepoId) {
+    let storage = arbitrary::nonempty_storage(1);
+    let rid = *storage.repos.keys().next().unwrap();
+    let bob = Peer::bob();
+    let remote = *bob.nid();
+    let address = bob.address();
+    let mut amy = Peer::new_with("amy", AMY, storage, move |cfg| {
+        cfg.config.connect.insert((remote, address).into());
+    });
+    assert!(
+        amy.outbox()
+            .any(|o| matches!(o, Io::Connect(n, _) if n == remote))
+    );
+    amy.attempted(remote, bob.address());
+    amy.connect_from(&bob);
+    amy.disconnected(remote, Link::Inbound, &DisconnectReason::connection());
+
+    amy.elapse(service::MAX_RECONNECTION_DELTA);
+    assert!(
+        amy.outbox()
+            .any(|o| matches!(o, Io::Connect(n, _) if n == remote))
+    );
+    amy.attempted(remote, bob.address());
+    (amy, bob, rid)
+}
+
+#[test]
+fn persistent_inbound_peer_retries_after_failed_outbound_dial() {
+    let (mut amy, bob, _) = retry_inbound_peer();
+    amy.disconnected(*bob.nid(), Link::Outbound, &DisconnectReason::connection());
+    amy.elapse(service::MAX_RECONNECTION_DELTA);
+    assert!(
+        amy.outbox()
+            .any(|o| matches!(o, Io::Connect(n, _) if n == *bob.nid()))
+    );
+}
+
+#[test]
+fn persistent_inbound_peer_ignores_late_inbound_disconnect_after_retry() {
+    let (mut amy, bob, _) = retry_inbound_peer();
+    amy.connected(*bob.nid(), bob.address(), Link::Outbound);
+    amy.disconnected(*bob.nid(), Link::Inbound, &DisconnectReason::Conflict);
+    assert!(amy.sessions().is_connected(bob.nid()));
+}
+
+#[test]
+fn persistent_inbound_peer_releases_fetch_after_outbound_disconnect() {
+    let (mut amy, bob, rid) = retry_inbound_peer();
+    let cid = Peer::cid();
+    amy.connected(*bob.nid(), bob.address(), Link::Outbound);
+    amy.connect_to(&cid);
+
+    let (command, result) = Command::fetch(rid, *bob.nid(), DEFAULT_TIMEOUT, None);
+    amy.command(command);
+    assert_eq!(amy.fetches().next(), Some((rid, *bob.nid())));
+    let (command, _waiting) = Command::fetch(rid, *cid.nid(), DEFAULT_TIMEOUT, None);
+    amy.command(command);
+    assert_eq!(amy.fetches().next(), None);
+
+    // The actual transport is gone. No worker result is needed to move on.
+    amy.disconnected(*bob.nid(), Link::Outbound, &DisconnectReason::connection());
+    assert_eq!(amy.fetches().next(), Some((rid, *cid.nid())));
+    assert_matches!(result.try_recv(), Ok(Ok(node::FetchResult::Failed { .. })));
+}
+
 #[test]
 fn maintain_connections() {
     // Peers Amy starts out connected to.
