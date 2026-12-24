@@ -35,16 +35,18 @@ pub fn transaction<T, E: From<sql::Error>>(
 ) -> Result<T, E> {
     db.execute("BEGIN")?;
 
-    match query(db) {
-        Ok(result) => {
-            db.execute("COMMIT")?;
-            Ok(result)
-        }
-        Err(err) => {
-            db.execute("ROLLBACK")?;
-            Err(err)
-        }
+    let result = query(db).and_then(|result| {
+        db.execute("COMMIT")?;
+        Ok(result)
+    });
+    // SQLite can keep the transaction open if `COMMIT` fails. On some errors,
+    // it has already rolled back, and `ROLLBACK` fails.
+    if result.is_err()
+        && let Err(e) = db.execute("ROLLBACK")
+    {
+        log::warn!(target: "db", "`ROLLBACK` failed: {e}");
     }
+    result
 }
 
 impl sql::BindableWithIndex for node::Features {
