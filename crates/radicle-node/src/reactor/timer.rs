@@ -49,16 +49,7 @@ impl Timer {
     /// Removes timeouts which expire by a certain moment of time (inclusive),
     /// returning total number of timeouts which were removed.
     pub fn remove_expired_by(&mut self, instant: Instant) -> usize {
-        // Since `split_off` returns everything *after* the given key, including the key,
-        // if a timer is set for exactly the given time, it would remain in the "after"
-        // set of unexpired keys. This isn't what we want, therefore we add `1` to the
-        // given time value so that it is put in the "before" set that gets expired
-        // and overwritten.
-        let at = instant + Duration::from_millis(1);
-        let unexpired = self.timeouts.split_off(&at);
-        let fired = self.timeouts.len();
-        self.timeouts = unexpired;
-        fired
+        self.timeouts.extract_if(..=instant, |_| true).count()
     }
 }
 
@@ -77,6 +68,18 @@ mod tests {
 
         assert_eq!(tm.remove_expired_by(now + Duration::from_secs(9)), 2);
         assert_eq!(tm.count(), 1);
+    }
+
+    #[test]
+    fn submillisecond_deadlines() {
+        let mut timer = Timer::new();
+        let now = Instant::now();
+        let later = Duration::from_micros(500);
+        timer.set_timeout(Duration::ZERO, now);
+        timer.set_timeout(later, now);
+
+        assert_eq!(timer.remove_expired_by(now), 1);
+        assert_eq!(timer.next_expiring_from(now), Some(later));
     }
 
     #[test]

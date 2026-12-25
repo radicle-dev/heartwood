@@ -156,7 +156,7 @@ fn does_not_increase_queue_length() -> bool {
     let item2 = QueuedFetch {
         rid,
         refs: vec![arbitrary::r#gen(1)].into(),
-        config: config.with_timeout(Duration::from_secs(60)),
+        config: config.with_timeout(Duration::from_mins(1)),
     };
 
     let _ = queue.enqueue(item1);
@@ -204,7 +204,7 @@ fn succeed_when_at_capacity() -> bool {
     let merge_item = QueuedFetch {
         rid, // Same as item1
         refs: vec![arbitrary::r#gen(1)].into(),
-        config: config.with_timeout(Duration::from_secs(60)),
+        config: config.with_timeout(Duration::from_mins(1)),
     };
 
     let _ = queue.enqueue(item1);

@@ -82,7 +82,7 @@ fn merge_preserves_position_in_queue() {
     let result = queue.enqueue(QueuedFetch {
         rid: rid_second,
         refs: vec![arbitrary::r#gen(1)].into(),
-        config: config.with_timeout(Duration::from_secs(60)),
+        config: config.with_timeout(Duration::from_mins(1)),
     });
     assert_eq!(result, Enqueue::Merged);
 

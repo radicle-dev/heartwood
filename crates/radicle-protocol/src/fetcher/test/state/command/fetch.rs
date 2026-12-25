@@ -372,7 +372,7 @@ fn fetch_queue_merge_takes_longer_timeout() {
     let repo_1: RepoId = arbitrary::r#gen(1);
     let repo_2: RepoId = arbitrary::r#gen(1);
     let short_timeout = Duration::from_secs(10);
-    let long_timeout = Duration::from_secs(60);
+    let long_timeout = Duration::from_mins(1);
     let config = FetchConfig::default();
 
     state.fetch(command::Fetch {

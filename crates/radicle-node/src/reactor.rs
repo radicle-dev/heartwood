@@ -28,10 +28,8 @@ pub(crate) use session::{NoiseSession, ProtocolArtifact, Socks5Session};
 pub(crate) use token::{Token, Tokens};
 pub(crate) use transport::{SessionEvent, Transport};
 
-const SECONDS_IN_AN_HOUR: u64 = 60 * 60;
-
 /// Maximum amount of time to wait for I/O.
-const WAIT_TIMEOUT: Duration = Duration::from_secs(SECONDS_IN_AN_HOUR);
+const WAIT_TIMEOUT: Duration = Duration::from_hours(1);
 
 /// Maximum duration to accept the service to spend handling events (and errors,
 /// ticking, etc.) without warning. Set to log whenever the service becomes so

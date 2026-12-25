@@ -446,12 +446,7 @@ fn panic_hook(info: &std::panic::PanicHookInfo) {
     let thread = std::thread::current();
     let thread = thread.name().unwrap_or("<unnamed>");
 
-    let msg = info
-        .payload()
-        .downcast_ref::<&'static str>()
-        .copied()
-        .or(info.payload().downcast_ref::<String>().map(|s| s.as_str()))
-        .unwrap_or("Box<Any>");
+    let msg = info.payload_as_str().unwrap_or("Box<Any>");
 
     match info.location() {
         Some(location) => {

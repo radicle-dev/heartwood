@@ -510,7 +510,7 @@ impl FetchState {
                 log::trace!("{special_refs:?}");
                 let fetched = self.run_stage(handle, handshake, &special_refs)?;
 
-                fetched.into_iter().chain(special_refs.delegates).collect()
+                std::iter::chain(fetched, special_refs.delegates).collect()
             }
         };
 

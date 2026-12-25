@@ -247,10 +247,7 @@ fn is_broken_pipe(err: &anyhow::Error) -> bool {
 /// [`errno.h` in POSIX.1-2024]: https://pubs.opengroup.org/onlinepubs/9799919799.2024edition/basedefs/errno.h.html
 #[cfg(unix)]
 fn is_broken_pipe_panic(info: &std::panic::PanicHookInfo<'_>) -> bool {
-    info.payload()
-        .downcast_ref::<&'static str>()
-        .copied()
-        .or(info.payload().downcast_ref::<String>().map(|s| s.as_str()))
+    info.payload_as_str()
         .is_some_and(|message| message.contains("Broken pipe"))
 }
 
