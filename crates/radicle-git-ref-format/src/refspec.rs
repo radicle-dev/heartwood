@@ -262,6 +262,14 @@ impl TryFrom<&str> for PatternString {
     }
 }
 
+impl std::str::FromStr for PatternString {
+    type Err = check::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::try_from(s)
+    }
+}
+
 impl TryFrom<String> for PatternString {
     type Error = check::Error;
 
@@ -484,8 +492,8 @@ impl From<QualifiedPattern<'_>> for PatternString {
 /// ```
 /// use radicle_git_ref_format::refspec::PatternString;
 ///
-/// let full =
-///     PatternString::try_from("refs/namespaces/a/refs/namespaces/b/refs/heads/*").unwrap();
+/// let full: PatternString =
+///     "refs/namespaces/a/refs/namespaces/b/refs/heads/*".parse().unwrap();
 /// let namespaced = full.to_namespaced().unwrap();
 /// let strip_first = namespaced.strip_namespace();
 /// let nested = strip_first.to_namespaced().unwrap();

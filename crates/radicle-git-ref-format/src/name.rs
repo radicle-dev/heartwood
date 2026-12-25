@@ -395,6 +395,14 @@ impl TryFrom<&str> for RefString {
     }
 }
 
+impl std::str::FromStr for RefString {
+    type Err = check::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::try_from(s)
+    }
+}
+
 impl TryFrom<String> for RefString {
     type Error = check::Error;
 

@@ -4,7 +4,7 @@ pre_plan:
   # This channel is also defined in `rust-toolchain.toml` – which hopefully can
   # be supported by ambient in the future.
   - action: rustup
-    channel: 1.98.0
+    channel: 1.101.0
 
 plan:
   # Remove the components from rust-toolchain.toml. This works around the

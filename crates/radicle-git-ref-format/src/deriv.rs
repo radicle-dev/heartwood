@@ -286,8 +286,8 @@ impl Display for Qualified<'_> {
 /// ```
 /// use radicle_git_ref_format::RefString;
 ///
-/// let full =
-///     RefString::try_from("refs/namespaces/a/refs/namespaces/b/refs/heads/main").unwrap();
+/// let full: RefString =
+///     "refs/namespaces/a/refs/namespaces/b/refs/heads/main".parse().unwrap();
 /// let namespaced = full.to_namespaced().unwrap();
 /// let strip_first = namespaced.strip_namespace();
 /// let nested = strip_first.to_namespaced().unwrap();

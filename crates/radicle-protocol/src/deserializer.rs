@@ -177,7 +177,7 @@ mod test {
         bytes.extend_from_slice(MSG_HELLO);
         bytes.extend_from_slice(MSG_BYE);
 
-        for chunk in bytes.as_slice().chunks(chunk_size) {
+        for chunk in bytes.chunks(chunk_size) {
             decoder.input(chunk).unwrap();
 
             while let Some(msg) = decoder.deserialize_next().unwrap() {
