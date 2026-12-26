@@ -420,6 +420,22 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         F: for<'r> FnMut(&'r K, &'r Node<K, V>, Incomparable<'r, K, V>) -> ControlFlow<()>,
         P: Fn((&K, &V), (&K, &V)) -> Ordering,
     {
+        if let [root] = roots.as_slice()
+            && self.is_path()
+        {
+            let mut next = Some(*root);
+            while let Some(key) = next
+                && let Some(node) = self.get(&key)
+            {
+                if filter(&key, node, Incomparable::empty()).is_break() {
+                    self.remove(&key);
+                    break;
+                }
+                next = node.incoming().next().copied();
+            }
+            return;
+        }
+
         let mut visited = BTreeSet::new();
         let mut result = VecDeque::new();
 
@@ -1127,6 +1143,29 @@ mod tests {
             }
         });
         assert_eq!(dag.sorted(), vec!["R", "A1", "A2"]);
+    }
+
+    #[test]
+    fn prune_from_middle_of_path() {
+        let mut dag = Dag::singleton(0, ());
+        for i in 1..5 {
+            dag.node(i, ());
+            dag.edge(i, i - 1);
+        }
+
+        let mut visited = Vec::new();
+        dag.prune(vec![1], |&key, _, mut incomparable| {
+            assert!(incomparable.next().is_none());
+            visited.push(key);
+            if key == 3 {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        assert_eq!(visited, [1, 2, 3]);
+        assert_eq!(dag.sorted(), [0, 1, 2]);
+        assert!(dag.is_path());
     }
 
     #[test]
