@@ -3,27 +3,146 @@
 use std::{
     borrow::Borrow,
     cmp::Ordering,
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque, btree_set},
     fmt,
     fmt::Write,
     iter,
     ops::{ControlFlow, Deref, Index},
+    option,
 };
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Neighbors<K> {
+    #[default]
+    None,
+    One(K),
+    /// Always contains at least two distinct keys. Empty sets and
+    /// singletons are represented by `None` and `One`, respectively.
+    Many(BTreeSet<K>),
+}
+
+impl<K> Neighbors<K> {
+    fn new() -> Self {
+        Self::None
+    }
+
+    fn debug_assert_invariants(&self) {
+        if matches!(self, Self::Many(_)) {
+            debug_assert!(self.len() >= 2, "Many requires at least two neighbors");
+        }
+    }
+
+    #[must_use]
+    fn len(&self) -> usize {
+        match self {
+            Self::None => 0,
+            Self::One(_) => 1,
+            Self::Many(keys) => keys.len(),
+        }
+    }
+
+    #[must_use]
+    fn is_empty(&self) -> bool {
+        matches!(self, Self::None)
+    }
+
+    /// Iterate over neighbors in ascending key order.
+    fn iter(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.into_iter()
+    }
+}
+
+impl<K: Ord> Neighbors<K> {
+    #[must_use]
+    fn contains(&self, key: &K) -> bool {
+        match self {
+            Self::None => false,
+            Self::One(k) => k == key,
+            Self::Many(keys) => keys.contains(key),
+        }
+    }
+
+    fn insert(&mut self, key: K) -> bool
+    where
+        K: Copy,
+    {
+        let inserted = match self {
+            Self::None => {
+                *self = Self::One(key);
+                true
+            }
+            Self::One(k) if *k == key => false,
+            Self::One(k) => {
+                *self = Self::Many(BTreeSet::from([*k, key]));
+                true
+            }
+            Self::Many(keys) => keys.insert(key),
+        };
+        self.debug_assert_invariants();
+        inserted
+    }
+
+    fn remove(&mut self, key: &K) {
+        match self {
+            Self::None => {}
+            Self::One(k) => {
+                if k == key {
+                    *self = Self::None;
+                }
+            }
+            Self::Many(keys) => {
+                if keys.remove(key)
+                    && keys.len() == 1
+                    && let Some(last) = keys.pop_first()
+                {
+                    *self = Self::One(last);
+                }
+            }
+        }
+        self.debug_assert_invariants();
+    }
+}
+
+impl<K> IntoIterator for Neighbors<K> {
+    type Item = K;
+    type IntoIter = iter::Chain<option::IntoIter<K>, btree_set::IntoIter<K>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        match self {
+            Self::None => None.into_iter().chain(BTreeSet::new()),
+            Self::One(k) => Some(k).into_iter().chain(BTreeSet::new()),
+            Self::Many(keys) => None.into_iter().chain(keys),
+        }
+    }
+}
+
+impl<'a, K> IntoIterator for &'a Neighbors<K> {
+    type Item = &'a K;
+    type IntoIter = iter::Chain<option::IntoIter<&'a K>, btree_set::Iter<'a, K>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        match self {
+            Neighbors::None => None.into_iter().chain(btree_set::Iter::default()),
+            Neighbors::One(k) => Some(k).into_iter().chain(btree_set::Iter::default()),
+            Neighbors::Many(keys) => None.into_iter().chain(keys),
+        }
+    }
+}
 
 /// A node in the graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node<K, V> {
     value: V,
-    dependencies: BTreeSet<K>,
-    dependents: BTreeSet<K>,
+    dependencies: Neighbors<K>,
+    dependents: Neighbors<K>,
 }
 
 impl<K, V> Node<K, V> {
     fn new(value: V) -> Self {
         Self {
             value,
-            dependencies: BTreeSet::new(),
-            dependents: BTreeSet::new(),
+            dependencies: Neighbors::new(),
+            dependents: Neighbors::new(),
         }
     }
 
@@ -67,9 +186,9 @@ impl<K, V> Deref for Node<K, V> {
 /// A directed acyclic graph.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dag<K, V> {
-    graph: BTreeMap<K, Node<K, V>>,
-    tips: BTreeSet<K>,
-    roots: BTreeSet<K>,
+    graph: BTreeMap<K, Box<Node<K, V>>>,
+    tips: Neighbors<K>,
+    roots: Neighbors<K>,
 }
 
 impl<K: Ord + Copy, V> Dag<K, V> {
@@ -78,18 +197,16 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     pub fn new() -> Self {
         Self {
             graph: BTreeMap::new(),
-            tips: BTreeSet::new(),
-            roots: BTreeSet::new(),
+            tips: Neighbors::new(),
+            roots: Neighbors::new(),
         }
     }
 
     /// Create a DAG with a root node.
     pub fn root(key: K, value: V) -> Self {
-        Self {
-            graph: BTreeMap::from_iter([(key, Node::new(value))]),
-            tips: BTreeSet::from_iter([key]),
-            roots: BTreeSet::from_iter([key]),
-        }
+        let mut dag = Self::new();
+        dag.node(key, value);
+        dag
     }
 
     /// Check whether there are any nodes in the graph.
@@ -108,14 +225,9 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     pub fn node(&mut self, key: K, value: V) -> Option<Node<K, V>> {
         self.tips.insert(key);
         self.roots.insert(key);
-        self.graph.insert(
-            key,
-            Node {
-                value,
-                dependencies: BTreeSet::new(),
-                dependents: BTreeSet::new(),
-            },
-        )
+        self.graph
+            .insert(key, Box::new(Node::new(value)))
+            .map(|node| *node)
     }
 
     /// Add a dependency from one node to the other.
@@ -137,7 +249,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     /// Get a node.
     pub fn get(&self, key: &K) -> Option<&Node<K, V>> {
-        self.graph.get(key)
+        self.graph.get(key).map(Box::as_ref)
     }
 
     fn get_key_value(&self, key: &K) -> Option<(&K, &V)> {
@@ -148,24 +260,19 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     /// Check whether there is a dependency between two nodes.
     pub fn has_dependency(&self, from: &K, to: &K) -> bool {
-        self.graph
-            .get(from)
-            .map(|n| n.dependencies.contains(to))
-            .unwrap_or_default()
+        self.get(from).is_some_and(|n| n.dependencies.contains(to))
     }
 
     /// Get the graph's root nodes, ie. nodes which don't depend on other nodes.
     pub fn roots(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
         self.roots
             .iter()
-            .filter_map(|k| self.graph.get(k).map(|n| (k, n)))
+            .filter_map(|k| self.get(k).map(|n| (k, n)))
     }
 
     /// Get the graph's tip nodes, ie. nodes which aren't depended on by other nodes.
     pub fn tips(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
-        self.tips
-            .iter()
-            .filter_map(|k| self.graph.get(k).map(|n| (k, n)))
+        self.tips.iter().filter_map(|k| self.get(k).map(|n| (k, n)))
     }
 
     /// Merge a DAG into this one.
@@ -263,7 +370,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         }
 
         for next in result {
-            if let Some(node) = self.graph.get(&next) {
+            if let Some(node) = self.get(&next) {
                 let siblings = self.siblings_of(next, node);
 
                 match filter(&next, node, Box::new(siblings)) {
@@ -304,7 +411,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
             if skip.contains(&next) {
                 continue;
             }
-            if let Some(node) = self.graph.get(&next) {
+            if let Some(node) = self.get(&next) {
                 match filter(acc, &next, node) {
                     ControlFlow::Continue(a) => {
                         acc = a;
@@ -336,7 +443,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     }
 
     fn remove_node(&mut self, key: &K) -> Option<Node<K, V>> {
-        let node = self.graph.remove(key)?;
+        let node = *self.graph.remove(key)?;
         self.tips.remove(key);
         self.roots.remove(key);
 
@@ -359,7 +466,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         stack.extend(from.dependents.iter());
 
         while let Some(key) = stack.pop_front() {
-            if let Some(node) = self.graph.get(&key)
+            if let Some(node) = self.get(&key)
                 && visited.insert(key)
             {
                 nodes.push(key);
@@ -380,7 +487,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         stack.extend(from.dependencies.iter());
 
         while let Some(key) = stack.pop_front() {
-            if let Some(node) = self.graph.get(&key)
+            if let Some(node) = self.get(&key)
                 && visited.insert(key)
             {
                 nodes.push(key);
@@ -406,7 +513,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
             self.graph
                 .iter()
-                .filter_map(move |(k, node)| (!related.contains(k)).then_some((k, node)))
+                .filter_map(move |(k, node)| (!related.contains(k)).then_some((k, node.as_ref())))
         })
         .flatten()
     }
@@ -436,7 +543,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                         continue;
                     }
                     stack.push(Step::Finish(key));
-                    if let Some(node) = self.graph.get(&key) {
+                    if let Some(node) = self.get(&key) {
                         dependents
                             .extend(node.dependents.iter().filter_map(|k| self.get_key_value(k)));
                         dependents.sort_by(|&x, &y| ordering(x, y));
@@ -488,6 +595,40 @@ fn option_cmp<T, F: Fn(T, T) -> Ordering>(a: Option<T>, b: Option<T>, ordering: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn representation_tracks_neighbor_count() {
+        let mut keys = Neighbors::new();
+        keys.remove(&1);
+        assert!(matches!(keys, Neighbors::None));
+        assert!(!keys.contains(&1));
+        assert_eq!(keys.len(), 0);
+
+        keys.insert(2);
+        keys.insert(2);
+        keys.remove(&1);
+        assert!(matches!(keys, Neighbors::One(2)));
+
+        keys.insert(3);
+        assert!(matches!(&keys, Neighbors::Many(set) if set.len() == 2));
+        keys.insert(1);
+        keys.insert(3);
+        assert!(keys.iter().copied().eq([1, 2, 3]));
+        assert!(keys.clone().into_iter().eq([1, 2, 3]));
+
+        keys.remove(&2);
+        keys.remove(&3);
+        assert!(matches!(keys, Neighbors::One(1)));
+        assert!(keys.iter().copied().eq([1]));
+        assert!(keys.clone().into_iter().eq([1]));
+
+        keys.remove(&1);
+        assert!(matches!(keys, Neighbors::None));
+        assert!(keys.is_empty());
+        assert_eq!(keys.iter().next(), None);
+        assert_eq!(keys.clone().into_iter().next(), None);
+        assert_eq!(keys, Neighbors::new());
+    }
 
     #[test]
     fn len() {
@@ -655,14 +796,8 @@ mod tests {
         dag.dependency(0, 4);
         dag.dependency(1, 4);
 
-        assert_eq!(
-            dag.tips().map(|(k, _)| *k).collect::<BTreeSet<_>>(),
-            BTreeSet::from_iter([1, 0])
-        );
-        assert_eq!(
-            dag.roots().map(|(k, _)| *k).collect::<BTreeSet<_>>(),
-            BTreeSet::from_iter([4, 5])
-        );
+        assert!(dag.tips().map(|(k, _)| *k).eq([0, 1]));
+        assert!(dag.roots().map(|(k, _)| *k).eq([4, 5]));
 
         // All of the possible sort orders for the above graph.
         let expected = &[
