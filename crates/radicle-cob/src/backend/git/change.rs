@@ -291,13 +291,13 @@ fn verify_commit_signatures(
             .verify(tree, second.sig())
             .map_err(|_| invalid("expected a tree signature second"))?;
         VerifiedSignature::dual(first, second)
+    } else if verifier.verify(tree, first.sig()).is_ok() {
+        return Ok(VerifiedSignature::tree(first));
     } else if verifier
         .verify(&commit.unsigned_bytes(), first.sig())
         .is_ok()
     {
         VerifiedSignature::commit(first)
-    } else if verifier.verify(tree, first.sig()).is_ok() {
-        return Ok(VerifiedSignature::tree(first));
     } else {
         return Err(invalid("signature does not match commit or tree payload"));
     };
