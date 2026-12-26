@@ -536,6 +536,33 @@ mod git {
     }
 
     #[test]
+    fn pruned_entries_include_dependents() {
+        use crate::object::Storage as _;
+
+        let f = Fixture::new();
+        let bob = SigningKey::mock(2);
+        let carol = SigningKey::mock(3);
+        let root = f.store_tree_only_as(&f.signer, vec![], b"issue", 100);
+        let object = ObjectId::from(root.id);
+        let first = f.store_tree_only_as(&bob, vec![root.id], b"first", 200);
+        let second = f.store_tree_only_as(&f.signer, vec![first.id], b"second", 300);
+        let pruned = || {
+            let refs = f.storage.objects(&f.typename, &object).unwrap();
+            crate::info::pruned_entries(&f.storage, &refs, &f.typename, &object)
+        };
+
+        f.publish_as(carol.public_key(), object, second.id);
+        assert_eq!(pruned(), BTreeSet::from([root.id, first.id, second.id]));
+
+        // Alice covers her own entries, but the second depends on Bob's.
+        f.publish(object, second.id);
+        assert_eq!(pruned(), BTreeSet::from([first.id, second.id]));
+
+        f.publish_as(bob.public_key(), object, first.id);
+        assert!(pruned().is_empty());
+    }
+
+    #[test]
     fn load_reports_all_unreachable_authors() {
         use crate::change_graph::ChangeGraph;
         use crate::object::Storage as _;

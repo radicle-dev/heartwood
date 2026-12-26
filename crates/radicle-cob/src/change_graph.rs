@@ -426,17 +426,12 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
-        let mut all = BTreeSet::new();
-        let tips = refs.iter().map(|r| r.target.id);
-        let raw = Self::load_raw(storage, typename, oid, tips, |entry| {
-            all.insert(entry.id);
-            None
-        });
-        drop(raw);
-        let (graph, _) = Self::load(storage, refs, typename, oid);
+        let unpruned = Self::load_unpruned(storage, refs, typename, oid);
+        let mut all = BTreeSet::from_iter(unpruned.graph.keys().copied());
+        let (graph, _) = unpruned.prune(typename, oid);
         if let Some(graph) = graph {
-            for id in graph.graph.sorted() {
-                all.remove(&id);
+            for id in graph.graph.keys() {
+                all.remove(id);
             }
         }
         all
