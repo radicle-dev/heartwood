@@ -1,4 +1,10 @@
 ``` (fail)
+$ rad node start
+✗ Error: collaborative objects database is out of date
+✗ Hint: run `rad cob migrate` to update your database
+```
+
+``` (fail)
 $ rad patch list
 ✗ Error: collaborative objects database is out of date
 ✗ Hint: run `rad cob migrate` to update your database

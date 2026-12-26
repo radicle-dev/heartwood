@@ -32,6 +32,9 @@ pub fn start(
         term::success!("Node is already running.");
         return Ok(());
     }
+    // Report a pending migration before spawning the node and waiting for its socket.
+    term::cob::cache_writer(profile)?;
+
     let envs = if profile.keystore.is_encrypted()? {
         // Ask passphrase here; otherwise, it'll be a fatal error when running the daemon
         // without `RAD_PASSPHRASE`.

@@ -468,6 +468,10 @@ impl Node {
             },
         )
         .unwrap();
+        home.cobs_db_mut()
+            .unwrap()
+            .migrate(&storage, cob::migrate::ignore)
+            .unwrap();
         let policies = home.policies_mut().unwrap();
         let db = home
             .database_mut(node::db::config::Config::default())

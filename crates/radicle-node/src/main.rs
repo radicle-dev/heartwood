@@ -9,10 +9,11 @@ use thiserror::Error;
 use radicle::crypto::Signer as _;
 use radicle::crypto::ssh::keystore::Keystore;
 use radicle::node::NodeId;
-use radicle::{git, openssh, profile};
+use radicle::{cob, git, openssh, profile};
 
+use radicle_node::VERSION;
 use radicle_node::fingerprint::{Fingerprint, FingerprintVerification};
-use radicle_node::{VERSION, runtime::Runtime};
+use radicle_node::runtime::{self, Runtime};
 use radicle_signals as signals;
 
 const HELP_MSG: &str = r#"
@@ -206,7 +207,7 @@ enum ExecutionError {
     #[error(transparent)]
     ConfigurationLoading(#[from] profile::config::LoadError),
     #[error(transparent)]
-    Runtime(#[from] radicle_node::runtime::Error),
+    Runtime(#[from] runtime::Error),
     #[error(transparent)]
     Fingerprint(#[from] radicle_node::fingerprint::Error),
     #[error("failed to load secret key '{path}': not found")]
@@ -483,6 +484,11 @@ fn main() {
 
     if let Err(err) = execute(options) {
         log::error!(target: "node", "{err:#}");
+        if let ExecutionError::Runtime(runtime::Error::CobsCache(cob::cache::Error::OutOfDate)) =
+            err
+        {
+            log::error!(target: "node", "Run `rad cob migrate` to update your database");
+        }
         exit(1);
     }
 }

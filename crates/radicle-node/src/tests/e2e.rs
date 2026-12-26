@@ -51,6 +51,37 @@ mod config {
 }
 
 #[test]
+fn startup_leaves_outdated_cob_cache_untouched() {
+    use crate::runtime::{Error, Runtime};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    let home = alice.home;
+    std::fs::remove_file(home.cobs().join(cob::cache::COBS_DB_FILE)).unwrap();
+    home.cobs_db_mut()
+        .unwrap()
+        .migrate_to(3, &alice.storage, cob::migrate::ignore)
+        .unwrap();
+
+    let socket = home.socket_default();
+    let (_, signals) = std::sync::mpsc::channel();
+    let result = Runtime::init(
+        home.clone(),
+        alice.config,
+        socket.clone(),
+        vec![],
+        signals,
+        alice.secret_key,
+    );
+    assert_matches!(
+        result.err(),
+        Some(Error::CobsCache(cob::cache::Error::OutOfDate))
+    );
+    assert_eq!(home.cobs_db().unwrap().version().unwrap(), 3);
+    assert!(!socket.exists());
+}
+
+#[test]
 //
 //     alice -- bob
 //
