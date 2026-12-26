@@ -1109,14 +1109,11 @@ impl Patch {
         id: EntryId,
         author: ActorId,
         timestamp: Timestamp,
-        concurrent: &[&cob::Entry],
         doc: &DocAt,
         repo: &R,
     ) -> Result<(), Error> {
         match self.authorization(&action, &author, doc)? {
-            Authorization::Allow => {
-                self.action(action, id, author, timestamp, concurrent, doc, repo)
-            }
+            Authorization::Allow => self.action(action, id, author, timestamp, doc, repo),
             Authorization::Deny => Err(Error::NotAuthorized(author, Box::new(action))),
             Authorization::Unknown => {
                 // In this case, since there is not enough information to determine
@@ -1135,7 +1132,6 @@ impl Patch {
         entry: EntryId,
         author: ActorId,
         timestamp: Timestamp,
-        _concurrent: &[&cob::Entry],
         identity: &Doc,
         repo: &R,
     ) -> Result<(), Error> {
@@ -1588,7 +1584,7 @@ impl store::Cob for Patch {
         for action in actions {
             match patch.authorization(&action, &op.author, &doc)? {
                 Authorization::Allow => {
-                    patch.action(action, op.id, op.author, op.timestamp, &[], &doc, repo)?;
+                    patch.action(action, op.id, op.author, op.timestamp, &doc, repo)?;
                 }
                 Authorization::Deny => {
                     return Err(Error::NotAuthorized(op.author, Box::new(action)));
@@ -1606,7 +1602,7 @@ impl store::Cob for Patch {
     fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op,
-        concurrent: I,
+        _concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
         op.validate_object_format(repo.object_format())?;
@@ -1614,20 +1610,11 @@ impl store::Cob for Patch {
         self.timeline.push(op.id);
 
         let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
-        let concurrent = concurrent.into_iter().collect::<Vec<_>>();
 
         for action in op.actions {
             log::trace!(target: "patch", "Applying {} {action:?}", op.id);
 
-            if let Err(e) = self.op_action(
-                action,
-                op.id,
-                op.author,
-                op.timestamp,
-                &concurrent,
-                &doc,
-                repo,
-            ) {
+            if let Err(e) = self.op_action(action, op.id, op.author, op.timestamp, &doc, repo) {
                 log::error!(target: "patch", "Error applying {}: {e}", op.id);
                 return Err(e);
             }
@@ -3774,7 +3761,6 @@ mod test {
                 arbitrary::entry_id(repo.object_format()),
                 *signer.public_key(),
                 env::local_time().into(),
-                &[],
                 doc,
                 repo,
             )

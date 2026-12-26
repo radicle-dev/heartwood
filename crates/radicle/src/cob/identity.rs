@@ -633,7 +633,7 @@ impl store::Cob for Identity {
     ) -> Result<(), ApplyError> {
         op.validate_object_format(repo.object_format())?;
         let id = op.id;
-        let concurrent = concurrent.into_iter().collect::<Vec<_>>();
+        let mut concurrent = concurrent.into_iter().peekable();
 
         for action in op.actions {
             match self.action(action, id, op.author, op.timestamp, repo) {
@@ -641,7 +641,7 @@ impl store::Cob for Identity {
                 // This particular error is returned when there is a mismatch between the expected
                 // and the actual state of a revision, which can happen concurrently. Therefore
                 // if there are other concurrent ops, it is not fatal and we simply ignore it.
-                Err(ApplyError::UnexpectedState) if !concurrent.is_empty() => {}
+                Err(ApplyError::UnexpectedState) if concurrent.peek().is_some() => {}
                 // It is not a user error if the revision happens to be redacted by
                 // the time this action is processed.
                 Err(other) => return Err(other),

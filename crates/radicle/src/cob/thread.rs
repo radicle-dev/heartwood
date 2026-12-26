@@ -391,7 +391,6 @@ impl Thread {
         entry: EntryId,
         author: ActorId,
         timestamp: Timestamp,
-        _concurrent: &[&cob::Entry],
         _identity: git::Oid,
         _repo: &R,
     ) -> Result<(), Error> {
@@ -465,7 +464,7 @@ impl cob::store::Cob for Thread {
         )?;
 
         for action in actions {
-            thread.action(action, entry, author, timestamp, &[], identity, repo)?;
+            thread.action(action, entry, author, timestamp, identity, repo)?;
         }
         Ok(thread)
     }
@@ -473,22 +472,13 @@ impl cob::store::Cob for Thread {
     fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op<Action>,
-        concurrent: I,
+        _concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
         op.validate_object_format(repo.object_format())?;
         let identity = op.identity.ok_or(Error::MissingIdentity)?;
-        let concurrent = concurrent.into_iter().collect::<Vec<_>>();
         for action in op.actions {
-            self.action(
-                action,
-                op.id,
-                op.author,
-                op.timestamp,
-                &concurrent,
-                identity,
-                repo,
-            )?;
+            self.action(action, op.id, op.author, op.timestamp, identity, repo)?;
         }
         Ok(())
     }

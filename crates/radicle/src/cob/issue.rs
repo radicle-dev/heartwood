@@ -184,7 +184,7 @@ impl store::Cob for Issue {
         for action in actions {
             match issue.authorization(&action, &op.author, &doc)? {
                 Authorization::Allow => {
-                    issue.action(action, op.id, op.author, op.timestamp, &[], &doc, repo)?;
+                    issue.action(action, op.id, op.author, op.timestamp, &doc, repo)?;
                 }
                 Authorization::Deny => {
                     return Err(Error::NotAuthorized(op.author, action));
@@ -202,25 +202,16 @@ impl store::Cob for Issue {
     fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op,
-        concurrent: I,
+        _concurrent: I,
         repo: &R,
     ) -> Result<(), Error> {
         op.validate_object_format(repo.object_format())?;
         let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
-        let concurrent = concurrent.into_iter().collect::<Vec<_>>();
 
         for action in op.actions {
             log::trace!(target: "issue", "Applying {} {action:?}", op.id);
 
-            if let Err(e) = self.op_action(
-                action,
-                op.id,
-                op.author,
-                op.timestamp,
-                &concurrent,
-                &doc,
-                repo,
-            ) {
+            if let Err(e) = self.op_action(action, op.id, op.author, op.timestamp, &doc, repo) {
                 log::error!(target: "issue", "Error applying {}: {e}", op.id);
                 return Err(e);
             }
@@ -407,14 +398,11 @@ impl Issue {
         id: EntryId,
         author: ActorId,
         timestamp: Timestamp,
-        concurrent: &[&cob::Entry],
         doc: &Doc,
         repo: &R,
     ) -> Result<(), Error> {
         match self.authorization(&action, &author, doc)? {
-            Authorization::Allow => {
-                self.action(action, id, author, timestamp, concurrent, doc, repo)
-            }
+            Authorization::Allow => self.action(action, id, author, timestamp, doc, repo),
             Authorization::Deny => Err(Error::NotAuthorized(author, action)),
             Authorization::Unknown => Ok(()),
         }
@@ -427,7 +415,6 @@ impl Issue {
         entry: EntryId,
         author: ActorId,
         timestamp: Timestamp,
-        _concurrent: &[&cob::Entry],
         _doc: &Doc,
         _repo: &R,
     ) -> Result<(), Error> {
