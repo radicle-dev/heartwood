@@ -12,7 +12,7 @@ use localtime::{LocalDuration, LocalTime};
 use log::*;
 use protocol::service::ServiceState as _;
 use protocol::service::io::Io;
-use protocol::service::{DisconnectReason, Message, Metrics};
+use protocol::service::{DisconnectReason, Message};
 use protocol::worker::FetchError;
 use protocol::worker::fetch::FetchResult;
 use radicle::identity::RepoId;
@@ -365,7 +365,7 @@ where
             let Scheduled { input, node, .. } = next;
 
             if let Some(ref mut p) = nodes.get_mut(&node) {
-                p.tick(time, &Metrics::default());
+                p.tick(time);
 
                 match input {
                     Input::Connecting { id, addr } => {

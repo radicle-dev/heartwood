@@ -536,6 +536,23 @@ where
         }
     }
 
+    /// Bring the metrics which can be queried from the service up to date.
+    fn update_metrics(&mut self) {
+        self.metrics.open_channels = self
+            .peers
+            .iter()
+            .filter_map(|p| {
+                if let Peer::Connected { streams, .. } = p {
+                    Some(streams.streams.len())
+                } else {
+                    None
+                }
+            })
+            .sum();
+        self.metrics.worker_queue_size = self.worker.len();
+        self.service.update_metrics(&self.metrics);
+    }
+
     fn cleanup(&mut self, token: Token, reason: Option<DisconnectReason>) {
         if self.inbound.remove(&token) {
             log::debug!(target: "wire", token=token.0; "Cleaning up inbound peer state");
@@ -573,20 +590,7 @@ where
     type Transport = Transport<WireSession>;
 
     fn tick(&mut self) {
-        self.metrics.open_channels = self
-            .peers
-            .iter()
-            .filter_map(|p| {
-                if let Peer::Connected { streams, .. } = p {
-                    Some(streams.streams.len())
-                } else {
-                    None
-                }
-            })
-            .sum();
-        self.metrics.worker_queue_size = self.worker.len();
-
-        self.service.tick(LocalTime::now(), &self.metrics);
+        self.service.tick(LocalTime::now());
     }
 
     fn timer_reacted(&mut self) {
@@ -908,7 +912,12 @@ where
 
     fn handle_command(&mut self, cmd: Control) {
         match cmd {
-            Control::User(cmd) => self.service.command(cmd),
+            Control::User(cmd) => {
+                if matches!(cmd, service::Command::QueryState(..)) {
+                    self.update_metrics();
+                }
+                self.service.command(cmd)
+            }
             Control::Worker(result) => self.worker_result(result),
             Control::Flush { remote, stream } => self.flush(remote, stream),
         }
