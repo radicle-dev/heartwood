@@ -1,7 +1,7 @@
 //! Re-evaluate issues and patches under the author reachability rules.
 use crate::cob::cache::{Error, MigrateCallback, MigrateProgress, Progress, StoreWriter, Update};
 use crate::cob::{issue, patch, store::access::ReadOnly};
-use crate::storage::{ReadStorage, git::Storage};
+use crate::storage::{IdentityLookup, ReadStorage, git::Storage};
 
 pub fn run(
     cache: &mut StoreWriter,
@@ -28,10 +28,13 @@ fn rebuild(
     // The schema is already empty and the migration owns the transaction.
     for info in repos {
         let repo = storage.repository(info.rid)?;
-        for issue in issue::Issues::open(&repo, ReadOnly)?.all_with_reachability()? {
+        let mut context = IdentityLookup::default();
+        let issues = issue::Issues::open(&repo, ReadOnly)?;
+        for issue in issues.all_with_reachability_in(&mut context)? {
             cache.update_loaded(&info.rid, &issue)?;
         }
-        for patch in patch::Patches::open(&repo, ReadOnly)?.all_with_reachability()? {
+        let patches = patch::Patches::open(&repo, ReadOnly)?;
+        for patch in patches.all_with_reachability_in(&mut context)? {
             cache.update_loaded(&info.rid, &patch)?;
         }
         rows.inc();

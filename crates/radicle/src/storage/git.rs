@@ -22,8 +22,8 @@ use crate::identity::{Doc, DocAt, RepoId};
 use crate::identity::{Identity, Project};
 use crate::storage::refs::{FeatureLevel, Refs, SignedRefs};
 use crate::storage::{
-    IdentityDocError, ReadRepository, ReadStorage, Remote, Remotes, RepositoryInfo, SignRepository,
-    WriteRepository, WriteStorage,
+    IdentityDocError, IdentityLookup, ReadRepository, ReadStorage, Remote, Remotes, RepositoryInfo,
+    SignRepository, WriteRepository, WriteStorage,
 };
 use crate::storage::{SignedRefsInfo, refs};
 use crate::{git, git::Oid, node};
@@ -594,10 +594,20 @@ impl Repository {
         })
     }
 
-    /// Share the evaluated identity for the current root and COB tips.
-    pub fn cached_identity(&self) -> Result<Arc<Identity>, RepositoryError> {
+    fn cached_identity(
+        &self,
+        context: &mut IdentityLookup,
+    ) -> Result<Arc<Identity>, RepositoryError> {
+        if let Some(cached) = self.cached_identity.borrow().as_ref()
+            && context.checked.ptr_eq(&Arc::downgrade(&cached.identity))
+        {
+            return Ok(Arc::clone(&cached.identity));
+        }
+
         let root = self.identity_root()?.into();
-        Ok(self.cached_identity_from(&root)?.clone())
+        let identity = self.cached_identity_from(&root)?;
+        context.checked = Arc::downgrade(&identity);
+        Ok(Arc::clone(&identity))
     }
 
     fn cached_identity_from(
@@ -1117,8 +1127,12 @@ impl ReadRepository for Repository {
         })
     }
 
-    fn nearest_identity_doc_at(&self, head: Oid) -> Result<DocAt, IdentityDocError> {
-        let identity = self.identity()?;
+    fn nearest_identity_doc_at(
+        &self,
+        head: Oid,
+        context: &mut IdentityLookup,
+    ) -> Result<DocAt, IdentityDocError> {
+        let identity = self.cached_identity(context)?;
         let revision = identity
             .nearest_accepted(&head)
             .ok_or(IdentityDocError::UnacceptedRevision(head))?;

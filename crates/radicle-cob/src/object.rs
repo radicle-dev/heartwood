@@ -10,8 +10,8 @@ use thiserror::Error;
 pub mod collaboration;
 pub use collaboration::{
     CollaborativeObject, Create, Evaluate, Loaded, Update, Updated, create, get,
-    get_with_reachability, get_with_restore, info, list, list_with_reachability, parse_refstr,
-    remove, update,
+    get_with_reachability, get_with_reachability_in, get_with_restore, info, list,
+    list_with_reachability, list_with_reachability_in, parse_refstr, remove, update,
 };
 
 pub mod storage;

@@ -50,11 +50,31 @@ where
             Signature = crypto::Signature,
         >,
 {
+    get_with_reachability_in(storage, typename, oid, &mut T::Context::default())
+}
+
+/// Like [`get_with_reachability`], sharing an evaluation context across a batch.
+pub fn get_with_reachability_in<T, S>(
+    storage: &S,
+    typename: &TypeName,
+    oid: &ObjectId,
+    context: &mut T::Context,
+) -> Result<Loaded<CollaborativeObject<T>>, error::Retrieve>
+where
+    T: Evaluate<S>,
+    S: crate::object::Storage,
+    S: crate::change::Storage<
+            ObjectId = crate::object::Oid,
+            Parent = crate::object::Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
     let objects = storage
         .objects(typename, oid)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
 
-    get_from_objects_with_reachability(storage, typename, oid, &objects)
+    get_from_objects_with_reachability_in(storage, typename, oid, &objects, context)
 }
 
 /// Like [`get`], optionally restoring missing author refs before pruning.
@@ -141,9 +161,39 @@ where
             Signature = crypto::Signature,
         >,
 {
+    get_from_objects_with_reachability_in(
+        storage,
+        typename,
+        oid,
+        objects,
+        &mut T::Context::default(),
+    )
+}
+
+/// Like [`get_from_objects_with_reachability`], sharing an evaluation context across a batch.
+pub fn get_from_objects_with_reachability_in<T, S>(
+    storage: &S,
+    typename: &TypeName,
+    oid: &ObjectId,
+    objects: &Objects,
+    context: &mut T::Context,
+) -> Result<Loaded<CollaborativeObject<T>>, error::Retrieve>
+where
+    T: Evaluate<S>,
+    S: crate::change::Storage<
+            ObjectId = crate::object::Oid,
+            Parent = crate::object::Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
     let (graph, unreachable_authors) = ChangeGraph::load(storage, objects, typename, oid);
     let object = graph
-        .map(|graph| graph.evaluate(storage).map_err(error::Retrieve::evaluate))
+        .map(|graph| {
+            graph
+                .evaluate_in(storage, context)
+                .map_err(error::Retrieve::evaluate)
+        })
         .transpose()?;
     Ok(Loaded {
         id: *oid,

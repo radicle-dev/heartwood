@@ -433,10 +433,15 @@ impl<L> Thread<Comment<L>> {
 }
 
 impl cob::store::Cob for Thread {
+    type Context = ();
     type Action = Action;
     type Error = Error;
 
-    fn from_root<R: ReadRepository>(op: Op<Action>, repo: &R) -> Result<Self, Self::Error> {
+    fn from_root_in<R: ReadRepository>(
+        op: Op<Action>,
+        repo: &R,
+        _context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
         op.validate_object_format(repo.object_format())?;
         let author = op.author;
         let entry = op.id;
@@ -469,11 +474,12 @@ impl cob::store::Cob for Thread {
         Ok(thread)
     }
 
-    fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
+    fn op_in<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op<Action>,
         _concurrent: I,
         repo: &R,
+        _context: &mut Self::Context,
     ) -> Result<(), Error> {
         op.validate_object_format(repo.object_format())?;
         let identity = op.identity.ok_or(Error::MissingIdentity)?;
@@ -485,24 +491,27 @@ impl cob::store::Cob for Thread {
 }
 
 impl<R: ReadRepository> cob::Evaluate<R> for Thread {
+    type Context = <Self as Cob>::Context;
     type Error = Error;
 
-    fn init(entry: &cob::Entry, repo: &R) -> Result<Self, Self::Error> {
-        let op = Op::try_from(entry)?;
-        let object = <Thread as Cob>::from_root(op, repo)?;
-
-        Ok(object)
+    fn init_in(
+        entry: &cob::Entry,
+        repo: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
+        <Thread as Cob>::from_root_in(Op::try_from(entry)?, repo, context)
     }
 
-    fn apply<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
+    fn apply_in<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
         &mut self,
         entry: &cob::Entry,
         concurrent: I,
         repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Self::Error> {
         let op = Op::try_from(entry)?;
 
-        self.op(op, concurrent.map(|(_, e)| e), repo)
+        self.op_in(op, concurrent.map(|(_, e)| e), repo, context)
     }
 }
 

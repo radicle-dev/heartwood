@@ -1108,8 +1108,13 @@ mod git {
 
         impl<R> crate::Evaluate<R> for ExclusiveChild {
             type Error = ConflictError;
+            type Context = ();
 
-            fn init(entry: &Entry, _store: &R) -> Result<Self, Self::Error> {
+            fn init_in(
+                entry: &Entry,
+                _store: &R,
+                _context: &mut Self::Context,
+            ) -> Result<Self, Self::Error> {
                 Ok(Self {
                     root: entry.id,
                     chosen_child: None,
@@ -1117,11 +1122,12 @@ mod git {
                 })
             }
 
-            fn apply<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
+            fn apply_in<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
                 &mut self,
                 entry: &Entry,
                 _concurrent: I,
                 _store: &R,
+                _context: &mut Self::Context,
             ) -> Result<(), Self::Error> {
                 if entry.parents == vec![self.root] {
                     if self.chosen_child.is_some() {

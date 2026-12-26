@@ -341,10 +341,19 @@ impl ChangeGraph {
         graph
     }
 
-    /// Evaluate the entries whose signatures were verified during loading.
+    /// Evaluate this graph with a fresh context.
     pub(crate) fn evaluate<S, T: Evaluate<S>>(
+        self,
+        store: &S,
+    ) -> Result<CollaborativeObject<T>, EvaluateError> {
+        self.evaluate_in(store, &mut T::Context::default())
+    }
+
+    /// Evaluate the entries whose signatures were verified during loading.
+    pub(crate) fn evaluate_in<S, T: Evaluate<S>>(
         mut self,
         store: &S,
+        context: &mut T::Context,
     ) -> Result<CollaborativeObject<T>, EvaluateError> {
         let root_id = *self.object_id;
         let root = self
@@ -362,8 +371,8 @@ impl ChangeGraph {
         // Evaluate the root separately, since we can't have a COB without a valid root.
         // Then, traverse the graph starting from the root's dependents, building the
         // history DAG directly so only applied descendants of `root` form the history.
-        let mut object =
-            T::init(root.value(), store).map_err(|e| EvaluateError::Init(Box::new(e)))?;
+        let mut object = T::init_in(root.value(), store, context)
+            .map_err(|e| EvaluateError::Init(Box::new(e)))?;
         let children = Vec::from_iter(root.incoming().copied());
         let manifest = root.manifest.clone();
         let mut history = Dag::singleton(root.id, root.value().clone());
@@ -382,9 +391,12 @@ impl ChangeGraph {
                     return ControlFlow::Break(());
                 }
                 // Apply the entry to the state, and if there is an error, prune that branch.
-                if let Err(err) =
-                    object.apply(entry, concurrent.map(|(k, n)| (k, n.value())), store)
-                {
+                if let Err(err) = object.apply_in(
+                    entry,
+                    concurrent.map(|(k, n)| (k, n.value())),
+                    store,
+                    context,
+                ) {
                     log::debug!("Application of entry {} returned error: {err}", entry.id);
                     return ControlFlow::Break(());
                 }

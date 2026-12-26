@@ -201,23 +201,26 @@ impl External {
 }
 
 impl Cob for External {
+    type Context = ();
     type Action = Action;
     type Error = Error;
 
-    fn from_root<R: ReadRepository>(
+    fn from_root_in<R: ReadRepository>(
         op: super::Op<Self::Action>,
         repo: &R,
+        _context: &mut Self::Context,
     ) -> Result<Self, Self::Error> {
         let mut root = Self::default();
         root.handle(op, vec![], repo)?;
         Ok(root)
     }
 
-    fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a super::Entry>>(
+    fn op_in<'a, R: ReadRepository, I: IntoIterator<Item = &'a super::Entry>>(
         &mut self,
         op: super::Op<Self::Action>,
         concurrent: I,
         repo: &R,
+        _context: &mut Self::Context,
     ) -> Result<(), <Self as Cob>::Error> {
         let concurrent: Vec<Op> = concurrent
             .into_iter()
@@ -228,23 +231,30 @@ impl Cob for External {
 }
 
 impl<R: ReadRepository> Evaluate<R> for External {
+    type Context = <Self as Cob>::Context;
     type Error = Error;
 
-    fn init(entry: &radicle_cob::Entry, store: &R) -> Result<Self, Self::Error> {
-        Self::from_root(Op::try_from(entry)?, store)
+    fn init_in(
+        entry: &radicle_cob::Entry,
+        store: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
+        Self::from_root_in(Op::try_from(entry)?, store, context)
     }
 
-    fn apply<'a, I: Iterator<Item = (&'a crate::git::Oid, &'a radicle_cob::Entry)>>(
+    fn apply_in<'a, I: Iterator<Item = (&'a crate::git::Oid, &'a radicle_cob::Entry)>>(
         &mut self,
         entry: &radicle_cob::Entry,
         concurrent: I,
         repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Self::Error> {
-        let concurrent: Vec<Op> = concurrent
-            .map(|(_, e)| e)
-            .map(Op::try_from)
-            .collect::<Result<Vec<Op>, _>>()?;
-        self.handle(Op::try_from(entry)?, concurrent, repo)
+        self.op_in(
+            Op::try_from(entry)?,
+            concurrent.map(|(_, e)| e),
+            repo,
+            context,
+        )
     }
 }
 

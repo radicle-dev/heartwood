@@ -559,10 +559,15 @@ impl Identity {
 }
 
 impl store::Cob for Identity {
+    type Context = ();
     type Action = Action;
     type Error = ApplyError;
 
-    fn from_root<R: ReadRepository>(op: Op, repo: &R) -> Result<Self, Self::Error> {
+    fn from_root_in<R: ReadRepository>(
+        op: Op,
+        repo: &R,
+        _context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
         op.validate_object_format(repo.object_format())?;
         let mut actions = op.actions.into_iter();
         let Some(Action::Revision {
@@ -625,11 +630,12 @@ impl store::Cob for Identity {
         Ok(Identity::new(revision))
     }
 
-    fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
+    fn op_in<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op,
         concurrent: I,
         repo: &R,
+        _context: &mut Self::Context,
     ) -> Result<(), ApplyError> {
         op.validate_object_format(repo.object_format())?;
         let id = op.id;
@@ -1050,24 +1056,27 @@ impl Identity {
 }
 
 impl<R: ReadRepository> cob::Evaluate<R> for Identity {
+    type Context = <Self as Cob>::Context;
     type Error = Error;
 
-    fn init(entry: &cob::Entry, repo: &R) -> Result<Self, Self::Error> {
-        let op = Op::try_from(entry)?;
-        let object = Identity::from_root(op, repo)?;
-
-        Ok(object)
+    fn init_in(
+        entry: &cob::Entry,
+        repo: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
+        Identity::from_root_in(Op::try_from(entry)?, repo, context).map_err(Error::Apply)
     }
 
-    fn apply<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
+    fn apply_in<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
         &mut self,
         entry: &cob::Entry,
         concurrent: I,
         repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Self::Error> {
         let op = Op::try_from(entry)?;
 
-        self.op(op, concurrent.map(|(_, e)| e), repo)
+        self.op_in(op, concurrent.map(|(_, e)| e), repo, context)
             .map_err(Error::Apply)
     }
 }
@@ -1796,6 +1805,56 @@ mod test {
                 Doc::load_at(revision, &*repo).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn evaluation_reuses_the_identity_cache() {
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(103);
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let root = identity.current;
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(bob.public_key().into());
+        let title = Title::new("Identity update").unwrap();
+        let accepted = identity
+            .update(title.clone(), "", &doc.clone().verified().unwrap())
+            .unwrap();
+        repo.set_identity_head_to(accepted).unwrap();
+        doc.visibility = Visibility::private([]);
+        let proposal = identity
+            .update(title, "", &doc.verified().unwrap())
+            .unwrap();
+
+        let mut context = storage::IdentityLookup::default();
+        let nearest = |head, ctx: &mut _| repo.nearest_identity_doc_at(head, ctx).unwrap().commit;
+        assert_eq!(nearest(proposal, &mut context), accepted);
+        assert_eq!(nearest(root, &mut context), root);
+
+        // A vote on a different handle changes the tips without moving rad/id.
+        let other = node.storage.repository(repo.id).unwrap();
+        Identity::load_mut(&other, &bob)
+            .unwrap()
+            .accept(&proposal)
+            .unwrap();
+        assert_eq!(nearest(proposal, &mut context), accepted);
+
+        // An independent read refreshes the same cache used by the batch.
+        assert_eq!(repo.identity_doc_at(proposal).unwrap().commit, proposal);
+        assert_eq!(nearest(proposal, &mut context), proposal);
+
+        // Both handles have cached the vote. Only this handle's cache has
+        // been checked in this batch, even though the RID and root match.
+        assert_eq!(other.identity_doc_at(proposal).unwrap().commit, proposal);
+        cob::object::Storage::remove(&*repo, bob.public_key(), &TYPENAME, &root.into()).unwrap();
+        assert_eq!(nearest(proposal, &mut context), proposal);
+        assert_eq!(
+            other
+                .nearest_identity_doc_at(proposal, &mut context)
+                .unwrap()
+                .commit,
+            accepted
+        );
+        assert_eq!(nearest(proposal, &mut Default::default()), accepted);
     }
 
     #[test]

@@ -94,7 +94,8 @@ pub use type_name::TypeName;
 pub mod object;
 pub use object::{
     CollaborativeObject, Create, Evaluate, Loaded, ObjectId, Update, Updated, create, get,
-    get_with_reachability, get_with_restore, info, list, list_with_reachability, remove, update,
+    get_with_reachability, get_with_reachability_in, get_with_restore, info, list,
+    list_with_reachability, list_with_reachability_in, remove, update,
 };
 
 #[cfg(test)]

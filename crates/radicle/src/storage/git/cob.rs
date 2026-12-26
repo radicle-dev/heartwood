@@ -405,8 +405,9 @@ impl<R: storage::ReadRepository> ReadRepository for DraftStore<'_, R> {
     fn nearest_identity_doc_at(
         &self,
         head: Oid,
+        context: &mut storage::IdentityLookup,
     ) -> Result<crate::identity::DocAt, IdentityDocError> {
-        self.repo.nearest_identity_doc_at(head)
+        self.repo.nearest_identity_doc_at(head, context)
     }
 
     fn identity_head(&self) -> Result<Oid, RepositoryError> {

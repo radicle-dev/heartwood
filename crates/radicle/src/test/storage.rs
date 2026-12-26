@@ -333,6 +333,7 @@ impl ReadRepository for MockRepository {
     fn nearest_identity_doc_at(
         &self,
         _head: Oid,
+        _context: &mut crate::storage::IdentityLookup,
     ) -> Result<crate::identity::DocAt, IdentityDocError> {
         Ok(self.doc.clone())
     }

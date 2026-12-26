@@ -1551,12 +1551,19 @@ impl cob::store::CobWithType for Patch {
 }
 
 impl store::Cob for Patch {
+    type Context = storage::IdentityLookup;
     type Action = Action;
     type Error = Error;
 
-    fn from_root<R: ReadRepository>(op: Op, repo: &R) -> Result<Self, Self::Error> {
+    fn from_root_in<R: ReadRepository>(
+        op: Op,
+        repo: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
         op.validate_object_format(repo.object_format())?;
-        let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
+        let doc = op
+            .identity_doc(repo, context)?
+            .ok_or(Error::MissingIdentity)?;
         let mut actions = op.actions.into_iter();
         let Some(Action::Revision {
             description,
@@ -1599,17 +1606,20 @@ impl store::Cob for Patch {
         Ok(patch)
     }
 
-    fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
+    fn op_in<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op,
         _concurrent: I,
         repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Error> {
         op.validate_object_format(repo.object_format())?;
         debug_assert!(!self.timeline.contains(&op.id));
         self.timeline.push(op.id);
 
-        let doc = op.identity_doc(repo)?.ok_or(Error::MissingIdentity)?;
+        let doc = op
+            .identity_doc(repo, context)?
+            .ok_or(Error::MissingIdentity)?;
 
         for action in op.actions {
             log::trace!(target: "patch", "Applying {} {action:?}", op.id);
@@ -1624,24 +1634,27 @@ impl store::Cob for Patch {
 }
 
 impl<R: ReadRepository> cob::Evaluate<R> for Patch {
+    type Context = <Self as Cob>::Context;
     type Error = Error;
 
-    fn init(entry: &cob::Entry, repo: &R) -> Result<Self, Self::Error> {
-        let op = Op::try_from(entry)?;
-        let object = Patch::from_root(op, repo)?;
-
-        Ok(object)
+    fn init_in(
+        entry: &cob::Entry,
+        repo: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
+        Patch::from_root_in(Op::try_from(entry)?, repo, context)
     }
 
-    fn apply<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
+    fn apply_in<'a, I: Iterator<Item = (&'a EntryId, &'a cob::Entry)>>(
         &mut self,
         entry: &cob::Entry,
         concurrent: I,
         repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Self::Error> {
         let op = Op::try_from(entry)?;
 
-        self.op(op, concurrent.map(|(_, e)| e), repo)
+        self.op_in(op, concurrent.map(|(_, e)| e), repo, context)
     }
 }
 

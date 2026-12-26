@@ -16,14 +16,15 @@ pub use create::{Create, create};
 
 mod get;
 pub use get::{
-    get, get_from_objects, get_from_objects_with_reachability, get_with_reachability,
+    get, get_from_objects, get_from_objects_with_reachability,
+    get_from_objects_with_reachability_in, get_with_reachability, get_with_reachability_in,
     get_with_restore,
 };
 
 pub mod info;
 
 mod list;
-pub use list::{list, list_with_reachability};
+pub use list::{list, list_with_reachability, list_with_reachability_in};
 
 mod remove;
 pub use remove::remove;
@@ -95,33 +96,59 @@ impl<T> CollaborativeObject<T> {
 pub trait Evaluate<R>: Sized {
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// Initialize the object with the first (root) history entry.
-    fn init(entry: &Entry, store: &R) -> Result<Self, Self::Error>;
+    /// State shared by the root and subsequent entries, and across objects
+    /// in a batch. Use `()` for evaluations that need no shared state.
+    type Context: Default;
 
-    /// Apply a history entry to the evaluated state.
-    ///
-    /// During replay, `concurrent` yields the other entries still in the graph
-    /// that are neither ancestors nor descendants of `entry`.
+    /// Initialize an object from its root entry with a fresh context.
+    fn init(entry: &Entry, store: &R) -> Result<Self, Self::Error> {
+        Self::init_in(entry, store, &mut Self::Context::default())
+    }
+
+    /// Initialize an object in the context shared by a replay or batch.
+    fn init_in(entry: &Entry, store: &R, context: &mut Self::Context) -> Result<Self, Self::Error>;
+
+    /// Apply a single history entry with a fresh context.
     fn apply<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
         &mut self,
         entry: &Entry,
         concurrent: I,
         store: &R,
+    ) -> Result<(), Self::Error> {
+        self.apply_in(entry, concurrent, store, &mut Self::Context::default())
+    }
+
+    /// Apply a history entry in the context shared by a replay or batch.
+    ///
+    /// During replay, `concurrent` yields the other entries still in the graph
+    /// that are neither ancestors nor descendants of `entry`.
+    fn apply_in<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
+        &mut self,
+        entry: &Entry,
+        concurrent: I,
+        store: &R,
+        context: &mut Self::Context,
     ) -> Result<(), Self::Error>;
 }
 
 impl<R> Evaluate<R> for NonEmpty<Entry> {
     type Error = Infallible;
+    type Context = ();
 
-    fn init(entry: &Entry, _store: &R) -> Result<Self, Self::Error> {
+    fn init_in(
+        entry: &Entry,
+        _store: &R,
+        _context: &mut Self::Context,
+    ) -> Result<Self, Self::Error> {
         Ok(Self::new(entry.clone()))
     }
 
-    fn apply<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
+    fn apply_in<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
         &mut self,
         entry: &Entry,
         _concurrent: I,
         _store: &R,
+        _context: &mut Self::Context,
     ) -> Result<(), Self::Error> {
         self.push(entry.clone());
 

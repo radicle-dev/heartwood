@@ -5,6 +5,7 @@ use std::cell::Ref;
 use std::collections::{HashSet, hash_map};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::Weak;
 use std::{fmt, io};
 
 use nonempty::NonEmpty;
@@ -543,6 +544,15 @@ impl<T: ReadRepository> HasRepoId for T {
     }
 }
 
+/// Identity history checked for one batch of issue and patch evaluations.
+/// Start a fresh batch after updating refs. A weak reference identifies the
+/// cache entry without keeping it alive across a refresh or allowing reuse
+/// on another repository handle.
+#[derive(Default)]
+pub struct IdentityLookup {
+    checked: Weak<Identity>,
+}
+
 /// Allows read-only access to a repository.
 pub trait ReadRepository: Sized + ValidateRepository {
     /// Return the repository id.
@@ -688,7 +698,11 @@ pub trait ReadRepository: Sized + ValidateRepository {
 
     /// Get the identity document of the nearest accepted revision among `head`
     /// and its ancestors.
-    fn nearest_identity_doc_at(&self, head: Oid) -> Result<DocAt, IdentityDocError>;
+    fn nearest_identity_doc_at(
+        &self,
+        head: Oid,
+        context: &mut IdentityLookup,
+    ) -> Result<DocAt, IdentityDocError>;
 
     /// Get the merge base of two commits.
     fn merge_base(&self, left: &Oid, right: &Oid) -> Result<Oid, crate::git::raw::Error>;

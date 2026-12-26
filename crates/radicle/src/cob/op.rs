@@ -10,7 +10,7 @@ use crate::cob;
 use crate::cob::Timestamp;
 use crate::git;
 use crate::identity::DocAt;
-use crate::storage::{IdentityDocError, ReadRepository};
+use crate::storage::{IdentityDocError, IdentityLookup, ReadRepository};
 
 /// The author of an [`Op`].
 pub type ActorId = PublicKey;
@@ -120,10 +120,11 @@ impl<A> Op<A> {
     pub fn identity_doc<R: ReadRepository>(
         &self,
         repo: &R,
+        context: &mut IdentityLookup,
     ) -> Result<Option<DocAt>, IdentityDocError> {
         match self.identity {
             None => Ok(None),
-            Some(head) => repo.nearest_identity_doc_at(head).map(Some),
+            Some(head) => repo.nearest_identity_doc_at(head, context).map(Some),
         }
     }
 

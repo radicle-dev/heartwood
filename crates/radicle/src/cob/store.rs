@@ -52,20 +52,42 @@ pub trait CobAction {
 
 /// A collaborative object. Can be materialized from an operation history.
 pub trait Cob: Sized {
+    /// State shared by operations evaluated together.
+    type Context: Default;
     /// The underlying action composing each operation.
     type Action: CobAction + for<'de> Deserialize<'de> + Serialize;
     /// Error returned by `apply` function.
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// Initialize a collaborative object from a root operation.
-    fn from_root<R: ReadRepository>(op: Op<Self::Action>, repo: &R) -> Result<Self, Self::Error>;
+    /// Initialize an object with a fresh evaluation context.
+    fn from_root<R: ReadRepository>(op: Op<Self::Action>, repo: &R) -> Result<Self, Self::Error> {
+        Self::from_root_in(op, repo, &mut Self::Context::default())
+    }
 
-    /// Apply an operation to the state.
+    /// Initialize an object in the context shared by a replay or batch.
+    fn from_root_in<R: ReadRepository>(
+        op: Op<Self::Action>,
+        repo: &R,
+        context: &mut Self::Context,
+    ) -> Result<Self, Self::Error>;
+
+    /// Apply a single operation with a fresh evaluation context.
     fn op<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
         &mut self,
         op: Op<Self::Action>,
         concurrent: I,
         repo: &R,
+    ) -> Result<(), Self::Error> {
+        self.op_in(op, concurrent, repo, &mut Self::Context::default())
+    }
+
+    /// Apply an operation in the context shared by a replay or batch.
+    fn op_in<'a, R: ReadRepository, I: IntoIterator<Item = &'a cob::Entry>>(
+        &mut self,
+        op: Op<Self::Action>,
+        concurrent: I,
+        repo: &R,
+        context: &mut Self::Context,
     ) -> Result<(), <Self as Cob>::Error>;
 
     #[cfg(test)]
@@ -91,9 +113,10 @@ pub trait Cob: Sized {
         let Some(init) = ops.next() else {
             panic!("FromHistory::from_ops: operations list is empty");
         };
-        let mut state = Self::from_root(init, repo)?;
+        let mut context = Self::Context::default();
+        let mut state = Self::from_root_in(init, repo, &mut context)?;
         for op in ops {
-            state.op(op, [], repo)?;
+            state.op_in(op, [], repo, &mut context)?;
         }
         Ok(state)
     }
@@ -434,7 +457,17 @@ where
     /// Get an object and the authors with unreachable changes in its history.
     /// The authors are reported even if pruning left no object.
     pub fn get_with_reachability(&self, id: &ObjectId) -> Result<Loaded<T>, Error> {
-        let raw = cob::get_with_reachability::<T, _>(self.repo, self.scope.type_name, id)?;
+        self.get_with_reachability_in(id, &mut Default::default())
+    }
+
+    /// Reuse the evaluation context for multiple reads in one batch.
+    pub fn get_with_reachability_in(
+        &self,
+        id: &ObjectId,
+        context: &mut <T as cob::Evaluate<Repo>>::Context,
+    ) -> Result<Loaded<T>, Error> {
+        let raw =
+            cob::get_with_reachability_in::<T, _>(self.repo, self.scope.type_name, id, context)?;
         Ok(raw.map(|cob| cob.object))
     }
 
@@ -457,7 +490,15 @@ where
     pub fn all_with_reachability(
         &self,
     ) -> Result<impl ExactSizeIterator<Item = Loaded<T>> + use<'a, T, Repo, Access>, Error> {
-        let raw = cob::list_with_reachability::<T, _>(self.repo, self.scope.type_name)?;
+        self.all_with_reachability_in(&mut Default::default())
+    }
+
+    /// Reuse the evaluation context across lists in one batch.
+    pub fn all_with_reachability_in(
+        &self,
+        context: &mut <T as cob::Evaluate<Repo>>::Context,
+    ) -> Result<impl ExactSizeIterator<Item = Loaded<T>> + use<'a, T, Repo, Access>, Error> {
+        let raw = cob::list_with_reachability_in::<T, _>(self.repo, self.scope.type_name, context)?;
         Ok(raw.into_iter().map(|loaded| loaded.map(|cob| cob.object)))
     }
 
@@ -666,6 +707,62 @@ pub mod encoding {
 pub mod test {
     use super::*;
 
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn issues_and_patches_share_one_identity_lookup_per_batch() {
+        use crate::cob::{Title, issue, patch};
+        use crate::test::setup::NodeWithRepo;
+
+        let alice = NodeWithRepo::default();
+        let repo = &*alice.repo;
+        let branch = alice.repo.checkout().branch_with([("README", b"Fix")]);
+        let mut issues = issue::Cache::no_cache(repo, &alice.signer).unwrap();
+        let issue = *issues
+            .create(Title::new("Bug").unwrap(), "Details", &[], &[], [])
+            .unwrap()
+            .id();
+        let mut patches = patch::Cache::no_cache(repo, &alice.signer).unwrap();
+        let patch = *patches
+            .create(
+                Title::new("Fix").unwrap(),
+                "Details",
+                patch::MergeTarget::Delegates,
+                branch.base,
+                branch.oid,
+                &[],
+            )
+            .unwrap()
+            .id();
+
+        let issues = issue::Issues::open(repo, access::ReadOnly).unwrap();
+        let patches = patch::Patches::open(repo, access::ReadOnly).unwrap();
+        let mut context = Default::default();
+        assert!(
+            issues
+                .get_with_reachability_in(&issue, &mut context)
+                .unwrap()
+                .object
+                .is_some()
+        );
+
+        // Make an independent identity lookup fail for the rest of the batch.
+        repo.raw()
+            .find_reference("refs/rad/id")
+            .unwrap()
+            .delete()
+            .unwrap();
+        let mut listed = patches.all_with_reachability_in(&mut context).unwrap();
+        assert_eq!(listed.next().unwrap().id, patch);
+        assert!(
+            patches
+                .get_with_reachability_in(&patch, &mut context)
+                .unwrap()
+                .object
+                .is_some()
+        );
+        assert!(patches.get(&patch).is_err());
+    }
+
     #[derive(Debug, thiserror::Error)]
     pub enum HistoryError<T: Cob> {
         #[error("apply: {0}")]
@@ -685,11 +782,12 @@ pub mod test {
         let root = history.root();
         let children = history.children_of(root.id());
         let op = Op::try_from(root)?;
-        let initial = T::from_root(op, repo).map_err(HistoryError::Apply)?;
+        let mut context = T::Context::default();
+        let initial = T::from_root_in(op, repo, &mut context).map_err(HistoryError::Apply)?;
         let obj = history.traverse(initial, &children, |mut acc, _, entry| {
             match Op::try_from(entry) {
                 Ok(op) => {
-                    if let Err(err) = acc.op(op, [], repo) {
+                    if let Err(err) = acc.op_in(op, [], repo, &mut context) {
                         log::warn!("Error applying op to `{}` state: {err}", T::type_name());
                         return ControlFlow::Break(acc);
                     }

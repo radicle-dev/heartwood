@@ -2,7 +2,7 @@
 
 use crate::{CollaborativeObject, Evaluate, Loaded, TypeName};
 
-use super::{error, get_from_objects_with_reachability};
+use super::{error, get_from_objects_with_reachability_in};
 
 /// List a set of [`CollaborativeObject`].
 ///
@@ -48,6 +48,25 @@ where
             Signature = crypto::Signature,
         >,
 {
+    list_with_reachability_in(storage, typename, &mut T::Context::default())
+}
+
+/// Like [`list_with_reachability`], sharing an evaluation context across a batch.
+pub fn list_with_reachability_in<T, S>(
+    storage: &S,
+    typename: &TypeName,
+    context: &mut T::Context,
+) -> Result<Vec<Loaded<CollaborativeObject<T>>>, error::Retrieve>
+where
+    T: Evaluate<S>,
+    S: crate::object::Storage,
+    S: crate::change::Storage<
+            ObjectId = crate::object::Oid,
+            Parent = crate::object::Oid,
+            PublicKey = crypto::PublicKey,
+            Signature = crypto::Signature,
+        >,
+{
     let references = storage
         .types(typename)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
@@ -55,7 +74,7 @@ where
     let mut result = Vec::new();
     for (oid, tip_refs) in references {
         log::trace!(target: "cob", "Loading object '{oid}'");
-        match get_from_objects_with_reachability(storage, typename, &oid, &tip_refs) {
+        match get_from_objects_with_reachability_in(storage, typename, &oid, &tip_refs, context) {
             Ok(loaded) if loaded.object.is_some() || !loaded.unreachable_authors.is_empty() => {
                 log::trace!(target: "cob", "Object '{oid}' found");
                 result.push(loaded);

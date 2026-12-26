@@ -15,7 +15,8 @@ use radicle::storage::git::Repository;
 use radicle::storage::git::TempRepository;
 use radicle::storage::refs::RefsAt;
 use radicle::storage::{
-    ReadRepository, ReadStorage as _, RefUpdate, RemoteRepository, WriteRepository as _,
+    IdentityLookup, ReadRepository, ReadStorage as _, RefUpdate, RemoteRepository,
+    WriteRepository as _,
 };
 use radicle::{Storage, cob, git, node};
 
@@ -262,8 +263,9 @@ where
     C: cob::cache::Update<cob::issue::Issue> + cob::cache::Update<cob::patch::Patch>,
     C: cob::cache::Remove<cob::issue::Issue> + cob::cache::Remove<cob::patch::Patch>,
 {
-    let mut issues = cob::store::Store::<cob::issue::Issue, _, _>::open(storage, ReadOnly)?;
-    let mut patches = cob::store::Store::<cob::patch::Patch, _, _>::open(storage, ReadOnly)?;
+    let mut context = IdentityLookup::default();
+    let issues = cob::store::Store::<cob::issue::Issue, _, _>::open(storage, ReadOnly)?;
+    let patches = cob::store::Store::<cob::patch::Patch, _, _>::open(storage, ReadOnly)?;
 
     for update in refs {
         match update {
@@ -275,9 +277,9 @@ where
                         continue;
                     };
                     if identifier.is_issue() {
-                        update_or_remove(&mut issues, cache, rid, identifier)?;
+                        update_or_remove(&issues, cache, rid, identifier, &mut context)?;
                     } else if identifier.is_patch() {
-                        update_or_remove(&mut patches, cache, rid, identifier)?;
+                        update_or_remove(&patches, cache, rid, identifier, &mut context)?;
                     } else {
                         // Unknown COB, don't cache.
                         continue;
@@ -294,17 +296,18 @@ where
 
 /// Update or remove a cache entry.
 fn update_or_remove<T, Repo, C>(
-    store: &mut cob::store::Store<T, Repo, ReadOnly>,
+    store: &cob::store::Store<T, Repo, ReadOnly>,
     cache: &mut C,
     rid: &RepoId,
     tid: TypedId,
+    context: &mut <T as cob::Evaluate<Repo>>::Context,
 ) -> Result<(), error::Cache>
 where
     T: cob::Evaluate<Repo> + cob::store::Cob + cob::store::CobWithType,
     Repo: cob::Store<Namespace = NodeId> + ReadRepository,
     C: cob::cache::Update<T> + cob::cache::Remove<T>,
 {
-    match store.get_with_reachability(&tid.id) {
+    match store.get_with_reachability_in(&tid.id, context) {
         // A pruned root still tells clients which namespaces to fetch.
         Ok(loaded) if loaded.object.is_some() || !loaded.unreachable_authors.is_empty() => {
             return cache.update_loaded(rid, &loaded).map(|_| ()).map_err(|e| {

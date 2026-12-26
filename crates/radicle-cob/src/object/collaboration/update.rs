@@ -102,8 +102,10 @@ where
     }
     let (graph, unreachable_authors) = graph.prune(typename, &object_id);
     let graph = graph.ok_or(error::Update::NoSuchObject)?;
-    let mut object: CollaborativeObject<T> =
-        graph.evaluate(storage).map_err(error::Update::evaluate)?;
+    let mut context = T::Context::default();
+    let mut object: CollaborativeObject<T> = graph
+        .evaluate_in(storage, &mut context)
+        .map_err(error::Update::evaluate)?;
 
     // Create a commit for this change, but don't update any references yet.
     let entry = storage
@@ -130,7 +132,7 @@ where
     // garbage-collected by Git.
     object
         .object
-        .apply(&entry, iter::empty(), storage)
+        .apply_in(&entry, iter::empty(), storage, &mut context)
         .map_err(error::Update::evaluate)?;
     object.history.extend(entry);
 
