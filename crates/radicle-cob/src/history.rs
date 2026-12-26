@@ -38,16 +38,16 @@ impl History {
     pub fn new_from_root(root: Entry) -> Self {
         let id = *root.id();
 
-        Self::new(id, Dag::root(id, root))
+        Self::new(id, Dag::singleton(id, root))
     }
 
     /// Get all the tips of the graph.
     #[must_use]
     pub fn tips(&self) -> BTreeSet<Oid> {
-        self.graph.tips().map(|(_, entry)| *entry.id()).collect()
+        self.graph.sources().map(|(_, entry)| *entry.id()).collect()
     }
 
-    /// A topological (parents before children) traversal of the dependency
+    /// A reverse topological (parents before children) traversal of the dependency
     /// graph of this history. This is analogous to
     /// [`std::iter::Iterator::fold`] in that it folds every change into an
     /// accumulator value of type `A`. However, unlike `fold` the function `f`
@@ -60,7 +60,7 @@ impl History {
         self.graph.fold(roots, init, |acc, k, v| f(acc, k, v))
     }
 
-    /// Return a topologically-sorted list of history entries.
+    /// Return history entries in reverse topological order (parents before children).
     pub fn sorted<F>(&self, compare: F) -> impl Iterator<Item = &Entry>
     where
         F: FnMut(&EntryId, &EntryId) -> Ordering,
@@ -80,7 +80,7 @@ impl History {
         self.graph.node(id, change);
 
         for tip in tips {
-            self.graph.dependency(id, tip);
+            self.graph.edge(id, tip);
         }
     }
 
@@ -121,7 +121,7 @@ impl History {
     pub fn children_of(&self, id: &EntryId) -> Vec<EntryId> {
         self.graph
             .get(id)
-            .map(|n| n.dependents().copied().collect())
+            .map(|n| n.incoming().copied().collect())
             .unwrap_or_default()
     }
 }

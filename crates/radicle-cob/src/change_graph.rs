@@ -38,7 +38,7 @@ fn ancestors(graph: &Dag<Oid, Entry>, mut tips: Vec<Oid>) -> impl Iterator<Item 
             if visited.insert(id)
                 && let Some(node) = graph.get(&id)
             {
-                tips.extend(node.dependencies().copied());
+                tips.extend(node.outgoing().copied());
                 return Some(node.value());
             }
         }
@@ -239,7 +239,7 @@ impl Unpruned {
             log::warn!(target: "cob", "Change {id} is unreachable from its author's ref for {typename}/{oid}");
             graph.remove(id);
         }
-        let has_root = graph.roots().next().is_some();
+        let has_root = graph.sinks().next().is_some();
         let graph = has_root.then_some(ChangeGraph {
             object_id: *oid,
             graph,
@@ -331,11 +331,10 @@ impl ChangeGraph {
             }
         }
 
-        // The Dag::dependency() function implicitly assumes that both nodes already exist in the graph.
-        // Therefore, we add the edges only after successfully processing all nodes.
+        // Dag::edge assumes both endpoints exist, so add edges after loading the nodes.
         for (child_id, parent_id) in edges_to_add {
             if graph.contains(&parent_id) {
-                graph.dependency(child_id, parent_id);
+                graph.edge(child_id, parent_id);
             }
         }
 
@@ -365,9 +364,9 @@ impl ChangeGraph {
         // history DAG directly so only applied descendants of `root` form the history.
         let mut object =
             T::init(root.value(), store).map_err(|e| EvaluateError::Init(Box::new(e)))?;
-        let children = Vec::from_iter(root.dependents().copied());
+        let children = Vec::from_iter(root.incoming().copied());
         let manifest = root.manifest.clone();
-        let mut history = Dag::root(root.id, root.value().clone());
+        let mut history = Dag::singleton(root.id, root.value().clone());
 
         self.graph.prune_by(
             children,
@@ -389,8 +388,8 @@ impl ChangeGraph {
                     return ControlFlow::Break(());
                 }
                 history.node(*id, entry.value().clone());
-                for parent in entry.dependencies() {
-                    history.dependency(*id, *parent);
+                for parent in entry.outgoing() {
+                    history.edge(*id, *parent);
                 }
                 ControlFlow::Continue(())
             },
@@ -407,7 +406,10 @@ impl ChangeGraph {
 
     /// Get the tips of the collaborative object
     pub(crate) fn tips(&self) -> BTreeSet<Oid> {
-        self.graph.tips().map(|(_, change)| *change.id()).collect()
+        self.graph
+            .sources()
+            .map(|(_, change)| *change.id())
+            .collect()
     }
 
     pub(crate) fn pruned_entries<S>(

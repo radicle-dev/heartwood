@@ -133,16 +133,16 @@ impl<'a, K> IntoIterator for &'a Neighbors<K> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node<K, V> {
     value: V,
-    dependencies: Neighbors<K>,
-    dependents: Neighbors<K>,
+    outgoing: Neighbors<K>,
+    incoming: Neighbors<K>,
 }
 
 impl<K, V> Node<K, V> {
     fn new(value: V) -> Self {
         Self {
             value,
-            dependencies: Neighbors::new(),
-            dependents: Neighbors::new(),
+            outgoing: Neighbors::new(),
+            incoming: Neighbors::new(),
         }
     }
 
@@ -158,14 +158,14 @@ impl<K, V> Node<K, V> {
         self.value
     }
 
-    /// Iterate over the keys of nodes this node depends on, in ascending order.
-    pub fn dependencies(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
-        self.dependencies.iter()
+    /// Iterate over the keys of the outgoing neighbors, in ascending order.
+    pub fn outgoing(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.outgoing.iter()
     }
 
-    /// Iterate over the keys of nodes that depend on this node, in ascending order.
-    pub fn dependents(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
-        self.dependents.iter()
+    /// Iterate over the keys of the incoming neighbors, in ascending order.
+    pub fn incoming(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.incoming.iter()
     }
 }
 
@@ -187,8 +187,8 @@ impl<K, V> Deref for Node<K, V> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dag<K, V> {
     graph: BTreeMap<K, Box<Node<K, V>>>,
-    tips: Neighbors<K>,
-    roots: Neighbors<K>,
+    sources: Neighbors<K>,
+    sinks: Neighbors<K>,
 }
 
 impl<K: Ord + Copy, V> Dag<K, V> {
@@ -197,13 +197,13 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     pub fn new() -> Self {
         Self {
             graph: BTreeMap::new(),
-            tips: Neighbors::new(),
-            roots: Neighbors::new(),
+            sources: Neighbors::new(),
+            sinks: Neighbors::new(),
         }
     }
 
-    /// Create a DAG with a root node.
-    pub fn root(key: K, value: V) -> Self {
+    /// Create a DAG with a single node, initially both a source and a sink.
+    pub fn singleton(key: K, value: V) -> Self {
         let mut dag = Self::new();
         dag.node(key, value);
         dag
@@ -223,22 +223,22 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     /// Add a node to the graph.
     pub fn node(&mut self, key: K, value: V) -> Option<Node<K, V>> {
-        self.tips.insert(key);
-        self.roots.insert(key);
+        self.sources.insert(key);
+        self.sinks.insert(key);
         self.graph
             .insert(key, Box::new(Node::new(value)))
             .map(|node| *node)
     }
 
-    /// Add a dependency from one node to the other.
-    pub fn dependency(&mut self, from: K, to: K) {
+    /// Add the directed edge `from -> to`.
+    pub fn edge(&mut self, from: K, to: K) {
         if let Some(node) = self.graph.get_mut(&from) {
-            node.dependencies.insert(to);
-            self.roots.remove(&from);
+            node.outgoing.insert(to);
+            self.sinks.remove(&from);
         }
         if let Some(node) = self.graph.get_mut(&to) {
-            node.dependents.insert(from);
-            self.tips.remove(&to);
+            node.incoming.insert(from);
+            self.sources.remove(&to);
         }
     }
 
@@ -258,30 +258,32 @@ impl<K: Ord + Copy, V> Dag<K, V> {
             .map(|(k, node)| (k, &node.value))
     }
 
-    /// Check whether there is a dependency between two nodes.
-    pub fn has_dependency(&self, from: &K, to: &K) -> bool {
-        self.get(from).is_some_and(|n| n.dependencies.contains(to))
+    /// Check whether the graph contains the edge `from -> to`.
+    pub fn has_edge(&self, from: &K, to: &K) -> bool {
+        self.get(from).is_some_and(|n| n.outgoing.contains(to))
     }
 
-    /// Get the graph's root nodes, ie. nodes which don't depend on other nodes.
-    pub fn roots(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
-        self.roots
+    /// Iterate over sinks, the nodes with no outgoing edges.
+    pub fn sinks(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
+        self.sinks
             .iter()
             .filter_map(|k| self.get(k).map(|n| (k, n)))
     }
 
-    /// Get the graph's tip nodes, ie. nodes which aren't depended on by other nodes.
-    pub fn tips(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
-        self.tips.iter().filter_map(|k| self.get(k).map(|n| (k, n)))
+    /// Iterate over sources, the nodes with no incoming edges.
+    pub fn sources(&self) -> impl Iterator<Item = (&K, &Node<K, V>)> + '_ {
+        self.sources
+            .iter()
+            .filter_map(|k| self.get(k).map(|n| (k, n)))
     }
 
     /// Merge a DAG into this one.
     pub fn merge(&mut self, mut other: Self) {
-        let Some((root, _)) = other.roots().next() else {
+        let Some((sink, _)) = other.sinks().next() else {
             return;
         };
         let mut visited = BTreeSet::new();
-        let mut queue = VecDeque::<K>::from([*root]);
+        let mut queue = VecDeque::<K>::from([*sink]);
 
         while let Some(next) = queue.pop_front() {
             if !visited.insert(next) {
@@ -291,29 +293,29 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                 if !self.contains(&next) {
                     self.node(next, node.value);
                 }
-                for k in &node.dependents {
-                    self.dependency(*k, next);
+                for k in &node.incoming {
+                    self.edge(*k, next);
                 }
-                for k in &node.dependencies {
-                    self.dependency(next, *k);
+                for k in &node.outgoing {
+                    self.edge(next, *k);
                 }
-                queue.extend(node.dependents.iter());
+                queue.extend(node.incoming.iter());
             }
         }
     }
 
-    /// Return a topological ordering of the graph's nodes.
+    /// Return a reverse topological ordering of the graph's nodes.
     pub fn sorted(&self) -> VecDeque<K> {
         self.sorted_by(Ord::cmp)
     }
 
-    /// Return a topological ordering of the graph's nodes.
+    /// Return a reverse topological ordering of the graph's nodes.
     /// Uses a comparison function to sort partially ordered nodes.
     pub fn sorted_by<F>(&self, mut compare: F) -> VecDeque<K>
     where
         F: FnMut(&K, &K) -> Ordering,
     {
-        let mut order = VecDeque::new(); // Stores the topological order.
+        let mut order = VecDeque::new(); // Stores the reverse topological order.
         let mut visited = BTreeSet::new(); // Nodes that have been visited.
         let mut keys = self.graph.keys().collect::<Vec<_>>();
 
@@ -327,8 +329,11 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         order
     }
 
-    /// Fold over the graph in topological order, pruning branches along the way.
+    /// Fold over the graph in reverse topological order, pruning branches along the way.
     /// This is a depth-first traversal.
+    ///
+    /// The filter receives a lazy iterator over the remaining nodes incomparable
+    /// with the current node. Neither node can reach the other by a directed path.
     ///
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
     /// filter function. To stop traversal of a branch and prune it,
@@ -344,9 +349,8 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         self.prune_by(roots, filter, |(k1, _), (k2, _)| k1.cmp(k2))
     }
 
-    /// Fold over the graph in the order provided by `order`, pruning branches
-    /// along the way.
-    /// This is a depth-first traversal.
+    /// Like [`Self::prune`], using `ordering` to sort the starting nodes and
+    /// each node's incoming neighbors during traversal.
     ///
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
     /// filter function. To stop traversal of a branch and prune it,
@@ -371,13 +375,12 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
         for next in result {
             if let Some(node) = self.get(&next) {
-                let siblings = self.siblings_of(next, node);
+                let incomparable = self.incomparable_with(next, node);
 
-                match filter(&next, node, Box::new(siblings)) {
+                match filter(&next, node, Box::new(incomparable)) {
                     ControlFlow::Continue(()) => {}
                     ControlFlow::Break(()) => {
-                        // When pruning a node, we remove all transitive dependents on
-                        // that node.
+                        // Also remove every node that can reach this one.
                         self.remove(&next);
                     }
                 }
@@ -385,7 +388,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         }
     }
 
-    /// Fold over the graph in topological order, skipping certain branches.
+    /// Fold over the graph in reverse topological order, skipping certain branches.
     /// This is a depth-first traversal.
     ///
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
@@ -417,9 +420,8 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                         acc = a;
                     }
                     ControlFlow::Break(a) => {
-                        // When filtering out a node, we filter out all transitive dependents on
-                        // that node by adding them to the already visited list.
-                        skip.extend(self.descendants_of(node));
+                        // Skip every node that can reach this one.
+                        skip.extend(self.reached_by(node));
 
                         acc = a;
                     }
@@ -429,14 +431,14 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         acc
     }
 
-    /// Remove a node from the graph, and all its dependents.
+    /// Remove a node and every node that can reach it.
     pub fn remove(&mut self, key: &K) -> Option<Node<K, V>> {
         let root = self.remove_node(key)?;
-        let mut pending = Vec::from_iter(root.dependents.iter().copied());
+        let mut pending = Vec::from_iter(root.incoming.iter().copied());
 
         while let Some(next) = pending.pop() {
             if let Some(node) = self.remove_node(&next) {
-                pending.extend(node.dependents);
+                pending.extend(node.incoming);
             }
         }
         Some(root)
@@ -444,26 +446,27 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     fn remove_node(&mut self, key: &K) -> Option<Node<K, V>> {
         let node = *self.graph.remove(key)?;
-        self.tips.remove(key);
-        self.roots.remove(key);
+        self.sources.remove(key);
+        self.sinks.remove(key);
 
-        for k in &node.dependencies {
-            if let Some(dependency) = self.graph.get_mut(k) {
-                dependency.dependents.remove(key);
-                if dependency.dependents.is_empty() {
-                    self.tips.insert(*k);
+        for k in &node.outgoing {
+            if let Some(target) = self.graph.get_mut(k) {
+                target.incoming.remove(key);
+                if target.incoming.is_empty() {
+                    self.sources.insert(*k);
                 }
             }
         }
         Some(node)
     }
 
-    fn descendants_of(&self, from: &Node<K, V>) -> Vec<K> {
+    /// Keys of nodes that reach `to` by a nonempty directed path.
+    fn reached_by(&self, to: &Node<K, V>) -> Vec<K> {
         let mut visited = BTreeSet::new();
         let mut stack = VecDeque::new();
         let mut nodes = Vec::new();
 
-        stack.extend(from.dependents.iter());
+        stack.extend(to.incoming.iter());
 
         while let Some(key) = stack.pop_front() {
             if let Some(node) = self.get(&key)
@@ -471,7 +474,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
             {
                 nodes.push(key);
 
-                for &neighbour in &node.dependents {
+                for &neighbour in &node.incoming {
                     stack.push_back(neighbour);
                 }
             }
@@ -479,12 +482,13 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         nodes
     }
 
-    fn ancestors_of(&self, from: &Node<K, V>) -> Vec<K> {
+    /// Keys of nodes that `from` reaches by a nonempty directed path.
+    fn reaches(&self, from: &Node<K, V>) -> Vec<K> {
         let mut visited = BTreeSet::new();
         let mut stack = VecDeque::new();
         let mut nodes = Vec::new();
 
-        stack.extend(from.dependencies.iter());
+        stack.extend(from.outgoing.iter());
 
         while let Some(key) = stack.pop_front() {
             if let Some(node) = self.get(&key)
@@ -492,7 +496,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
             {
                 nodes.push(key);
 
-                for &neighbour in &node.dependencies {
+                for &neighbour in &node.outgoing {
                     stack.push_back(neighbour);
                 }
             }
@@ -500,20 +504,20 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         nodes
     }
 
-    /// Get the nodes that are neither an ancestor nor a descendant of the given node.
-    fn siblings_of<'a>(
+    /// Lazily yield the nodes incomparable with this node under reachability.
+    fn incomparable_with<'a>(
         &'a self,
         key: K,
         node: &'a Node<K, V>,
     ) -> impl Iterator<Item = (&'a K, &'a Node<K, V>)> {
         iter::once_with(move || {
-            let mut related = BTreeSet::from([key]);
-            related.extend(self.ancestors_of(node));
-            related.extend(self.descendants_of(node));
+            let mut comparable = BTreeSet::from([key]);
+            comparable.extend(self.reaches(node));
+            comparable.extend(self.reached_by(node));
 
-            self.graph
-                .iter()
-                .filter_map(move |(k, node)| (!related.contains(k)).then_some((k, node.as_ref())))
+            self.graph.iter().filter_map(move |(k, node)| {
+                (!comparable.contains(k)).then_some((k, node.as_ref()))
+            })
         })
         .flatten()
     }
@@ -535,7 +539,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         }
 
         let mut stack = vec![Step::Visit(*key)];
-        let mut dependents = Vec::new();
+        let mut incoming = Vec::new();
         while let Some(step) = stack.pop() {
             match step {
                 Step::Visit(key) => {
@@ -544,10 +548,9 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                     }
                     stack.push(Step::Finish(key));
                     if let Some(node) = self.get(&key) {
-                        dependents
-                            .extend(node.dependents.iter().filter_map(|k| self.get_key_value(k)));
-                        dependents.sort_by(|&x, &y| ordering(x, y));
-                        stack.extend(dependents.drain(..).map(|(k, _)| Step::Visit(*k)));
+                        incoming.extend(node.incoming.iter().filter_map(|k| self.get_key_value(k)));
+                        incoming.sort_by(|&x, &y| ordering(x, y));
+                        stack.extend(incoming.drain(..).map(|(k, _)| Step::Visit(*k)));
                     }
                 }
                 Step::Finish(key) => order.push_front(key),
@@ -564,7 +567,7 @@ impl<K: Ord + Copy + fmt::Display, V> Dag<K, V> {
 
         writeln!(output, "digraph G {{").ok();
         for (k, v) in self.graph.iter() {
-            for d in &v.dependencies {
+            for d in &v.outgoing {
                 writeln!(output, "\t\"{k}\" -> \"{d}\";").ok();
             }
         }
@@ -651,15 +654,15 @@ mod tests {
     }
 
     #[test]
-    fn dependencies() {
+    fn edges() {
         let mut dag = Dag::new();
 
         dag.node(0, ());
         dag.node(1, ());
-        dag.dependency(0, 1);
+        dag.edge(0, 1);
 
-        assert!(dag.has_dependency(&0, &1));
-        assert!(!dag.has_dependency(&1, &0));
+        assert!(dag.has_edge(&0, &1));
+        assert!(!dag.has_edge(&1, &0));
     }
 
     #[test]
@@ -681,8 +684,8 @@ mod tests {
         dag.node(0, ());
         dag.node(1, ());
 
-        dag.dependency(0, 1);
-        dag.dependency(1, 0);
+        dag.edge(0, 1);
+        dag.edge(1, 0);
 
         let mut sorted = dag.sorted();
         let expected: &[&[i32]] = &[&[0, 1], &[1, 0]];
@@ -698,11 +701,11 @@ mod tests {
 
         a.node(0, ());
         a.node(1, ());
-        a.dependency(1, 0);
+        a.edge(1, 0);
 
         b.node(0, ());
         b.node(2, ());
-        b.dependency(2, 0);
+        b.edge(2, 0);
 
         c.merge(a);
         c.merge(b);
@@ -710,8 +713,8 @@ mod tests {
         assert!(c.get(&0).is_some());
         assert!(c.get(&1).is_some());
         assert!(c.get(&2).is_some());
-        assert!(c.has_dependency(&1, &0));
-        assert!(c.has_dependency(&2, &0));
+        assert!(c.has_edge(&1, &0));
+        assert!(c.has_edge(&2, &0));
     }
 
     #[test]
@@ -722,20 +725,20 @@ mod tests {
         a.node(0, ());
         a.node(1, ());
         a.node(2, ());
-        a.dependency(1, 0);
-        a.dependency(2, 0);
+        a.edge(1, 0);
+        a.edge(2, 0);
 
         b.node(0, ());
         b.node(1, ());
         b.node(2, ());
         b.node(3, ());
         b.node(4, ());
-        b.dependency(1, 0);
-        b.dependency(2, 0);
-        b.dependency(3, 0);
-        b.dependency(4, 2);
+        b.edge(1, 0);
+        b.edge(2, 0);
+        b.edge(3, 0);
+        b.edge(4, 2);
 
-        assert!(a.tips.contains(&2));
+        assert!(a.sources.contains(&2));
 
         a.merge(b);
 
@@ -744,14 +747,14 @@ mod tests {
         assert!(a.get(&2).is_some());
         assert!(a.get(&3).is_some());
         assert!(a.get(&4).is_some());
-        assert!(a.has_dependency(&4, &2));
-        assert!(a.get(&2).unwrap().dependents.contains(&4));
-        assert!(a.get(&0).unwrap().dependents.contains(&3));
-        assert!(a.tips.contains(&1));
-        assert!(!a.tips.contains(&2));
-        assert!(a.tips.contains(&3));
-        assert!(a.tips.contains(&4));
-        assert!(a.roots.contains(&0));
+        assert!(a.has_edge(&4, &2));
+        assert!(a.get(&2).unwrap().incoming.contains(&4));
+        assert!(a.get(&0).unwrap().incoming.contains(&3));
+        assert!(a.sources.contains(&1));
+        assert!(!a.sources.contains(&2));
+        assert!(a.sources.contains(&3));
+        assert!(a.sources.contains(&4));
+        assert!(a.sinks.contains(&0));
     }
 
     #[test]
@@ -763,13 +766,13 @@ mod tests {
         dag.node(2, ());
         dag.node(3, ());
 
-        dag.dependency(1, 0);
-        dag.dependency(2, 0);
-        dag.dependency(3, 1);
-        dag.dependency(3, 2);
+        dag.edge(1, 0);
+        dag.edge(2, 0);
+        dag.edge(3, 1);
+        dag.edge(3, 2);
 
-        assert_eq!(dag.tips().map(|(k, _)| *k).collect::<Vec<_>>(), vec![3]);
-        assert_eq!(dag.roots().map(|(k, _)| *k).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(dag.sources().map(|(k, _)| *k).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(dag.sinks().map(|(k, _)| *k).collect::<Vec<_>>(), vec![0]);
 
         // All of the possible sort orders for the above graph.
         let expected: &[&[i32]] = &[&[0, 1, 2, 3], &[0, 2, 1, 3]];
@@ -789,15 +792,15 @@ mod tests {
         dag.node(4, ());
         dag.node(5, ());
 
-        dag.dependency(3, 2);
-        dag.dependency(1, 3);
-        dag.dependency(2, 5);
-        dag.dependency(0, 5);
-        dag.dependency(0, 4);
-        dag.dependency(1, 4);
+        dag.edge(3, 2);
+        dag.edge(1, 3);
+        dag.edge(2, 5);
+        dag.edge(0, 5);
+        dag.edge(0, 4);
+        dag.edge(1, 4);
 
-        assert!(dag.tips().map(|(k, _)| *k).eq([0, 1]));
-        assert!(dag.roots().map(|(k, _)| *k).eq([4, 5]));
+        assert!(dag.sources().map(|(k, _)| *k).eq([0, 1]));
+        assert!(dag.sinks().map(|(k, _)| *k).eq([4, 5]));
 
         // All of the possible sort orders for the above graph.
         let expected = &[
@@ -844,18 +847,18 @@ mod tests {
         dag.node("B3", ());
         dag.node("C1", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("A3", "R");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("A3", "R");
 
-        dag.dependency("B1", "A1");
-        dag.dependency("B2", "A1");
-        dag.dependency("B3", "A2");
-        dag.dependency("B3", "A3");
+        dag.edge("B1", "A1");
+        dag.edge("B2", "A1");
+        dag.edge("B3", "A2");
+        dag.edge("B3", "A3");
 
-        dag.dependency("C1", "B1");
-        dag.dependency("C1", "B2");
-        dag.dependency("C1", "B3");
+        dag.edge("C1", "B1");
+        dag.edge("C1", "B2");
+        dag.edge("C1", "B3");
 
         let acc = dag.fold(&["R"], Vec::new(), |mut acc, key, _| {
             acc.push(*key);
@@ -877,18 +880,18 @@ mod tests {
         dag.node("C2", ());
         dag.node("C3", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "A1");
-        dag.dependency("A3", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "A1");
+        dag.edge("A3", "A2");
 
-        dag.dependency("B1", "R");
+        dag.edge("B1", "R");
 
-        dag.dependency("C1", "B1");
-        dag.dependency("C1", "A3");
-        dag.dependency("C2", "B1");
-        dag.dependency("C2", "A3");
-        dag.dependency("C3", "B1");
-        dag.dependency("C3", "A3");
+        dag.edge("C1", "B1");
+        dag.edge("C1", "A3");
+        dag.edge("C2", "B1");
+        dag.edge("C2", "A3");
+        dag.edge("C3", "B1");
+        dag.edge("C3", "A3");
 
         let acc = dag.fold(&["R"], Vec::new(), |mut acc, key, _| {
             acc.push(*key);
@@ -908,10 +911,10 @@ mod tests {
         dag.node("A2", ());
         dag.node("B", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("B", "A1");
-        dag.dependency("B", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("B", "A1");
+        dag.edge("B", "A2");
 
         let acc = dag.fold(&["R"], Vec::new(), |mut acc, key, _| {
             acc.push(*key);
@@ -931,8 +934,8 @@ mod tests {
         dag.node("A1", ());
         dag.node("A2", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
 
         let acc = dag.fold(&["A1", "A2"], Vec::new(), |mut acc, key, _| {
             acc.push(*key);
@@ -952,15 +955,15 @@ mod tests {
         dag.node("C1", ());
         dag.node("D1", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("B1", "A1");
-        dag.dependency("C1", "B1");
-        dag.dependency("D1", "C1");
-        dag.dependency("D1", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("B1", "A1");
+        dag.edge("C1", "B1");
+        dag.edge("D1", "C1");
+        dag.edge("D1", "A2");
 
         let a1 = dag.get(&"A1").unwrap();
-        assert_eq!(dag.descendants_of(a1), vec!["B1", "C1", "D1"]);
+        assert_eq!(dag.reached_by(a1), vec!["B1", "C1", "D1"]);
 
         let acc = dag.fold(&["R"], Vec::new(), |mut acc, key, _| {
             if *key == "A1" {
@@ -995,35 +998,35 @@ mod tests {
         dag.node("C1", ());
         dag.node("D1", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("A3", "A2");
-        dag.dependency("B1", "A1");
-        dag.dependency("B1", "A2");
-        dag.dependency("C1", "B1");
-        dag.dependency("C1", "A3");
-        dag.dependency("D1", "C1");
-        dag.dependency("D1", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("A3", "A2");
+        dag.edge("B1", "A1");
+        dag.edge("B1", "A2");
+        dag.edge("C1", "B1");
+        dag.edge("C1", "A3");
+        dag.edge("D1", "C1");
+        dag.edge("D1", "A2");
 
         dag.remove(&"C1");
         assert!(dag.get(&"C1").is_none());
         assert!(dag.get(&"D1").is_none());
-        assert!(!dag.tips.contains(&"D1"));
-        assert_eq!(dag.tips.iter().collect::<Vec<_>>(), vec![&"A3", &"B1"]);
+        assert!(!dag.sources.contains(&"D1"));
+        assert_eq!(dag.sources.iter().collect::<Vec<_>>(), vec![&"A3", &"B1"]);
 
         dag.remove(&"A3");
-        assert_eq!(dag.tips.iter().collect::<Vec<_>>(), vec![&"B1"]);
+        assert_eq!(dag.sources.iter().collect::<Vec<_>>(), vec![&"B1"]);
 
         dag.remove(&"A1");
         assert!(dag.get(&"A1").is_none());
         assert!(dag.get(&"B1").is_none());
         assert!(dag.get(&"A2").is_some());
-        assert_eq!(dag.tips.iter().collect::<Vec<_>>(), vec![&"A2"]);
+        assert_eq!(dag.sources.iter().collect::<Vec<_>>(), vec![&"A2"]);
 
         dag.remove(&"R");
         assert!(dag.is_empty());
-        assert!(dag.tips.is_empty());
-        assert!(dag.roots.is_empty());
+        assert!(dag.sources.is_empty());
+        assert!(dag.sinks.is_empty());
     }
 
     #[test]
@@ -1037,15 +1040,15 @@ mod tests {
         dag.node("C1", ());
         dag.node("D1", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("B1", "A1");
-        dag.dependency("C1", "B1");
-        dag.dependency("D1", "C1");
-        dag.dependency("D1", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("B1", "A1");
+        dag.edge("C1", "B1");
+        dag.edge("D1", "C1");
+        dag.edge("D1", "A2");
 
         let a1 = dag.get(&"A1").unwrap();
-        assert_eq!(dag.descendants_of(a1), vec!["B1", "C1", "D1"]);
+        assert_eq!(dag.reached_by(a1), vec!["B1", "C1", "D1"]);
 
         dag.prune(vec!["R"], |key, _, _| {
             if key == &"B1" {
@@ -1058,7 +1061,7 @@ mod tests {
     }
 
     #[test]
-    fn siblings() {
+    fn incomparable_nodes() {
         let mut dag = Dag::new();
 
         dag.node("R", ());
@@ -1071,37 +1074,37 @@ mod tests {
         dag.node("C2", ());
         dag.node("C3", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "A1");
-        dag.dependency("A3", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "A1");
+        dag.edge("A3", "A2");
 
-        dag.dependency("B1", "A2");
+        dag.edge("B1", "A2");
 
-        dag.dependency("C1", "R");
-        dag.dependency("C2", "C1");
-        dag.dependency("C3", "C2");
+        dag.edge("C1", "R");
+        dag.edge("C2", "C1");
+        dag.edge("C3", "C2");
 
-        dag.dependency("A4", "B1");
-        dag.dependency("A4", "C3");
-        dag.dependency("A4", "A3");
+        dag.edge("A4", "B1");
+        dag.edge("A4", "C3");
+        dag.edge("A4", "A3");
 
-        let siblings = |key| {
-            dag.siblings_of(key, &dag[&key])
+        let incomparable = |key| {
+            dag.incomparable_with(key, &dag[&key])
                 .map(|(k, _)| *k)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(siblings("A3"), ["B1", "C1", "C2", "C3"]);
-        assert!(siblings("A4").is_empty());
-        assert_eq!(siblings("C1"), ["A1", "A2", "A3", "B1"]);
-        assert_eq!(siblings("C2"), ["A1", "A2", "A3", "B1"]);
-        assert_eq!(siblings("B1"), ["A3", "C1", "C2", "C3"]);
-        assert!(siblings("R").is_empty());
+        assert_eq!(incomparable("A3"), ["B1", "C1", "C2", "C3"]);
+        assert!(incomparable("A4").is_empty());
+        assert_eq!(incomparable("C1"), ["A1", "A2", "A3", "B1"]);
+        assert_eq!(incomparable("C2"), ["A1", "A2", "A3", "B1"]);
+        assert_eq!(incomparable("B1"), ["A3", "C1", "C2", "C3"]);
+        assert!(incomparable("R").is_empty());
     }
 
-    /// Traversing the ancestors and descendants of every node would make
-    /// pruning quadratic in the length of the history.
+    /// Walking both directions from every node would make pruning
+    /// quadratic in the length of the history.
     #[test]
-    fn prune_without_siblings_is_not_quadratic() {
+    fn prune_without_enumerating_incomparable_nodes_is_not_quadratic() {
         use std::cell::Cell;
 
         thread_local!(static COMPARISONS: Cell<usize> = const { Cell::new(0) });
@@ -1124,10 +1127,10 @@ mod tests {
 
         const LEN: usize = 1_000;
 
-        let mut dag = Dag::root(Key(0), ());
+        let mut dag = Dag::singleton(Key(0), ());
         for i in 1..LEN {
             dag.node(Key(i), ());
-            dag.dependency(Key(i), Key(i - 1));
+            dag.edge(Key(i), Key(i - 1));
         }
 
         COMPARISONS.set(0);
@@ -1155,18 +1158,18 @@ mod tests {
         dag.node("C2", ());
         dag.node("C3", ());
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "A1");
-        dag.dependency("A3", "A2");
+        dag.edge("A1", "R");
+        dag.edge("A2", "A1");
+        dag.edge("A3", "A2");
 
-        dag.dependency("B1", "R");
+        dag.edge("B1", "R");
 
-        dag.dependency("C1", "B1");
-        dag.dependency("C1", "A3");
-        dag.dependency("C2", "B1");
-        dag.dependency("C2", "A3");
-        dag.dependency("C3", "B1");
-        dag.dependency("C3", "A3");
+        dag.edge("C1", "B1");
+        dag.edge("C1", "A3");
+        dag.edge("C2", "B1");
+        dag.edge("C2", "A3");
+        dag.edge("C3", "B1");
+        dag.edge("C3", "A3");
 
         let mut order = VecDeque::new();
 
@@ -1190,18 +1193,18 @@ mod tests {
         dag.node("B3", 3);
         dag.node("C1", 1);
 
-        dag.dependency("A1", "R");
-        dag.dependency("A2", "R");
-        dag.dependency("A3", "R");
+        dag.edge("A1", "R");
+        dag.edge("A2", "R");
+        dag.edge("A3", "R");
 
-        dag.dependency("B1", "A1");
-        dag.dependency("B2", "A1");
-        dag.dependency("B3", "A2");
-        dag.dependency("B3", "A3");
+        dag.edge("B1", "A1");
+        dag.edge("B2", "A1");
+        dag.edge("B3", "A2");
+        dag.edge("B3", "A3");
 
-        dag.dependency("C1", "B1");
-        dag.dependency("C1", "B2");
-        dag.dependency("C1", "B3");
+        dag.edge("C1", "B1");
+        dag.edge("C1", "B2");
+        dag.edge("C1", "B3");
 
         let mut order = Vec::new();
         dag.prune_by(
@@ -1247,8 +1250,8 @@ mod tests {
         dag.node("888eb19", 100);
         dag.node("f10f66a", 999);
 
-        dag.dependency("888eb19", "R");
-        dag.dependency("f10f66a", "R");
+        dag.edge("888eb19", "R");
+        dag.edge("f10f66a", "R");
 
         let mut order = Vec::new();
         dag.prune(vec!["888eb19", "f10f66a"], |key, _, _| {
@@ -1288,10 +1291,10 @@ mod tests {
 
         dag.node(0, ());
         dag.node(1, ());
-        dag.dependency(0, 1);
+        dag.edge(0, 1);
         dag.node(2, ());
-        dag.dependency(2, 1);
-        dag.dependency(2, 0);
+        dag.edge(2, 1);
+        dag.edge(2, 0);
         dag.node(3, ());
 
         for i in 0..4 {
