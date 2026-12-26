@@ -99,6 +99,9 @@ pub trait Evaluate<R>: Sized {
     fn init(entry: &Entry, store: &R) -> Result<Self, Self::Error>;
 
     /// Apply a history entry to the evaluated state.
+    ///
+    /// During replay, `concurrent` yields the other entries still in the graph
+    /// that are neither ancestors nor descendants of `entry`.
     fn apply<'a, I: Iterator<Item = (&'a Oid, &'a Entry)>>(
         &mut self,
         entry: &Entry,

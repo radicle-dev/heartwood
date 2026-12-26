@@ -370,7 +370,7 @@ impl ChangeGraph {
 
         self.graph.prune_by(
             children,
-            |id, entry, siblings| {
+            |id, entry, concurrent| {
                 // Every COB parent must have been applied before the entry.
                 if !entry.parents.iter().all(|p| history.contains(p)) {
                     log::debug!("Entry {} has a parent that was not applied.", entry.id);
@@ -382,7 +382,8 @@ impl ChangeGraph {
                     return ControlFlow::Break(());
                 }
                 // Apply the entry to the state, and if there is an error, prune that branch.
-                if let Err(err) = object.apply(entry, siblings.map(|(k, n)| (k, n.value())), store)
+                if let Err(err) =
+                    object.apply(entry, concurrent.map(|(k, n)| (k, n.value())), store)
                 {
                     log::debug!("Application of entry {} returned error: {err}", entry.id);
                     return ControlFlow::Break(());
