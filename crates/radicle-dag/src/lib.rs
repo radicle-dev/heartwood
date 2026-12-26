@@ -187,6 +187,8 @@ impl<K, V> Deref for Node<K, V> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dag<K, V> {
     graph: BTreeMap<K, Box<Node<K, V>>>,
+    // Count each edge at its origin, including during merges and pruning.
+    edges: usize,
     sources: Neighbors<K>,
     sinks: Neighbors<K>,
 }
@@ -197,6 +199,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     pub fn new() -> Self {
         Self {
             graph: BTreeMap::new(),
+            edges: 0,
             sources: Neighbors::new(),
             sinks: Neighbors::new(),
         }
@@ -221,19 +224,37 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         self.graph.len()
     }
 
+    /// Return the number of edges in the graph.
+    #[must_use]
+    pub fn edge_count(&self) -> usize {
+        self.edges
+    }
+
+    /// Whether the entire DAG is a single directed path.
+    #[must_use]
+    pub fn is_path(&self) -> bool {
+        let sources = self.sources.len();
+        let sinks = self.sinks.len();
+        let edges = self.edges;
+        let nodes = self.len();
+        sources == 1 && sinks == 1 && edges == nodes - 1
+    }
+
     /// Add a node to the graph.
     pub fn node(&mut self, key: K, value: V) -> Option<Node<K, V>> {
         self.sources.insert(key);
         self.sinks.insert(key);
-        self.graph
-            .insert(key, Box::new(Node::new(value)))
-            .map(|node| *node)
+        let old = self.graph.insert(key, Box::new(Node::new(value)))?;
+        self.edges -= old.outgoing.len();
+        Some(*old)
     }
 
     /// Add the directed edge `from -> to`.
     pub fn edge(&mut self, from: K, to: K) {
         if let Some(node) = self.graph.get_mut(&from) {
-            node.outgoing.insert(to);
+            if node.outgoing.insert(to) {
+                self.edges += 1;
+            }
             self.sinks.remove(&from);
         }
         if let Some(node) = self.graph.get_mut(&to) {
@@ -446,6 +467,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
     fn remove_node(&mut self, key: &K) -> Option<Node<K, V>> {
         let node = *self.graph.remove(key)?;
+        self.edges -= node.outgoing.len();
         self.sources.remove(key);
         self.sinks.remove(key);
 
@@ -654,6 +676,37 @@ mod tests {
     }
 
     #[test]
+    fn path_after_pruning() {
+        let mut dag = Dag::new();
+        assert!(!dag.is_path());
+        dag.node(0, ());
+        assert!(dag.is_path());
+        dag.node(1, ());
+        assert!(!dag.is_path());
+        dag.edge(1, 0);
+        dag.edge(1, 0);
+        assert_eq!(dag.edge_count(), 1);
+        assert!(dag.is_path());
+
+        dag.node(2, ());
+        dag.edge(2, 0);
+        assert!(!dag.is_path());
+        dag.node(3, ());
+        dag.edge(3, 1);
+        dag.edge(3, 2);
+        dag.edge(3, 1);
+        assert_eq!(dag.edge_count(), 4);
+        assert!(!dag.is_path());
+
+        dag.remove(&1);
+        assert_eq!(dag.edge_count(), 1);
+        assert!(dag.is_path());
+        dag.remove(&0);
+        assert_eq!(dag.edge_count(), 0);
+        assert!(!dag.is_path());
+    }
+
+    #[test]
     fn edges() {
         let mut dag = Dag::new();
 
@@ -742,6 +795,7 @@ mod tests {
 
         a.merge(b);
 
+        assert_eq!(a.edge_count(), 4);
         assert!(a.get(&0).is_some());
         assert!(a.get(&1).is_some());
         assert!(a.get(&2).is_some());
