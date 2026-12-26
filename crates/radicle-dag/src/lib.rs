@@ -3,7 +3,7 @@
 use std::{
     borrow::Borrow,
     cmp::Ordering,
-    collections::{BTreeMap, BTreeSet, VecDeque, btree_set},
+    collections::{BTreeMap, BTreeSet, VecDeque, btree_map, btree_set},
     fmt,
     fmt::Write,
     iter,
@@ -193,6 +193,53 @@ pub struct Dag<K, V> {
     sinks: Neighbors<K>,
 }
 
+/// Nodes incomparable with the current node during [`Dag::prune_by`],
+/// in ascending key order.
+///
+/// On a path this iterator is empty. Otherwise, the first call to
+/// [`Iterator::next`] computes reachability in both directions from the
+/// current node.
+pub struct Incomparable<'a, K, V> {
+    /// The current node and its graph, held until the first call to `next`.
+    pending_reachability: Option<Reachability<'a, K, V>>,
+    comparable: BTreeSet<K>,
+    nodes: btree_map::Iter<'a, K, Box<Node<K, V>>>,
+}
+
+struct Reachability<'a, K, V> {
+    dag: &'a Dag<K, V>,
+    key: K,
+    current: &'a Node<K, V>,
+}
+
+impl<K, V> Incomparable<'_, K, V> {
+    fn empty() -> Self {
+        Self {
+            pending_reachability: None,
+            comparable: BTreeSet::new(),
+            nodes: btree_map::Iter::default(),
+        }
+    }
+}
+
+impl<'a, K: Ord + Copy, V> Iterator for Incomparable<'a, K, V> {
+    type Item = (&'a K, &'a Node<K, V>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(Reachability { dag, key, current }) = self.pending_reachability.take() {
+            self.comparable.insert(key);
+            let mut pending = Vec::new();
+            dag.collect_reachable(current, |n| &n.outgoing, &mut self.comparable, &mut pending);
+            dag.collect_reachable(current, |n| &n.incoming, &mut self.comparable, &mut pending);
+            if self.comparable.len() != dag.len() {
+                self.nodes = dag.graph.iter();
+            }
+        }
+        self.nodes
+            .find_map(|(k, node)| (!self.comparable.contains(k)).then_some((k, node.as_ref())))
+    }
+}
+
 impl<K: Ord + Copy, V> Dag<K, V> {
     /// Create a new empty DAG.
     #[must_use]
@@ -353,11 +400,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     #[cfg(test)]
     fn prune<F>(&mut self, roots: Vec<K>, filter: F)
     where
-        F: for<'r> FnMut(
-            &'r K,
-            &'r Node<K, V>,
-            Box<dyn Iterator<Item = (&'r K, &'r Node<K, V>)> + 'r>,
-        ) -> ControlFlow<()>,
+        F: for<'r> FnMut(&'r K, &'r Node<K, V>, Incomparable<'r, K, V>) -> ControlFlow<()>,
     {
         self.prune_by(roots, filter, |(k1, _), (k2, _)| k1.cmp(k2))
     }
@@ -374,11 +417,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     /// return [`ControlFlow::Break`].
     pub fn prune_by<F, P>(&mut self, mut roots: Vec<K>, mut filter: F, ordering: P)
     where
-        F: for<'r> FnMut(
-            &'r K,
-            &'r Node<K, V>,
-            Box<dyn Iterator<Item = (&'r K, &'r Node<K, V>)> + 'r>,
-        ) -> ControlFlow<()>,
+        F: for<'r> FnMut(&'r K, &'r Node<K, V>, Incomparable<'r, K, V>) -> ControlFlow<()>,
         P: Fn((&K, &V), (&K, &V)) -> Ordering,
     {
         let mut visited = BTreeSet::new();
@@ -392,9 +431,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
         for next in result {
             if let Some(node) = self.get(&next) {
-                let incomparable = self.incomparable_with(next, node);
-
-                match filter(&next, node, Box::new(incomparable)) {
+                match filter(&next, node, self.incomparable_with(next, node)) {
                     ControlFlow::Continue(()) => {}
                     ControlFlow::Break(()) => {
                         // Also remove every node that can reach this one.
@@ -511,27 +548,15 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     }
 
     /// Lazily yield the nodes incomparable with this node under reachability.
-    fn incomparable_with<'a>(
-        &'a self,
-        key: K,
-        node: &'a Node<K, V>,
-    ) -> impl Iterator<Item = (&'a K, &'a Node<K, V>)> {
-        iter::once_with(move || {
-            let mut comparable = BTreeSet::from([key]);
-            let mut pending = Vec::new();
-            self.collect_reachable(node, |n| &n.outgoing, &mut comparable, &mut pending);
-            self.collect_reachable(node, |n| &n.incoming, &mut comparable, &mut pending);
-
-            let nodes = if comparable.len() == self.len() {
-                Default::default()
-            } else {
-                self.graph.iter()
-            };
-            nodes.filter_map(move |(k, node)| {
-                (!comparable.contains(k)).then_some((k, node.as_ref()))
-            })
-        })
-        .flatten()
+    fn incomparable_with<'a>(&'a self, key: K, current: &'a Node<K, V>) -> Incomparable<'a, K, V> {
+        Incomparable {
+            pending_reachability: (!self.is_path()).then_some(Reachability {
+                dag: self,
+                key,
+                current,
+            }),
+            ..Incomparable::empty()
+        }
     }
 
     fn visit(&self, key: &K, visited: &mut BTreeSet<K>, order: &mut VecDeque<K>) {
@@ -1148,7 +1173,7 @@ mod tests {
     /// Walking both directions from every node would make pruning
     /// quadratic in the length of the history.
     #[test]
-    fn prune_without_enumerating_incomparable_nodes_is_not_quadratic() {
+    fn prune_avoids_quadratic_reachability_walks() {
         use std::cell::Cell;
 
         thread_local!(static COMPARISONS: Cell<usize> = const { Cell::new(0) });
@@ -1176,6 +1201,33 @@ mod tests {
             dag.node(Key(i), ());
             dag.edge(Key(i), Key(i - 1));
         }
+
+        // A direct query on a path needs no key comparisons.
+        let key = Key(LEN / 2);
+        let node = &dag[&key];
+        COMPARISONS.set(0);
+        assert!(dag.incomparable_with(key, node).next().is_none());
+        assert_eq!(COMPARISONS.get(), 0);
+
+        // Even when the caller asks for incomparable nodes, a path has none.
+        COMPARISONS.set(0);
+        dag.prune(vec![Key(0)], |_, _, mut incomparable| {
+            assert!(incomparable.next().is_none());
+            ControlFlow::Continue(())
+        });
+        assert!(COMPARISONS.get() < LEN * LEN);
+
+        // Off the fast path, ignoring the iterator must still be cheap.
+        dag.node(Key(LEN), ());
+        assert!(!dag.is_path());
+        let node = &dag[&key];
+        COMPARISONS.set(0);
+        let mut incomparable = dag.incomparable_with(key, node);
+        assert_eq!(COMPARISONS.get(), 0);
+        assert_eq!(incomparable.next().map(|(k, _)| *k), Some(Key(LEN)));
+        COMPARISONS.set(0);
+        assert!(incomparable.next().is_none());
+        assert_eq!(COMPARISONS.get(), 0);
 
         COMPARISONS.set(0);
         let mut visited = 0;
