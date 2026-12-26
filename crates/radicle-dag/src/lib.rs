@@ -271,6 +271,11 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         self.graph.len()
     }
 
+    /// Iterate over all node keys in ascending key order.
+    pub fn keys(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.graph.keys()
+    }
+
     /// Return the number of edges in the graph.
     #[must_use]
     pub fn edge_count(&self) -> usize {
@@ -385,7 +390,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     {
         let mut order = VecDeque::new(); // Stores the reverse topological order.
         let mut visited = BTreeSet::new(); // Nodes that have been visited.
-        let mut keys = self.graph.keys().collect::<Vec<_>>();
+        let mut keys = self.keys().collect::<Vec<_>>();
 
         // The `visit` function builds the list in reverse order, so we counter-act
         // that here.
