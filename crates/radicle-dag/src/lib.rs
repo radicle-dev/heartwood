@@ -350,16 +350,8 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         order
     }
 
-    /// Fold over the graph in reverse topological order, pruning branches along the way.
-    /// This is a depth-first traversal.
-    ///
-    /// The filter receives a lazy iterator over the remaining nodes incomparable
-    /// with the current node. Neither node can reach the other by a directed path.
-    ///
-    /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
-    /// filter function. To stop traversal of a branch and prune it,
-    /// return [`ControlFlow::Break`].
-    pub fn prune<F>(&mut self, roots: Vec<K>, filter: F)
+    #[cfg(test)]
+    fn prune<F>(&mut self, roots: Vec<K>, filter: F)
     where
         F: for<'r> FnMut(
             &'r K,
@@ -370,8 +362,12 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         self.prune_by(roots, filter, |(k1, _), (k2, _)| k1.cmp(k2))
     }
 
-    /// Like [`Self::prune`], using `ordering` to sort the starting nodes and
-    /// each node's incoming neighbors during traversal.
+    /// Fold over the graph in reverse topological order, pruning branches along the way.
+    /// This depth-first traversal uses `ordering` to sort the starting nodes
+    /// and each node's incoming neighbors.
+    ///
+    /// The filter receives a lazy iterator over the remaining nodes incomparable
+    /// with the current node. Neither node can reach the other by a directed path.
     ///
     /// To continue traversing a branch, return [`ControlFlow::Continue`] from the
     /// filter function. To stop traversal of a branch and prune it,
