@@ -13,14 +13,10 @@ use std::{
 /// A node in the graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node<K, V> {
-    /// The node key.
-    pub key: K,
-    /// The node value, stored by the user.
-    pub value: V,
-    /// Nodes depended on.
-    pub dependencies: BTreeSet<K>,
-    /// Nodes depending on this node.
-    pub dependents: BTreeSet<K>,
+    key: K,
+    value: V,
+    dependencies: BTreeSet<K>,
+    dependents: BTreeSet<K>,
 }
 
 impl<K, V> Node<K, V> {
@@ -31,6 +27,28 @@ impl<K, V> Node<K, V> {
             dependencies: BTreeSet::new(),
             dependents: BTreeSet::new(),
         }
+    }
+
+    /// Borrow the value stored in this node.
+    #[must_use]
+    pub fn value(&self) -> &V {
+        &self.value
+    }
+
+    /// Consume the node and return its value.
+    #[must_use]
+    pub fn into_value(self) -> V {
+        self.value
+    }
+
+    /// Iterate over the keys of nodes this node depends on, in ascending order.
+    pub fn dependencies(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.dependencies.iter()
+    }
+
+    /// Iterate over the keys of nodes that depend on this node, in ascending order.
+    pub fn dependents(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.dependents.iter()
     }
 }
 
@@ -507,8 +525,8 @@ mod tests {
         dag.node(0, "rad");
         dag.node(1, "dar");
 
-        assert_eq!(dag[&0].value, "rad");
-        assert_eq!(dag[&1].value, "dar");
+        assert_eq!(*dag[&0].value(), "rad");
+        assert_eq!(*dag[&1].value(), "dar");
         assert!(dag.get(&2).is_none());
     }
 

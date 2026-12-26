@@ -69,7 +69,7 @@ impl History {
             .sorted_by(compare)
             .into_iter()
             .filter_map(|k| self.graph.get(&k))
-            .map(|node| &node.value)
+            .map(|node| node.value())
     }
 
     /// Extend this history with a new entry.
@@ -121,7 +121,7 @@ impl History {
     pub fn children_of(&self, id: &EntryId) -> Vec<EntryId> {
         self.graph
             .get(id)
-            .map(|n| n.dependents.iter().cloned().collect())
+            .map(|n| n.dependents().copied().collect())
             .unwrap_or_default()
     }
 }

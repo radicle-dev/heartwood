@@ -38,8 +38,8 @@ fn ancestors(graph: &Dag<Oid, Entry>, mut tips: Vec<Oid>) -> impl Iterator<Item 
             if visited.insert(id)
                 && let Some(node) = graph.get(&id)
             {
-                tips.extend(node.dependencies.iter().copied());
-                return Some(&node.value);
+                tips.extend(node.dependencies().copied());
+                return Some(node.value());
             }
         }
         None
@@ -364,10 +364,10 @@ impl ChangeGraph {
         // Then, traverse the graph starting from the root's dependents, building the
         // history DAG directly so only applied descendants of `root` form the history.
         let mut object =
-            T::init(&root.value, store).map_err(|e| EvaluateError::Init(Box::new(e)))?;
-        let children = Vec::from_iter(root.dependents.iter().cloned());
+            T::init(root.value(), store).map_err(|e| EvaluateError::Init(Box::new(e)))?;
+        let children = Vec::from_iter(root.dependents().copied());
         let manifest = root.manifest.clone();
-        let mut history = Dag::root(root.id, root.value.clone());
+        let mut history = Dag::root(root.id, root.value().clone());
 
         self.graph.prune_by(
             children,
@@ -383,12 +383,13 @@ impl ChangeGraph {
                     return ControlFlow::Break(());
                 }
                 // Apply the entry to the state, and if there is an error, prune that branch.
-                if let Err(err) = object.apply(entry, siblings.map(|(k, n)| (k, &n.value)), store) {
+                if let Err(err) = object.apply(entry, siblings.map(|(k, n)| (k, n.value())), store)
+                {
                     log::debug!("Application of entry {} returned error: {err}", entry.id);
                     return ControlFlow::Break(());
                 }
-                history.node(*id, entry.value.clone());
-                for parent in &entry.dependencies {
+                history.node(*id, entry.value().clone());
+                for parent in entry.dependencies() {
                     history.dependency(*id, *parent);
                 }
                 ControlFlow::Continue(())
