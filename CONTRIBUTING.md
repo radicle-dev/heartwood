@@ -238,6 +238,17 @@ In general, we try not to add external dependencies unless it's necessary.
 Dependencies increase counter-party risk, build-time, attack surface, and
 make code harder to audit.
 
+#### Rust
+
+The policy for increasing the Minimum Supported Rust Version (MSRV; see also
+[The Cargo Book, Cargo Reference, Rust Version][cargo-rust]) for crates in
+this workspace is:
+
+The MSRV must be a stable version that was released at least 365 days ago.
+
+We treat increases of MSRV as a minor incompatibility (see also
+[The Cargo Book, SemVer Compatibility][cargo-semver-msrv]).
+
 ### Documentation
 
 Public types and functions should be documented. Modules *may* be documented,
@@ -391,3 +402,6 @@ _NOTE: It is suggested you do not use `source_env .envrc.sample` in your `.envrc
 
 [1]: http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html
 [kernel-coding-assistants]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Documentation/process/coding-assistants.rst?id=816d9992d9ed434ec52cfbd63080d518e535a41b#n59
+
+[cargo-rust]: https://doc.rust-lang.org/cargo/reference/rust-version.html
+[cargo-semver-msrv]: https://doc.rust-lang.org/cargo/reference/semver.html#env-new-rust
