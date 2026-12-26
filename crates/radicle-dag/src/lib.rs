@@ -13,16 +13,14 @@ use std::{
 /// A node in the graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node<K, V> {
-    key: K,
     value: V,
     dependencies: BTreeSet<K>,
     dependents: BTreeSet<K>,
 }
 
 impl<K, V> Node<K, V> {
-    fn new(key: K, value: V) -> Self {
+    fn new(value: V) -> Self {
         Self {
-            key,
             value,
             dependencies: BTreeSet::new(),
             dependents: BTreeSet::new(),
@@ -88,7 +86,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     /// Create a DAG with a root node.
     pub fn root(key: K, value: V) -> Self {
         Self {
-            graph: BTreeMap::from_iter([(key, Node::new(key, value))]),
+            graph: BTreeMap::from_iter([(key, Node::new(value))]),
             tips: BTreeSet::from_iter([key]),
             roots: BTreeSet::from_iter([key]),
         }
@@ -113,7 +111,6 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         self.graph.insert(
             key,
             Node {
-                key,
                 value,
                 dependencies: BTreeSet::new(),
                 dependents: BTreeSet::new(),
@@ -141,6 +138,12 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     /// Get a node.
     pub fn get(&self, key: &K) -> Option<&Node<K, V>> {
         self.graph.get(key)
+    }
+
+    fn get_key_value(&self, key: &K) -> Option<(&K, &V)> {
+        self.graph
+            .get_key_value(key)
+            .map(|(k, node)| (k, &node.value))
     }
 
     /// Check whether there is a dependency between two nodes.
@@ -253,11 +256,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         let mut visited = BTreeSet::new();
         let mut result = VecDeque::new();
 
-        roots.sort_by(|x, y| {
-            option_cmp(self.get(x), self.get(y), |x, y| {
-                ordering((&x.key, &x.value), (&y.key, &y.value))
-            })
-        });
+        roots.sort_by(|x, y| option_cmp(self.get_key_value(x), self.get_key_value(y), &ordering));
 
         for root in roots.iter().rev() {
             self.visit_by(root, &mut visited, &mut result, &ordering);
@@ -265,10 +264,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
 
         for next in result {
             if let Some(node) = self.graph.get(&next) {
-                let siblings = self
-                    .siblings_of(node)
-                    .filter_map(|k| self.graph.get(k))
-                    .map(|node| (&node.key, node));
+                let siblings = self.siblings_of(next, node);
 
                 match filter(&next, node, Box::new(siblings)) {
                     ControlFlow::Continue(()) => {}
@@ -398,13 +394,19 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     }
 
     /// Get the nodes that are neither an ancestor nor a descendant of the given node.
-    fn siblings_of<'a>(&'a self, node: &'a Node<K, V>) -> impl Iterator<Item = &'a K> {
+    fn siblings_of<'a>(
+        &'a self,
+        key: K,
+        node: &'a Node<K, V>,
+    ) -> impl Iterator<Item = (&'a K, &'a Node<K, V>)> {
         iter::once_with(move || {
-            let mut related = BTreeSet::from([node.key]);
+            let mut related = BTreeSet::from([key]);
             related.extend(self.ancestors_of(node));
             related.extend(self.descendants_of(node));
 
-            self.graph.keys().filter(move |k| !related.contains(k))
+            self.graph
+                .iter()
+                .filter_map(move |(k, node)| (!related.contains(k)).then_some((k, node)))
         })
         .flatten()
     }
@@ -435,9 +437,10 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                     }
                     stack.push(Step::Finish(key));
                     if let Some(node) = self.graph.get(&key) {
-                        dependents.extend(node.dependents.iter().filter_map(|k| self.get(k)));
-                        dependents.sort_by(|x, y| ordering((&x.key, &x.value), (&y.key, &y.value)));
-                        stack.extend(dependents.drain(..).map(|d| Step::Visit(d.key)));
+                        dependents
+                            .extend(node.dependents.iter().filter_map(|k| self.get_key_value(k)));
+                        dependents.sort_by(|&x, &y| ordering(x, y));
+                        stack.extend(dependents.drain(..).map(|(k, _)| Step::Visit(*k)));
                     }
                 }
                 Step::Finish(key) => order.push_front(key),
@@ -947,23 +950,17 @@ mod tests {
         dag.dependency("A4", "C3");
         dag.dependency("A4", "A3");
 
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"A3").unwrap()).copied().collect();
-        assert_eq!(siblings, vec!["B1", "C1", "C2", "C3"]);
-
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"A4").unwrap()).copied().collect();
-        assert_eq!(siblings, Vec::<&str>::new());
-
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"C1").unwrap()).copied().collect();
-        assert_eq!(siblings, vec!["A1", "A2", "A3", "B1"]);
-
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"C2").unwrap()).copied().collect();
-        assert_eq!(siblings, vec!["A1", "A2", "A3", "B1"]);
-
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"B1").unwrap()).copied().collect();
-        assert_eq!(siblings, vec!["A3", "C1", "C2", "C3"]);
-
-        let siblings: Vec<_> = dag.siblings_of(dag.get(&"R").unwrap()).copied().collect();
-        assert_eq!(siblings, Vec::<&str>::new());
+        let siblings = |key| {
+            dag.siblings_of(key, &dag[&key])
+                .map(|(k, _)| *k)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(siblings("A3"), ["B1", "C1", "C2", "C3"]);
+        assert!(siblings("A4").is_empty());
+        assert_eq!(siblings("C1"), ["A1", "A2", "A3", "B1"]);
+        assert_eq!(siblings("C2"), ["A1", "A2", "A3", "B1"]);
+        assert_eq!(siblings("B1"), ["A3", "C1", "C2", "C3"]);
+        assert!(siblings("R").is_empty());
     }
 
     /// Traversing the ancestors and descendants of every node would make
