@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
+use radicle_cob::info::Entries;
 use serde::Deserialize;
 
 use crate::cob::{Op, TypeName};
@@ -121,8 +121,8 @@ pub struct OpsIter<'a, A> {
     /// The walk can iterate over other COBs, e.g. an Identity COB, so this is
     /// used to filter for the correct type.
     typename: TypeName,
-    /// Entries pruned by reachability checks in the change graph.
-    pruned: BTreeSet<Oid>,
+    /// Entries already loaded and verified while checking reachability.
+    entries: Entries,
     /// Marker for the type of action that is associated with the Op
     action: PhantomData<A>,
 }
@@ -140,7 +140,7 @@ where
                 let entry = crate::git::Oid::from(commit.id());
                 // N.b. mark this commit as seen, so that it is not walked again
                 self.walk.inner.hide(commit.id()).ok();
-                if self.pruned.contains(&entry) {
+                if self.entries.pruned().contains(&entry) {
                     return self.next();
                 }
                 // Skip any Op that do not match the manifest
@@ -158,11 +158,11 @@ where
 }
 
 impl<'a, A> OpsIter<'a, A> {
-    pub(super) fn new(walk: WalkIter<'a>, typename: TypeName, pruned: BTreeSet<Oid>) -> Self {
+    pub(super) fn new(walk: WalkIter<'a>, typename: TypeName, entries: Entries) -> Self {
         Self {
             walk,
             typename,
-            pruned,
+            entries,
             action: PhantomData,
         }
     }
@@ -173,6 +173,14 @@ impl<'a, A> OpsIter<'a, A> {
     where
         A: for<'de> Deserialize<'de>,
     {
+        if let Some(verified) = self.entries.get(&entry) {
+            return Op::decode(verified)
+                .map(Some)
+                .map_err(|source| error::Ops::Load { source });
+        }
+
+        // The Git walk can also visit commits outside the change graph,
+        // including related objects and entries that failed to load.
         let manifest = Op::<A>::manifest_of(self.walk.repo, &entry)
             .map_err(|err| error::Ops::Manifest { source: err })?;
         if manifest.type_name == self.typename {

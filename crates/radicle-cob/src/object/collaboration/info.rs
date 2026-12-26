@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use oid::Oid;
 
+pub use crate::change_graph::Entries;
 use crate::{ObjectId, TypeName, change_graph::ChangeGraph};
 
 use super::{Loaded, error};
@@ -109,7 +110,6 @@ pub fn required_authors(
     ChangeGraph::required_authors(storage, typename, oid, refs, tips)
 }
 
-/// Entry IDs pruned for failing reachability on an object.
 /// Authors whose refs are missing from `refs` and whose changes are in the
 /// ancestry of the tip that `author` published. While there are any,
 /// [`crate::update`] refuses to update the object as `author` with
@@ -138,6 +138,7 @@ where
         .unwrap_or_default()
 }
 
+/// Entry IDs pruned for failing reachability on an object.
 pub fn pruned_entries<S>(
     storage: &S,
     refs: &crate::object::Objects,
@@ -152,5 +153,5 @@ where
             Signature = crypto::Signature,
         >,
 {
-    ChangeGraph::pruned_entries(storage, refs, typename, oid)
+    Entries::load(storage, refs, typename, oid).into_pruned()
 }

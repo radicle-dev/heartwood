@@ -30,6 +30,49 @@ pub(super) struct ChangeGraph {
     graph: Dag<Oid, Entry>,
 }
 
+/// Entries of one object after reachability checks, before evaluation.
+pub struct Entries {
+    graph: Dag<Oid, Entry>,
+    pruned: BTreeSet<Oid>,
+}
+
+impl Entries {
+    /// Load the object's entries once using the supplied snapshot of refs.
+    pub fn load<S>(storage: &S, refs: &object::Objects, typename: &TypeName, oid: &ObjectId) -> Self
+    where
+        S: change::Storage<
+                ObjectId = Oid,
+                Parent = Oid,
+                PublicKey = crypto::PublicKey,
+                Signature = crypto::Signature,
+            >,
+    {
+        let unpruned = ChangeGraph::load_unpruned(storage, refs, typename, oid);
+        let mut pruned = BTreeSet::from_iter(unpruned.graph.keys().copied());
+        let (graph, _) = unpruned.prune(typename, oid);
+        let graph = graph.map_or_else(Dag::new, |g| g.graph);
+        for id in graph.keys() {
+            pruned.remove(id);
+        }
+        Self { graph, pruned }
+    }
+
+    /// IDs removed by reachability checks, including transitive dependents.
+    #[must_use]
+    pub fn pruned(&self) -> &BTreeSet<Oid> {
+        &self.pruned
+    }
+
+    pub(crate) fn into_pruned(self) -> BTreeSet<Oid> {
+        self.pruned
+    }
+
+    /// Look up a loaded entry that survived pruning.
+    pub fn get(&self, id: &Oid) -> Option<&Entry> {
+        self.graph.get(id).map(dag::Node::value)
+    }
+}
+
 /// Walk the tips and their COB dependencies once, including all merge parents.
 fn ancestors(graph: &Dag<Oid, Entry>, mut tips: Vec<Oid>) -> impl Iterator<Item = &Entry> {
     let mut visited = BTreeSet::new();
@@ -423,31 +466,6 @@ impl ChangeGraph {
             .sources()
             .map(|(_, change)| *change.id())
             .collect()
-    }
-
-    pub(crate) fn pruned_entries<S>(
-        storage: &S,
-        refs: &object::Objects,
-        typename: &TypeName,
-        oid: &ObjectId,
-    ) -> BTreeSet<Oid>
-    where
-        S: change::Storage<
-                ObjectId = Oid,
-                Parent = Oid,
-                PublicKey = crypto::PublicKey,
-                Signature = crypto::Signature,
-            >,
-    {
-        let unpruned = Self::load_unpruned(storage, refs, typename, oid);
-        let mut all = BTreeSet::from_iter(unpruned.graph.keys().copied());
-        let (graph, _) = unpruned.prune(typename, oid);
-        if let Some(graph) = graph {
-            for id in graph.graph.keys() {
-                all.remove(id);
-            }
-        }
-        all
     }
 
     pub(crate) fn number_of_nodes(&self) -> usize {

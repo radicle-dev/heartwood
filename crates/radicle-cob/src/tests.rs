@@ -556,7 +556,12 @@ mod git {
 
         // Alice covers her own entries, but the second depends on Bob's.
         f.publish(object, second.id);
-        assert_eq!(pruned(), BTreeSet::from([first.id, second.id]));
+        let refs = f.storage.objects(&f.typename, &object).unwrap();
+        let entries = crate::info::Entries::load(&f.storage, &refs, &f.typename, &object);
+        assert_eq!(entries.pruned(), &BTreeSet::from([first.id, second.id]));
+        assert_eq!(entries.get(&root.id), Some(&root));
+        assert!(entries.get(&first.id).is_none());
+        assert!(entries.get(&second.id).is_none());
 
         f.publish_as(bob.public_key(), object, first.id);
         assert!(pruned().is_empty());

@@ -158,9 +158,16 @@ impl<A> Op<A> {
             object: id,
             source: Box::new(err),
         })?;
-        Op::try_from(&entry).map_err(|err| LoadError::Encoding {
-            object: id,
-            source: err,
+        Self::decode(&entry)
+    }
+
+    pub(super) fn decode(entry: &Entry) -> Result<Self, LoadError>
+    where
+        for<'de> A: serde::Deserialize<'de>,
+    {
+        Self::try_from(entry).map_err(|source| LoadError::Encoding {
+            object: entry.id,
+            source,
         })
     }
 }

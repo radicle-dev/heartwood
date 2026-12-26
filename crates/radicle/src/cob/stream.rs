@@ -4,9 +4,9 @@ mod iter;
 pub use iter::OpsIter;
 use iter::Walk;
 
-use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
+use radicle_cob::info::Entries;
 use serde::Deserialize;
 
 use crate::git;
@@ -114,7 +114,7 @@ impl<'a, A> Stream<'a, A> {
         }
     }
 
-    fn pruned(&self, tip: Option<Oid>) -> Result<BTreeSet<Oid>, error::Stream> {
+    fn entries(&self, tip: Option<Oid>) -> Result<Entries, error::Stream> {
         let oid = ObjectId::from(self.range.root);
         let glob = crate::storage::refs::cob(&self.typename, &oid);
         let mut refs = radicle_cob::object::Objects::default();
@@ -151,12 +151,7 @@ impl<'a, A> Stream<'a, A> {
                 target: radicle_cob::object::Commit { id: tip },
             });
         }
-        Ok(radicle_cob::info::pruned_entries(
-            self.repo,
-            &refs,
-            &self.typename,
-            &oid,
-        ))
+        Ok(Entries::load(self.repo, &refs, &self.typename, &oid))
     }
 }
 
@@ -175,48 +170,48 @@ where
     type Iter = OpsIter<'a, Self::Action>;
 
     fn all(&self) -> Result<Self::Iter, error::Stream> {
-        let pruned = self.pruned(None)?;
+        let entries = self.entries(None)?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
-            pruned,
+            entries,
         ))
     }
 
     fn since(&self, oid: Oid) -> Result<Self::Iter, error::Stream> {
-        let pruned = self.pruned(None)?;
+        let entries = self.entries(None)?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .since(oid)
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
-            pruned,
+            entries,
         ))
     }
 
     fn until(&self, oid: Oid) -> Result<Self::Iter, error::Stream> {
-        let pruned = self.pruned(Some(oid))?;
+        let entries = self.entries(Some(oid))?;
         Ok(OpsIter::new(
             Walk::from(self.range.clone())
                 .until(oid)
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
-            pruned,
+            entries,
         ))
     }
 
     fn range(&self, from: Oid, until: Oid) -> Result<Self::Iter, error::Stream> {
-        let pruned = self.pruned(Some(until))?;
+        let entries = self.entries(Some(until))?;
         Ok(OpsIter::new(
             Walk::new(from, until.into())
                 .iter(self.repo)
                 .map_err(error::Stream::new)?,
             self.typename.clone(),
-            pruned,
+            entries,
         ))
     }
 }
@@ -383,6 +378,40 @@ mod tests {
             from_until_s,
             "\nfrom_until: {from_until_s:?}\nfrom: {from_s:?}\nuntil: {until_s:?}"
         )
+    }
+
+    #[test]
+    fn verified_entries_are_decoded_during_iteration() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, _) = test::fixtures::repository(tmp.path());
+        let signer = SigningKey::mock(43);
+        let root = create_entry(&repo, &signer, NonEmpty::new(b"1".to_vec()), None);
+        let tip = create_entry(
+            &repo,
+            &signer,
+            NonEmpty::new(b"invalid".to_vec()),
+            Some(root.id),
+        );
+        let range = CobRange {
+            root: root.id,
+            until: tip.id.into(),
+        };
+        let stream = Stream::<u32>::new(&repo, range, typename());
+
+        // The root is a related commit, outside the tip's COB graph.
+        let entries = stream.entries(None).unwrap();
+        assert!(entries.get(&root.id).is_none());
+        assert_eq!(entries.get(&tip.id), Some(&tip));
+
+        let mut ops = stream.all().unwrap();
+        assert_eq!(ops.next().unwrap().unwrap().id, root.id);
+        assert!(matches!(
+            ops.next(),
+            Some(Err(error::Ops::Load {
+                source: cob::op::LoadError::Encoding { object, .. },
+            })) if object == tip.id
+        ));
+        assert!(ops.next().is_none());
     }
 
     #[test]
