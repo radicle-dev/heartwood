@@ -417,6 +417,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         let mut visited = BTreeSet::new();
         let mut result = VecDeque::new();
         let mut skip = BTreeSet::new();
+        let mut pending = Vec::new();
 
         assert!(
             roots.is_sorted_by(|a, b| a < b),
@@ -437,9 +438,7 @@ impl<K: Ord + Copy, V> Dag<K, V> {
                         acc = a;
                     }
                     ControlFlow::Break(a) => {
-                        // Skip every node that can reach this one.
-                        skip.extend(self.reached_by(node));
-
+                        self.collect_reachable(node, |n| &n.incoming, &mut skip, &mut pending);
                         acc = a;
                     }
                 }
@@ -478,48 +477,37 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         Some(node)
     }
 
-    /// Keys of nodes that reach `to` by a nonempty directed path.
-    fn reached_by(&self, to: &Node<K, V>) -> Vec<K> {
-        let mut visited = BTreeSet::new();
-        let mut stack = VecDeque::new();
-        let mut nodes = Vec::new();
-
-        stack.extend(to.incoming.iter());
-
-        while let Some(key) = stack.pop_front() {
-            if let Some(node) = self.get(&key)
-                && visited.insert(key)
-            {
-                nodes.push(key);
-
-                for &neighbour in &node.incoming {
-                    stack.push_back(neighbour);
-                }
-            }
-        }
-        nodes
+    /// Keys of nodes that reach `to` by a nonempty path, in key order.
+    #[cfg(test)]
+    pub fn reached_by(&self, to: &Node<K, V>) -> Vec<K> {
+        let mut keys = BTreeSet::new();
+        self.collect_reachable(to, |n| &n.incoming, &mut keys, &mut Vec::new());
+        keys.into_iter().collect()
     }
 
-    /// Keys of nodes that `from` reaches by a nonempty directed path.
-    fn reaches(&self, from: &Node<K, V>) -> Vec<K> {
-        let mut visited = BTreeSet::new();
-        let mut stack = VecDeque::new();
-        let mut nodes = Vec::new();
+    /// Keys of nodes that `from` reaches by a nonempty path, in key order.
+    #[cfg(test)]
+    pub fn reaches(&self, from: &Node<K, V>) -> Vec<K> {
+        let mut keys = BTreeSet::new();
+        self.collect_reachable(from, |n| &n.outgoing, &mut keys, &mut Vec::new());
+        keys.into_iter().collect()
+    }
 
-        stack.extend(from.outgoing.iter());
-
-        while let Some(key) = stack.pop_front() {
+    fn collect_reachable(
+        &self,
+        from: &Node<K, V>,
+        neighbors: impl Fn(&Node<K, V>) -> &Neighbors<K>,
+        visited: &mut BTreeSet<K>,
+        pending: &mut Vec<K>,
+    ) {
+        pending.extend(neighbors(from).iter().copied());
+        while let Some(key) = pending.pop() {
             if let Some(node) = self.get(&key)
                 && visited.insert(key)
             {
-                nodes.push(key);
-
-                for &neighbour in &node.outgoing {
-                    stack.push_back(neighbour);
-                }
+                pending.extend(neighbors(node).iter().copied());
             }
         }
-        nodes
     }
 
     /// Lazily yield the nodes incomparable with this node under reachability.
@@ -530,10 +518,16 @@ impl<K: Ord + Copy, V> Dag<K, V> {
     ) -> impl Iterator<Item = (&'a K, &'a Node<K, V>)> {
         iter::once_with(move || {
             let mut comparable = BTreeSet::from([key]);
-            comparable.extend(self.reaches(node));
-            comparable.extend(self.reached_by(node));
+            let mut pending = Vec::new();
+            self.collect_reachable(node, |n| &n.outgoing, &mut comparable, &mut pending);
+            self.collect_reachable(node, |n| &n.incoming, &mut comparable, &mut pending);
 
-            self.graph.iter().filter_map(move |(k, node)| {
+            let nodes = if comparable.len() == self.len() {
+                Default::default()
+            } else {
+                self.graph.iter()
+            };
+            nodes.filter_map(move |(k, node)| {
                 (!comparable.contains(k)).then_some((k, node.as_ref()))
             })
         })
