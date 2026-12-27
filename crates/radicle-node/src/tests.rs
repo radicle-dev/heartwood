@@ -22,6 +22,7 @@ use protocol::service::message::*;
 use protocol::service::*;
 use protocol::wire::Decode;
 use protocol::wire::Encode;
+use protocol::worker::FetchPurpose;
 use protocol::worker::fetch::FetchResult;
 use radicle::assert_matches;
 use radicle::cob;
@@ -785,6 +786,7 @@ fn reconcile_relayed_refs_when_announcer_connects() {
     let job = fetches.next().unwrap();
     assert_eq!(job.rid, rid);
     assert_eq!(job.remote, *cid.nid());
+    assert_eq!(job.purpose, FetchPurpose::Sync);
     let refs = job.refs_at.unwrap();
     assert_eq!(refs.len(), 2);
     assert!(refs.contains(&latest) && refs.contains(&other));
@@ -1946,6 +1948,154 @@ fn fetch_missing_inventory_on_schedule() {
     amy.outbox().for_each(drop);
     amy.elapse(service::SYNC_INTERVAL);
     assert!(amy.fetch_jobs().any(|job| job.rid == rid));
+}
+
+fn peer_with_incomplete_identity(
+    tmp: &tempfile::TempDir,
+    bob: &Peer<MockStorage>,
+    cid: &Peer<MockStorage>,
+) -> (Peer<Storage>, RepoId) {
+    use radicle::storage::WriteRepository as _;
+    use radicle::test::cob::{as_tree_only, publish};
+
+    let storage = Storage::open(tmp.path().join("storage"), fixtures::user()).unwrap();
+    let (rid, _, _, _) =
+        fixtures::project(tmp.path().join("repo"), &storage, bob.secret_key()).unwrap();
+    let mut amy = Peer::with_storage("amy", AMY, storage);
+    assert!(amy.inventory().contains(&rid));
+
+    // Cid carries Bob's tree-signed root, but Bob's own tip is missing.
+    let repo = amy.storage().repository(rid).unwrap();
+    let root = as_tree_only(&repo, bob.secret_key(), repo.identity_root().unwrap());
+    publish(
+        &repo,
+        cid.secret_key(),
+        &cob::identity::TYPENAME,
+        &root.into(),
+        root,
+    );
+    repo.set_identity_head_to(root).unwrap();
+    amy.restart();
+    assert!(!amy.inventory().contains(&rid));
+    (amy, rid)
+}
+
+#[test]
+fn queued_fetch_after_identity_repair_is_a_sync() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    let (mut amy, rid) = peer_with_incomplete_identity(&tmp, &bob, &cid);
+    amy.connect_to(&bob);
+    amy.connect_to(&cid);
+
+    // Even a user-initiated fetch can complete a pending repair.
+    let (first, _recv1) = Command::fetch(rid, *bob.nid(), DEFAULT_TIMEOUT, None);
+    let (second, _recv2) = Command::fetch(rid, *cid.nid(), DEFAULT_TIMEOUT, None);
+    amy.command(first);
+    amy.command(second);
+    let job = amy.fetch_jobs().next().unwrap();
+    assert_eq!(job.remote, *bob.nid());
+    assert_eq!(job.purpose, FetchPurpose::RepairIdentity);
+    assert!(amy.fetch_jobs().next().is_none());
+
+    let repo = amy.storage().repository(rid).unwrap();
+    let root = repo.identity_root().unwrap();
+    radicle::test::cob::publish(
+        &repo,
+        bob.secret_key(),
+        &cob::identity::TYPENAME,
+        &root.into(),
+        root,
+    );
+    amy.fetched(
+        rid,
+        *bob.nid(),
+        Ok(FetchResult::new(repo.identity_doc().unwrap())),
+    );
+    let job = amy.fetch_jobs().next().unwrap();
+    assert_eq!(job.remote, *cid.nid());
+    assert_eq!(job.purpose, FetchPurpose::Sync);
+}
+
+#[test]
+fn identity_repair_waits_for_an_idle_seed_and_limits_retries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    let (mut amy, rid) = peer_with_incomplete_identity(&tmp, &bob, &cid);
+
+    // A connected peer who never advertised this RID is not a candidate.
+    amy.connect_to(&bob);
+    amy.elapse(SYNC_INTERVAL);
+    assert!(amy.fetches().next().is_none());
+    let inventory = |peer: &Peer<MockStorage>| {
+        Message::inventory(
+            InventoryAnnouncement {
+                inventory: vec![rid].try_into().unwrap(),
+                timestamp: peer.local_time().into(),
+            },
+            peer.secret_key(),
+        )
+    };
+    amy.receive(*bob.nid(), inventory(&bob));
+    assert!(amy.fetches().next().is_none());
+
+    // Startup remembers the route even if Bob's next public inventory
+    // omits the repository, as it would for a private repository.
+    amy.restart();
+    amy.receive(
+        *bob.nid(),
+        Message::inventory(
+            InventoryAnnouncement {
+                inventory: Vec::<RepoId>::new().try_into().unwrap(),
+                timestamp: amy.local_time().into(),
+            },
+            bob.secret_key(),
+        ),
+    );
+    assert!(amy.database().routing().get(&rid).unwrap().is_empty());
+
+    let other = r#gen::<RepoId>(1);
+    let (cmd, _recv) = Command::fetch(other, *bob.nid(), DEFAULT_TIMEOUT, None);
+    amy.command(cmd);
+    assert_eq!(amy.fetches().next(), Some((other, *bob.nid())));
+    amy.elapse(SYNC_INTERVAL);
+    assert!(amy.fetches().next().is_none());
+    let failed = || {
+        Err(protocol::worker::FetchError::Io(
+            io::ErrorKind::ConnectionReset.into(),
+        ))
+    };
+    amy.fetched(other, *bob.nid(), failed());
+    assert!(amy.fetches().next().is_none());
+
+    amy.elapse(SYNC_INTERVAL);
+    let job = amy.fetch_jobs().next().unwrap();
+    assert_eq!((job.rid, job.remote), (rid, *bob.nid()));
+    assert_eq!(job.purpose, FetchPurpose::RepairIdentity);
+    assert!(job.refs_at.is_none());
+    amy.connect_to(&cid);
+    amy.receive(*cid.nid(), inventory(&cid));
+    amy.elapse(SYNC_INTERVAL);
+    assert!(amy.fetches().next().is_none());
+    amy.fetched(rid, *bob.nid(), failed());
+
+    // Try the new seed first, then stop after three attempts.
+    amy.elapse(SYNC_INTERVAL);
+    assert_eq!(amy.fetches().next(), Some((rid, *cid.nid())));
+    amy.fetched(rid, *cid.nid(), failed());
+    amy.elapse(SYNC_INTERVAL);
+    let (id, seed) = amy.fetches().next().unwrap();
+    assert_eq!(id, rid);
+    amy.fetched(rid, seed, failed());
+    amy.elapse(SYNC_INTERVAL);
+    assert!(amy.fetches().next().is_none());
+
+    amy.restart();
+    amy.unseed(&rid).unwrap();
+    amy.elapse(SYNC_INTERVAL);
+    assert!(amy.fetches().next().is_none());
 }
 
 #[test]

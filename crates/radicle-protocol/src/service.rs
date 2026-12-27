@@ -66,7 +66,7 @@ use crate::bounded::BoundedVec;
 use crate::service::filter::Filter;
 pub use crate::service::message::{Message, ZeroBytes};
 pub use crate::service::session::{QueuedFetch, Session};
-use crate::worker::{FetchError, FetchJob};
+use crate::worker::{FetchError, FetchJob, FetchPurpose};
 use radicle::node::events::{Event, Events};
 use radicle::node::{Config, NodeId};
 
@@ -87,6 +87,8 @@ pub const GOSSIP_INTERVAL: LocalDuration = LocalDuration::from_secs(6);
 pub const ANNOUNCE_INTERVAL: LocalDuration = LocalDuration::from_mins(60);
 /// How often to run the "sync" task.
 pub const SYNC_INTERVAL: LocalDuration = LocalDuration::from_secs(60);
+/// Limit automatic pulls per incomplete identity and startup.
+const MAX_REPAIR_ATTEMPTS: usize = 3;
 /// How often to run the "prune" task.
 pub const PRUNE_INTERVAL: LocalDuration = LocalDuration::from_mins(30);
 /// Duration to wait on an unresponsive peer before dropping its connection.
@@ -342,6 +344,14 @@ impl DeferredRefs {
     }
 }
 
+#[derive(Debug, Default)]
+struct IdentityRepair {
+    // Keep known sources across inventory updates. A private repository
+    // disappears from the routing table when its seed sends public inventory.
+    seeds: HashSet<NodeId>,
+    tried: Vec<NodeId>,
+}
+
 /// The node service.
 #[derive(Debug)]
 pub struct Service<D, S> {
@@ -370,6 +380,8 @@ pub struct Service<D, S> {
     node: NodeAnnouncement,
     /// Cached local inventory announcement.
     inventory: InventoryAnnouncement,
+    /// Identities that failed verification at startup and the seeds tried so far.
+    identity_repairs: HashMap<RepoId, IdentityRepair>,
     /// Source of entropy.
     rng: Rng,
     fetcher: FetcherService<command::Responder<FetchResult>>,
@@ -471,9 +483,27 @@ where
             .seeded_by(&nid)?
             .collect::<Result<HashMap<_, _>, _>>()?;
         let mut inventory = BTreeSet::new();
-        let mut private = BTreeSet::new();
+        let mut withdraw = BTreeSet::new();
 
-        for repo in self.storage.repositories()?.infos {
+        let storage::Repositories { infos, broken } = self.storage.repositories()?;
+        self.identity_repairs.clear();
+        for rid in broken {
+            // Withdraw any stale local route until we can verify visibility.
+            withdraw.insert(rid);
+            if self.policies.is_seeding(&rid)? {
+                let mut seeds = self.db.routing().get(&rid)?;
+                seeds.remove(&nid);
+                self.identity_repairs.insert(
+                    rid,
+                    IdentityRepair {
+                        seeds,
+                        tried: Vec::new(),
+                    },
+                );
+            }
+        }
+
+        for repo in infos {
             let repo = self.upgrade_sigrefs(repo)?;
             let rid = repo.rid;
 
@@ -486,7 +516,7 @@ where
             if repo.doc.is_public() {
                 inventory.insert(rid);
             } else {
-                private.insert(rid);
+                withdraw.insert(rid);
             }
             // If we have no owned refs for this repo, then there's nothing to announce.
             let Some(updated_at) = repo.synced_at else {
@@ -524,11 +554,10 @@ where
             .add_inventory(inventory.iter(), nid, time.into())?;
         self.inventory = gossip::inventory(self.timestamp(), inventory);
 
-        // Ensure that private repositories are not in our inventory. It's possible that
-        // a repository was public and then it was made private.
+        // A previously public repository may be private or unverifiable now.
         self.db
             .routing_mut()
-            .remove_inventories(private.iter(), &nid)?;
+            .remove_inventories(withdraw.iter(), &nid)?;
 
         // Set up subscription filter for seeded repos.
         self.filter = Filter::allowed_by(self.policies.seed_policies()?);
@@ -610,6 +639,7 @@ where
             secret_key,
             rng,
             inventory,
+            identity_repairs: HashMap::new(),
             node,
             clock,
             db,
@@ -665,6 +695,7 @@ where
         let updated = self.policies.unseed(id)?;
 
         if updated {
+            self.identity_repairs.remove(id);
             // Nb. This is potentially slow if we have lots of repos. We should probably
             // only re-compute the filter when we've unseeded a certain amount of repos
             // and the filter is really out of date.
@@ -814,6 +845,9 @@ where
 
             if let Err(e) = self.fetch_missing_repositories() {
                 warn!(target: "service", "Failed to fetch missing inventory: {e}");
+            }
+            if let Err(e) = self.repair_identities() {
+                warn!(target: "service", "Failed to schedule identity repair: {e}");
             }
             self.outbox.wakeup(SYNC_INTERVAL);
             self.last_sync = now;
@@ -1072,6 +1106,13 @@ where
                 refs,
                 config,
             } => {
+                // A previous fetch may have repaired the identity while this
+                // one was queued. Decide its purpose only when it starts.
+                let purpose = if self.identity_repairs.contains_key(&rid) {
+                    FetchPurpose::RepairIdentity
+                } else {
+                    FetchPurpose::Sync
+                };
                 let refs_at = match refs {
                     RefsToFetch::All => None,
                     RefsToFetch::Refs(refs) => Some(refs.into()),
@@ -1081,8 +1122,9 @@ where
                     remote: from,
                     refs_at,
                     config: config.fetch_config(),
+                    purpose,
                 };
-                debug!(target: "service", "Starting fetch for {rid} from {from}");
+                debug!(target: "service", "Starting fetch for {rid} from {from} ({purpose:?})");
                 self.outbox
                     .fetch(job, config.timeout(), self.config.limits.fetch_pack_receive);
             }
@@ -1107,7 +1149,11 @@ where
         let cmd = fetcher::state::command::Fetched { from, rid };
         let fetcher::service::FetchCompleted { event, subscribers } = self.fetcher.fetched(cmd);
 
-        // Dequeue next fetches
+        // Any successful fetch verifies the identity. Clear the repair before
+        // determining the purpose of the next fetch.
+        let repaired = matches!(event, fetcher::state::event::Fetched::Completed { .. })
+            && result.is_ok()
+            && self.identity_repairs.remove(&rid).is_some();
         self.dequeue_fetches();
 
         match event {
@@ -1163,10 +1209,8 @@ where
                                 }
                             }));
 
-                        // Announce our new inventory if this fetch was a full clone.
-                        // Only update and announce inventory for public repositories.
-                        if clone && doc.is_public() {
-                            debug!(target: "service", "Updating and announcing inventory for cloned repository {rid}..");
+                        if (clone || repaired) && doc.is_public() {
+                            debug!(target: "service", "Updating and announcing inventory for {rid}..");
 
                             if let Err(e) = self.add_inventory(rid) {
                                 warn!(target: "service", "Failed to announce inventory for {rid}: {e}");
@@ -1679,7 +1723,9 @@ where
                             // If we do have it, only fetch after receiving a ref announcement.
                             match self.db.routing().entry(id, &nid) {
                                 Ok(entry) => {
-                                    if entry.is_none() {
+                                    // A pending repair is deliberately absent from our
+                                    // inventory. Let the sync task pace its retries.
+                                    if entry.is_none() && !self.identity_repairs.contains_key(id) {
                                         missing.push(*id);
                                     }
                                 }
@@ -2098,6 +2144,9 @@ where
 
     /// Add a seed to our routing table.
     fn seed_discovered(&mut self, rid: RepoId, nid: NodeId, time: Timestamp) {
+        if let Some(repair) = self.identity_repairs.get_mut(&rid) {
+            repair.seeds.insert(nid);
+        }
         if let Ok(result) = self.db.routing_mut().add_inventory([&rid], nid, time)
             && let &[(_, InsertResult::SeedAdded)] = result.as_slice()
         {
@@ -2218,6 +2267,9 @@ where
                 .routing_mut()
                 .add_inventory(included.iter(), from, timestamp)?
         {
+            if let Some(repair) = self.identity_repairs.get_mut(&rid) {
+                repair.seeds.insert(from);
+            }
             match result {
                 InsertResult::SeedAdded => {
                     debug!(target: "service", "Routing table updated for {rid} with seed {from}");
@@ -2648,6 +2700,48 @@ where
                 Vec::new()
             }
         }
+    }
+
+    /// Start at most one repair per sync interval, behind ordinary fetches.
+    fn repair_identities(&mut self) -> Result<(), Error> {
+        let fetcher = self.fetcher.state();
+        if self.identity_repairs.is_empty()
+            || self.metrics.worker_queue_size > 0
+            || fetcher
+                .active_fetches()
+                .keys()
+                .any(|rid| self.identity_repairs.contains_key(rid))
+        {
+            return Ok(());
+        }
+
+        for (&rid, repair) in &mut self.identity_repairs {
+            if repair.tried.len() >= MAX_REPAIR_ATTEMPTS || !self.policies.is_seeding(&rid)? {
+                continue;
+            }
+            // Visibility is unknown. Only ask peers already known to seed
+            // this RID, including those learned from private refs announcements.
+            let mut candidates = repair
+                .seeds
+                .iter()
+                .copied()
+                .filter(|nid| {
+                    self.sessions.is_connected(nid) && fetcher.can_start_background(&rid, nid)
+                })
+                .collect::<Vec<_>>();
+            self.rng.shuffle(&mut candidates);
+            candidates.sort_by_key(|nid| repair.tried.contains(nid));
+            for from in candidates {
+                if self.policies.is_blocked(&from)? {
+                    continue;
+                }
+                repair.tried.push(from);
+                info!(target: "service", "Attempting to repair the identity of {rid} from {from}");
+                self.fetch(rid, from, vec![], self.fetch_config(), None);
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     /// Fetch all repositories that are seeded but missing from storage.

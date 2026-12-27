@@ -40,6 +40,8 @@ impl From<radicle::node::refs::Error> for Fetch {
 
 #[derive(Debug, Error)]
 pub enum Cache {
+    #[error("failed to rebuild COB cache: {0}")]
+    Rebuild(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error(transparent)]
     Parse(#[from] cob::ParseIdentifierError),
     #[error(transparent)]

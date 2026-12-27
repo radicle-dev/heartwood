@@ -70,6 +70,15 @@ pub enum AuthorizationError {
     IdentityDoc(#[from] radicle::storage::IdentityDocError),
 }
 
+/// What a successful fetch should accomplish for the local repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FetchPurpose {
+    /// Synchronize a repository with a seed.
+    Sync,
+    /// Recover an identity that failed verification at startup.
+    RepairIdentity,
+}
+
 /// An outgoing fetch, assembled when the fetcher starts it.
 #[derive(Debug, Clone)]
 pub struct FetchJob {
@@ -81,6 +90,8 @@ pub struct FetchJob {
     pub refs_at: Option<Vec<RefsAt>>,
     /// Configuration for the fetch protocol.
     pub config: radicle_fetch::Config,
+    /// Purpose of this fetch for the local node.
+    pub purpose: FetchPurpose,
 }
 
 /// Fetch request sent to a worker thread.

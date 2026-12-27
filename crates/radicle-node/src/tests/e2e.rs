@@ -1471,6 +1471,115 @@ mod historical_delegates {
         pull();
     }
 
+    fn remove_namespace(repo: &radicle::storage::git::Repository, bob: &SigningKey) {
+        let namespace = format!("refs/namespaces/{}/*", bob.public_key());
+        for reference in repo.raw().references_glob(&namespace).unwrap() {
+            reference.unwrap().delete().unwrap();
+        }
+    }
+
+    #[test]
+    fn startup_repairs_unreachable_proposal() {
+        startup_repair(Removal::LegacyProposal, false);
+    }
+
+    #[test]
+    fn startup_repairs_private_missing_vote() {
+        startup_repair(Removal::DecidingVote, true);
+    }
+
+    fn startup_repair(removal: Removal, private: bool) {
+        use radicle::cob::issue::cache::Issues as _;
+        use radicle::cob::patch::{self, cache::Patches as _};
+        use radicle::identity::Visibility;
+        use radicle::storage::Namespaces;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let mut alice = Node::init(tmp.path(), config::relay("alice"), 13);
+        let bob = SigningKey::mock(37);
+        let mut eve = Node::init(tmp.path(), config::relay("eve"), 42);
+        let rid = alice.project("acme", "");
+        let source = alice.storage.repository(rid).unwrap();
+        if private {
+            let mut identity = Identity::load_mut(&source, &alice.secret_key).unwrap();
+            let mut doc = identity.doc().clone().edit();
+            doc.visibility = Visibility::private([eve.id.into()]);
+            identity
+                .update(
+                    Title::new("Make private").unwrap(),
+                    "",
+                    &doc.verified().unwrap(),
+                )
+                .unwrap();
+            source.set_identity_head().unwrap();
+        }
+        add_bob_to(&source, &alice.secret_key, &bob);
+        let head = remove_bob(&source, &alice.secret_key, &bob, removal);
+        let mut issues = issue::Cache::no_cache(&source, &alice.secret_key).unwrap();
+        let issue = *issues
+            .create(Title::new("Unchanged").unwrap(), "", &[], &[], [])
+            .unwrap()
+            .id();
+        let tip = source.raw().head().unwrap().peel_to_commit().unwrap();
+        let mut patches = patch::Cache::no_cache(&source, &alice.secret_key).unwrap();
+        let patch = *patches
+            .create(
+                Title::new("Unchanged patch").unwrap(),
+                "",
+                patch::MergeTarget::Delegates,
+                tip.parent_id(0).unwrap(),
+                tip.id(),
+                &[],
+            )
+            .unwrap()
+            .id();
+        source.sign_refs(&alice.secret_key).unwrap();
+
+        // Model a pre-upgrade clone with an empty COB cache. Alice's refs
+        // already match those on disk.
+        transport::remote::mock::register(&alice.id, alice.storage.path());
+        let repo = eve.storage.create(rid).unwrap();
+        radicle::test::fetch(&repo, &alice.id, Namespaces::All).unwrap();
+        remove_namespace(&repo, &bob);
+        assert_matches!(
+            repo.identity_doc(),
+            Err(radicle::storage::IdentityDocError::UnacceptedRevision(id)) if id == head
+        );
+        eve.policies.seed(&rid, Scope::Followed).unwrap();
+
+        let mut alice = alice.spawn();
+        let mut eve = eve.spawn();
+        assert!(!eve.inventory().any(|id| id == rid));
+        let events = eve.handle.events();
+        eve.connect(&alice);
+        if private {
+            // Private repositories have no public inventory announcement.
+            alice.handle.announce_refs_for(rid, [alice.id]).unwrap();
+        }
+        events
+            .wait(
+                |e| {
+                    matches!(
+                        e, Event::RefsFetched { rid: id, remote, .. }
+                            if *id == rid && *remote == alice.id
+                    )
+                    .then_some(())
+                },
+                DEFAULT_TIMEOUT,
+            )
+            .unwrap();
+
+        assert_eq!(repo.identity_doc().unwrap().commit, head);
+        assert!(repo.remote(bob.public_key()).is_ok());
+        let issues = eve.home.issues(&repo).unwrap();
+        assert!(issues.get(&issue).unwrap().is_some());
+        let patches = eve.home.patches(&repo).unwrap();
+        assert!(patches.get(&patch).unwrap().is_some());
+        // Query the service after it has finished handling the fetch result.
+        let seeds = eve.handle.seeds_for(rid, []).unwrap();
+        assert_eq!(seeds.contains(&eve.id), !private);
+    }
+
     #[test]
     fn pull_recovers_unaccepted_local_revision() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1484,10 +1593,7 @@ mod historical_delegates {
 
         // A pre-upgrade clone can have the same head as Alice but lack
         // the former delegate's namespace containing the deciding vote.
-        let namespace = format!("refs/namespaces/{}/*", bob.public_key());
-        for reference in repo.raw().references_glob(&namespace).unwrap() {
-            reference.unwrap().delete().unwrap();
-        }
+        remove_namespace(&repo, &bob);
         assert_eq!(repo.identity_head().unwrap(), removed);
         assert!(matches!(
             repo.identity_doc(),

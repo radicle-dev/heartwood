@@ -1,12 +1,13 @@
 use std::collections::BTreeSet;
+use std::ops::ControlFlow;
 use std::str::FromStr;
 
 use fetch::git::refs::Applied;
 use fetch::{Allowed, BlockList};
 use localtime::LocalTime;
-use protocol::worker::FetchJob;
 pub(crate) use protocol::worker::fetch::error;
 use protocol::worker::fetch::{FetchResult, UpdatedCanonicalRefs};
+use protocol::worker::{FetchJob, FetchPurpose};
 use radicle::cob::TypedId;
 use radicle::cob::store::access::ReadOnly;
 use radicle::crypto::PublicKey;
@@ -69,6 +70,7 @@ impl Handle {
             remote,
             refs_at,
             config,
+            purpose,
         } = job;
         let (result, clone, notifs) = match self {
             Self::Clone { mut handle } => {
@@ -154,7 +156,10 @@ impl Handle {
                     }
                 }
 
-                cache_cobs(&rid, &applied.updated, &repo, cache)?;
+                match purpose {
+                    FetchPurpose::Sync => cache_cobs(&rid, &applied.updated, &repo, cache)?,
+                    FetchPurpose::RepairIdentity => cache_all_cobs(&repo, cache)?,
+                }
                 cache_refs(&rid, &applied.updated, refsdb)?;
 
                 Ok(FetchResult {
@@ -253,8 +258,21 @@ where
     Ok(())
 }
 
-/// Write new `RefUpdate`s that are related a `Patch` or an `Issue`
-/// COB to the COB cache.
+/// Cache migration skips repositories without a verified identity. After
+/// repair, include issues and patches whose refs were unchanged by the pull.
+fn cache_all_cobs(repo: &Repository, cache: &cob::cache::StoreWriter) -> Result<(), error::Cache> {
+    let issues = cob::issue::Issues::open(repo, ReadOnly)?;
+    let patches = cob::patch::Patches::open(repo, ReadOnly)?;
+    cob::issue::Cache::open(issues, cache.clone())
+        .write_all(|_, _| ControlFlow::Continue(()))
+        .map_err(|e| error::Cache::Rebuild(Box::new(e)))?;
+    cob::patch::Cache::open(patches, cache.clone())
+        .write_all(|_, _| ControlFlow::Continue(()))
+        .map_err(|e| error::Cache::Rebuild(Box::new(e)))?;
+    Ok(())
+}
+
+/// Update cached issues and patches affected by the fetched refs.
 fn cache_cobs<S, C>(
     rid: &RepoId,
     refs: &[RefUpdate],

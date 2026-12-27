@@ -320,6 +320,17 @@ impl FetcherState {
         self.active.get(rid)
     }
 
+    /// A background pull must neither queue nor jump ahead of queued work.
+    pub(crate) fn can_start_background(&self, rid: &RepoId, node: &NodeId) -> bool {
+        !self.active.contains_key(rid)
+            && !self.is_at_node_capacity(node)
+            && self.queues.get(node).is_none_or(Queue::is_empty)
+            && !self
+                .queues
+                .values()
+                .any(|q| q.iter().any(|f| f.rid == *rid))
+    }
+
     /// Check if the number of fetches exceeds the maximum number of concurrent
     /// fetches for a given [`NodeId`].
     ///
