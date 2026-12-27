@@ -1,6 +1,9 @@
-use std::{
-    borrow::{Borrow, Cow},
-    convert::TryFrom,
+use alloc::{
+    borrow::{Cow, ToOwned},
+    string::String,
+};
+use core::{
+    borrow::Borrow,
     fmt::{self, Display, Write as _},
     iter::FromIterator,
     ops::Deref,
@@ -262,7 +265,7 @@ impl TryFrom<&str> for PatternString {
     }
 }
 
-impl std::str::FromStr for PatternString {
+impl core::str::FromStr for PatternString {
     type Err = check::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {

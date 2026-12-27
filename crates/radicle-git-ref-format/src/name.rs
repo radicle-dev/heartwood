@@ -1,6 +1,9 @@
-use std::{
-    borrow::{Borrow, Cow},
-    convert::TryFrom,
+use alloc::{
+    borrow::{Cow, ToOwned},
+    string::String,
+};
+use core::{
+    borrow::Borrow,
     fmt::{self, Display},
     iter::{Extend, FromIterator},
     ops::Deref,
@@ -395,7 +398,7 @@ impl TryFrom<&str> for RefString {
     }
 }
 
-impl std::str::FromStr for RefString {
+impl core::str::FromStr for RefString {
     type Err = check::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {

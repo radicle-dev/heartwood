@@ -1,5 +1,5 @@
-use std::{
-    borrow::Cow,
+use alloc::borrow::Cow;
+use core::{
     fmt::{self, Display},
     ops::Deref,
 };
@@ -7,13 +7,13 @@ use std::{
 use super::RefStr;
 use crate::lit;
 
-pub type Iter<'a> = std::str::Split<'a, char>;
+pub type Iter<'a> = core::str::Split<'a, char>;
 
 /// Iterator created by the [`RefStr::iter`] method.
 #[must_use = "iterators are lazy and do nothing unless consumed"]
 #[derive(Clone)]
 pub struct Components<'a> {
-    inner: std::str::Split<'a, char>,
+    inner: core::str::Split<'a, char>,
 }
 
 impl<'a> Iterator for Components<'a> {
@@ -143,7 +143,7 @@ impl Display for Component<'_> {
 pub mod component {
     use super::Component;
     use crate::name;
-    use std::borrow::Cow;
+    use alloc::borrow::Cow;
 
     pub const HEADS: Component = Component(Cow::Borrowed(name::HEADS));
     pub const MAIN: Component = Component(Cow::Borrowed(name::MAIN));

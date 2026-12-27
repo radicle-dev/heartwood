@@ -1,3 +1,5 @@
+#![no_std]
+
 //! [`git_ref_format`]: https://crates.io/crates/git-ref-format
 //! [`radicle-git-ext`]: https://crates.io/crates/radicle-git-ext
 //!
@@ -22,6 +24,8 @@
 //! conjunction with testing: If all generated objects are used in tests, and
 //! these tests are run, then the guarantees are equally strong. Consumers that
 //! do not or cannot test their code should not use the macros then.
+
+extern crate alloc;
 
 mod check;
 pub use check::{Error, Options, ref_format as check_ref_format};
@@ -68,7 +72,7 @@ macro_rules! refname {
 
             use alloc::string::String;
 
-            let s: String = $arg.to_owned();
+            let s = String::from($arg);
             unsafe { core::mem::transmute::<String, RefString>(s) }
         }
     }};
@@ -105,7 +109,7 @@ macro_rules! qualified {
 
             use $crate::{RefStr, RefString};
 
-            let s: String = $arg.to_owned();
+            let s = String::from($arg);
             let refstring: RefString = unsafe { transmute(s) };
             let cow: Cow<'_, RefStr> = Cow::Owned(refstring);
             let qualified: Qualified = unsafe { transmute(cow) };
@@ -146,7 +150,7 @@ macro_rules! component {
 
             use $crate::{RefStr, RefString};
 
-            let s: String = $arg.to_owned();
+            let s = String::from($arg);
             let refstring: RefString = unsafe { transmute(s) };
             let cow: Cow<'_, RefStr> = Cow::Owned(refstring);
             let component: Component = unsafe { transmute(cow) };
@@ -182,7 +186,7 @@ macro_rules! pattern {
 
             use alloc::string::String;
 
-            let s: String = $arg.to_owned();
+            let s = String::from($arg);
             unsafe { core::mem::transmute::<String, PatternString>(s) }
         }
     }};
@@ -229,7 +233,7 @@ macro_rules! qualified_pattern {
 
             use $crate::refspec::{PatternStr, PatternString};
 
-            let s: String = $arg.to_owned();
+            let s = String::from($arg);
             let pattern: PatternString = unsafe { transmute(s) };
             let cow: Cow<'_, PatternStr> = Cow::Owned(pattern);
             let qualified: QualifiedPattern = unsafe { transmute(cow) };
@@ -249,6 +253,7 @@ mod test {
         let _ = crate::refname!("a");
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic]
     fn refname_invalid() {
@@ -262,6 +267,7 @@ mod test {
         let _ = crate::qualified!("refs/remotes/origin/main");
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic]
     fn qualified_invalid() {
@@ -273,6 +279,7 @@ mod test {
         let _ = crate::component!("a");
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic]
     fn component_invalid() {
@@ -305,6 +312,7 @@ mod test {
         let _ = crate::qualified_pattern!("refs/remotes/origin/department/*/person");
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     #[should_panic]
     fn qualified_pattern_invalid() {

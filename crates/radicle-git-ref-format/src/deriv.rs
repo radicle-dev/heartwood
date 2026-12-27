@@ -1,5 +1,5 @@
-use std::{
-    borrow::Cow,
+use alloc::borrow::Cow;
+use core::{
     fmt::{self, Display},
     ops::Deref,
 };

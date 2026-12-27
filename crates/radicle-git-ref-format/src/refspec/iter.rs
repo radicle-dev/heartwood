@@ -1,9 +1,9 @@
-use std::fmt::{self, Display};
+use core::fmt::{self, Display};
 
 use super::PatternStr;
 use crate::{RefStr, lit};
 
-pub type Iter<'a> = std::str::Split<'a, char>;
+pub type Iter<'a> = core::str::Split<'a, char>;
 
 pub enum Component<'a> {
     Glob(Option<&'a PatternStr>),

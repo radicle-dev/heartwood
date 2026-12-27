@@ -3,6 +3,7 @@ name = "radicle-git-ref-format"
 version = "0.3.0"
 description = "Everything you never knew you wanted for handling git ref names."
 
+categories = ["no-std"]
 keywords = ["radicle", "git", "refname", "ref", "references"]
 
 edition.workspace = true
@@ -15,9 +16,9 @@ macro = []
 
 [dependencies]
 thiserror = { workspace = true }
-serde = { workspace = true, optional = true, features = ["derive", "std"] }
-bstr = { workspace = true, optional = true }
-percent-encoding = { version = "2.1.0", optional = true }
+serde = { workspace = true, optional = true, features = ["alloc"] }
+bstr = { workspace = true, optional = true, features = ["alloc"] }
+percent-encoding = { version = "2.1.0", optional = true, default-features = false, features = ["alloc"] }
 
 [lints]
 workspace = true
