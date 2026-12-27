@@ -734,15 +734,8 @@ impl Identity {
                                         ApplyError::InvalidSignature(author, revision.blob)
                                     })?;
 
-                                if self
-                                    .revision_mut(&id)?
-                                    .verdicts
-                                    .insert(author, Verdict::Accept(signature))
-                                    .is_some()
-                                {
-                                    return Err(ApplyError::DuplicateVerdict);
-                                }
-
+                                self.revision_mut(&id)?
+                                    .vote(author, Verdict::Accept(signature))?;
                                 self.adopt(address, id);
                             }
                             Action::RevisionReject { .. } => {
@@ -750,9 +743,7 @@ impl Identity {
                                     parent.delegates().len() - parent.majority();
 
                                 let revision = self.revision_mut(&id)?;
-                                if revision.verdicts.insert(author, Verdict::Reject).is_some() {
-                                    return Err(ApplyError::DuplicateVerdict);
-                                }
+                                revision.vote(author, Verdict::Reject)?;
 
                                 if revision.rejected().count() > rejection_threshold {
                                     revision.state = State::Rejected(RejectedBy::Vote);
@@ -1273,6 +1264,14 @@ impl Revision {
 
 // Private functions that may not do all the verification. Use with caution.
 impl Revision {
+    fn vote(&mut self, author: ActorId, verdict: Verdict) -> Result<(), ApplyError> {
+        let std::collections::hash_map::Entry::Vacant(slot) = self.verdicts.entry(author) else {
+            return Err(ApplyError::DuplicateVerdict);
+        };
+        slot.insert(verdict);
+        Ok(())
+    }
+
     fn new(
         id: RevisionId,
         title: cob::Title,
@@ -2486,6 +2485,64 @@ mod test {
             State::Rejected(RejectedBy::Sibling(a2))
         );
         assert!(!eve_identity.is_delegate(&eve.signer.public_key().into()));
+    }
+
+    #[test]
+    fn duplicate_verdict_preserves_the_original_vote() {
+        use crate::cob::test::SignerOpExt as _;
+
+        let NodeWithRepo { mut node, repo } = NodeWithRepo::default();
+        let mut bob = SigningKey::mock(32);
+        let mut identity = Identity::load_mut(&*repo, &node.signer).unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.delegate(bob.did());
+        doc.delegate(SigningKey::mock(33).did());
+        identity
+            .update(
+                Title::new("Add delegates").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        let mut doc = identity.doc().clone().edit();
+        doc.visibility = Visibility::private([]);
+        let revision = identity
+            .update(
+                Title::new("Make private").unwrap(),
+                "",
+                &doc.verified().unwrap(),
+            )
+            .unwrap();
+        let mut identity = Identity::load(&*repo).unwrap();
+        let format = repo.object_format();
+        let reject = Action::RevisionReject { revision };
+        let signature = identity
+            .revision(&revision)
+            .unwrap()
+            .sign(&bob, format)
+            .unwrap();
+        identity
+            .op(bob.op::<Identity>([reject.clone()], format), [], &*repo)
+            .unwrap();
+
+        // Replay prunes a failed operation without rolling back the object.
+        let before = identity.clone();
+        for duplicate in [
+            node.signer.op::<Identity>([reject], format),
+            bob.op::<Identity>(
+                [Action::RevisionAccept {
+                    revision,
+                    signature,
+                }],
+                format,
+            ),
+        ] {
+            assert!(matches!(
+                identity.op(duplicate, [], &*repo),
+                Err(ApplyError::DuplicateVerdict)
+            ));
+            assert_eq!(identity, before);
+        }
     }
 
     #[test]
