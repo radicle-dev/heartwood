@@ -48,7 +48,7 @@ radicle-cli = { version = "0.24", path = "crates/radicle-cli" }
 radicle-cli-test = { path = "crates/radicle-cli-test" }
 radicle-cob = { version = "0.22", path = "crates/radicle-cob" }
 radicle-core = { version = "0.5", path = "crates/radicle-core" }
-radicle-crypto = { version = "0.20", path = "crates/radicle-crypto" }
+radicle-crypto = { version = "0.20", path = "crates/radicle-crypto", default-features = false }
 radicle-dag = { version = "0.11", path = "crates/radicle-dag" }
 radicle-did = { version = "0.1.0", path = "crates/radicle-did" }
 radicle-fetch = { version = "0.22", path = "crates/radicle-fetch" }

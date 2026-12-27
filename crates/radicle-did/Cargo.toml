@@ -21,7 +21,7 @@ std = ["radicle-crypto/std", "schemars?/std", "serde?/std", "thiserror/std"]
 
 [dependencies]
 qcheck = { workspace = true, optional = true }
-radicle-crypto = { workspace = true }
+radicle-crypto = { workspace = true, features = ["alloc", "multibase"] }
 schemars = { workspace = true, optional = true, default-features = false, features = ["derive"] }
 serde = { workspace = true, optional = true, default-features = false, features = ["derive"] }
 thiserror = { workspace = true, default-features = false }
