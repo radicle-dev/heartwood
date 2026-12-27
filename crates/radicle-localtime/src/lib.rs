@@ -1,9 +1,16 @@
+#![no_std]
+
 //! Minimal, zero-dependency, monotonic, unix time library for rust.
 //!
 //! Taken from <https://github.com/cloudhead/localtime>
+//!
+//! The default `std` feature provides `LocalTime::now()`. Disable it to
+//! work with timestamps and durations without a system clock.
 
-use std::sync::atomic;
-use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(feature = "std")]
+extern crate std;
+
+use core::{fmt, iter, ops, time::Duration};
 
 /// Local time.
 ///
@@ -19,15 +26,19 @@ pub struct LocalTime {
     millis: u128,
 }
 
-impl std::fmt::Display for LocalTime {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for LocalTime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.as_secs())
     }
 }
 
 impl LocalTime {
     /// Construct a local time from the current system time.
+    #[cfg(feature = "std")]
     pub fn now() -> Self {
+        use core::sync::atomic;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
         static LAST: atomic::AtomicU64 = atomic::AtomicU64::new(0);
 
         let now = SystemTime::now()
@@ -108,7 +119,7 @@ impl LocalTime {
 }
 
 /// Subtract two local times. Yields a duration.
-impl std::ops::Sub<LocalTime> for LocalTime {
+impl ops::Sub<LocalTime> for LocalTime {
     type Output = LocalDuration;
 
     fn sub(self, other: LocalTime) -> LocalDuration {
@@ -117,7 +128,7 @@ impl std::ops::Sub<LocalTime> for LocalTime {
 }
 
 /// Subtract a duration from a local time, saturating at the Unix epoch.
-impl std::ops::Sub<LocalDuration> for LocalTime {
+impl ops::Sub<LocalDuration> for LocalTime {
     type Output = LocalTime;
 
     fn sub(self, other: LocalDuration) -> LocalTime {
@@ -128,7 +139,7 @@ impl std::ops::Sub<LocalDuration> for LocalTime {
 }
 
 /// Add a duration to a local time. Yields a local time.
-impl std::ops::Add<LocalDuration> for LocalTime {
+impl ops::Add<LocalDuration> for LocalTime {
     type Output = LocalTime;
 
     fn add(self, other: LocalDuration) -> LocalTime {
@@ -191,8 +202,8 @@ impl LocalDuration {
     }
 }
 
-impl std::fmt::Display for LocalDuration {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for LocalDuration {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.as_millis() < 1000 {
             write!(f, "{} millisecond(s)", self.as_millis())
         } else if self.as_secs() < 60 {
@@ -224,7 +235,7 @@ impl std::fmt::Display for LocalDuration {
     }
 }
 
-impl<'a> std::iter::Sum<&'a LocalDuration> for LocalDuration {
+impl<'a> iter::Sum<&'a LocalDuration> for LocalDuration {
     fn sum<I: Iterator<Item = &'a LocalDuration>>(iter: I) -> LocalDuration {
         let mut total: u128 = 0;
 
@@ -237,7 +248,7 @@ impl<'a> std::iter::Sum<&'a LocalDuration> for LocalDuration {
     }
 }
 
-impl std::ops::Add<LocalDuration> for LocalDuration {
+impl ops::Add<LocalDuration> for LocalDuration {
     type Output = LocalDuration;
 
     fn add(self, other: LocalDuration) -> LocalDuration {
@@ -245,7 +256,7 @@ impl std::ops::Add<LocalDuration> for LocalDuration {
     }
 }
 
-impl std::ops::Div<u32> for LocalDuration {
+impl ops::Div<u32> for LocalDuration {
     type Output = LocalDuration;
 
     fn div(self, other: u32) -> LocalDuration {
@@ -253,7 +264,7 @@ impl std::ops::Div<u32> for LocalDuration {
     }
 }
 
-impl std::ops::Mul<u64> for LocalDuration {
+impl ops::Mul<u64> for LocalDuration {
     type Output = LocalDuration;
 
     fn mul(self, other: u64) -> LocalDuration {
@@ -261,10 +272,21 @@ impl std::ops::Mul<u64> for LocalDuration {
     }
 }
 
-impl From<LocalDuration> for std::time::Duration {
+impl From<LocalDuration> for Duration {
     fn from(other: LocalDuration) -> Self {
-        std::time::Duration::from_millis(other.0 as u64)
+        Duration::from_millis(other.0 as u64)
     }
+}
+
+#[test]
+fn elapsed_time() {
+    let start = LocalTime::from_millis(750);
+    let elapsed = LocalDuration::from_secs(2);
+    let end = start + elapsed;
+
+    assert_eq!(end.as_millis(), 2750);
+    assert_eq!(end - start, elapsed);
+    assert_eq!(Duration::from(elapsed), Duration::from_secs(2));
 }
 
 #[cfg(feature = "serde")]
