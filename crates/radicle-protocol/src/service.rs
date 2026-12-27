@@ -66,7 +66,7 @@ use crate::bounded::BoundedVec;
 use crate::service::filter::Filter;
 pub use crate::service::message::{Message, ZeroBytes};
 pub use crate::service::session::{QueuedFetch, Session};
-use crate::worker::FetchError;
+use crate::worker::{FetchError, FetchJob};
 use radicle::node::events::{Event, Events};
 use radicle::node::{Config, NodeId};
 
@@ -1042,22 +1042,13 @@ where
         config: fetcher::FetchConfig,
         channel: Option<command::Responder<FetchResult>>,
     ) {
-        let session = {
-            let reason = format!("peer {from} is not connected; cannot initiate fetch");
-            let Some(session) = self.sessions.get_mut(&from) else {
-                if let Some(c) = channel {
-                    c.ok(FetchResult::Failed { reason }).ok();
-                }
-                return;
-            };
-            if !session.is_connected() {
-                if let Some(c) = channel {
-                    c.ok(FetchResult::Failed { reason }).ok();
-                }
-                return;
+        if !self.sessions.is_connected(&from) {
+            if let Some(c) = channel {
+                let reason = format!("peer {from} is not connected; cannot initiate fetch");
+                c.ok(FetchResult::Failed { reason }).ok();
             }
-            session
-        };
+            return;
+        }
 
         let cmd = fetcher::state::command::Fetch {
             from,
@@ -1078,17 +1069,22 @@ where
             fetcher::state::event::Fetch::Started {
                 rid,
                 from,
-                refs: refs_at,
+                refs,
                 config,
             } => {
-                debug!(target: "service", "Starting fetch for {rid} from {from}");
-                self.outbox.fetch(
-                    session,
+                let refs_at = match refs {
+                    RefsToFetch::All => None,
+                    RefsToFetch::Refs(refs) => Some(refs.into()),
+                };
+                let job = FetchJob {
                     rid,
-                    refs_at.into(),
-                    self.config.limits.fetch_pack_receive,
-                    config,
-                );
+                    remote: from,
+                    refs_at,
+                    config: config.fetch_config(),
+                };
+                debug!(target: "service", "Starting fetch for {rid} from {from}");
+                self.outbox
+                    .fetch(job, config.timeout(), self.config.limits.fetch_pack_receive);
             }
             fetcher::state::event::Fetch::Queued { rid, from } => {
                 debug!(target: "service", "Queued fetch for {rid} from {from}");

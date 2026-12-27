@@ -70,25 +70,23 @@ pub enum AuthorizationError {
     IdentityDoc(#[from] radicle::storage::IdentityDocError),
 }
 
-/// Fetch job sent to worker thread.
+/// An outgoing fetch, assembled when the fetcher starts it.
+#[derive(Debug, Clone)]
+pub struct FetchJob {
+    /// Repository to fetch.
+    pub rid: RepoId,
+    /// Peer to fetch from.
+    pub remote: NodeId,
+    /// Specific signed refs to fetch, or all allowed refs if `None`.
+    pub refs_at: Option<Vec<RefsAt>>,
+    /// Configuration for the fetch protocol.
+    pub config: radicle_fetch::Config,
+}
+
+/// Fetch request sent to a worker thread.
 #[derive(Debug, Clone)]
 pub enum FetchRequest {
-    /// Client is initiating a fetch for the repository identified by
-    /// `rid` from the peer identified by `remote`.
-    Initiator {
-        /// Repo to fetch.
-        rid: RepoId,
-        /// Remote peer we are interacting with.
-        remote: NodeId,
-        /// If this fetch is for a particular set of `rad/sigrefs`.
-        refs_at: Option<Vec<RefsAt>>,
-        /// [`Config`] options when initiating the fetch protocol.
-        ///
-        /// [`Config`]: radicle_fetch::Config.
-        config: radicle_fetch::Config,
-    },
-    /// Server is responding to a fetch request by uploading the
-    /// specified `refspecs` sent by the client.
+    Initiator(FetchJob),
     Responder {
         /// Remote peer we are interacting with.
         remote: NodeId,
@@ -101,7 +99,8 @@ impl FetchRequest {
     #[must_use]
     pub fn remote(&self) -> NodeId {
         match self {
-            Self::Initiator { remote, .. } | Self::Responder { remote, .. } => *remote,
+            Self::Initiator(job) => job.remote,
+            Self::Responder { remote, .. } => *remote,
         }
     }
 }

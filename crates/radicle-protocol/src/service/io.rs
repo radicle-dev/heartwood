@@ -1,18 +1,17 @@
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use localtime::LocalDuration;
 use log::*;
-use radicle::identity::RepoId;
 use radicle::node::Address;
 use radicle::node::NodeId;
 use radicle::node::config::FetchPackSizeLimit;
-use radicle::storage::refs::RefsAt;
 
-use crate::fetcher;
 use crate::service::DisconnectReason;
 use crate::service::Link;
 use crate::service::message::Message;
 use crate::service::session::Session;
+use crate::worker::FetchJob;
 
 use super::gossip;
 use super::message::{Announcement, AnnouncementMessage};
@@ -28,17 +27,12 @@ pub enum Io {
     Disconnect(NodeId, DisconnectReason),
     /// Fetch repository data from a peer.
     Fetch {
-        /// Repo being fetched.
-        rid: RepoId,
-        /// Remote node being fetched from.
-        remote: NodeId,
-        /// If the node is fetching specific `rad/sigrefs`.
-        refs_at: Option<Vec<RefsAt>>,
+        /// Job to send to the worker once the stream is open.
+        job: FetchJob,
+        /// Stream timeout.
+        timeout: Duration,
         /// Limit the number of bytes fetched.
         reader_limit: FetchPackSizeLimit,
-        /// Options for configuring the fetch worker, such as timeout, and
-        /// internal fetch protocol options.
-        config: fetcher::FetchConfig,
     },
     /// Ask for a wakeup in a specified amount of time.
     Wakeup(LocalDuration),
@@ -133,31 +127,11 @@ impl Outbox {
         self.io.push_back(Io::Wakeup(after));
     }
 
-    pub fn fetch(
-        &mut self,
-        peer: &mut Session,
-        rid: RepoId,
-        refs_at: Vec<RefsAt>,
-        reader_limit: FetchPackSizeLimit,
-        config: fetcher::FetchConfig,
-    ) {
-        let refs_at = (!refs_at.is_empty()).then_some(refs_at);
-
-        if let Some(refs_at) = &refs_at {
-            debug!(
-                target: "service",
-                "Fetch initiated for {rid} with {peer} ({} remote(s))..", refs_at.len()
-            );
-        } else {
-            debug!(target: "service", "Fetch initiated for {rid} with {peer} (all remotes)..");
-        }
-
+    pub fn fetch(&mut self, job: FetchJob, timeout: Duration, reader_limit: FetchPackSizeLimit) {
         self.io.push_back(Io::Fetch {
-            rid,
-            refs_at,
-            remote: peer.id,
+            job,
+            timeout,
             reader_limit,
-            config,
         });
     }
 

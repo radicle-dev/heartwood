@@ -10,13 +10,14 @@ use std::path::PathBuf;
 use channels::Channels;
 use crossbeam_channel as chan;
 use protocol::wire::StreamId;
-use protocol::worker::{AuthorizationError, FetchError, FetchRequest, FetchResult, UploadError};
+use protocol::worker::{
+    AuthorizationError, FetchError, FetchJob, FetchRequest, FetchResult, UploadError,
+};
 use radicle::identity::RepoId;
 use radicle::node::notifications;
 use radicle::node::policy::config as policy;
 use radicle::node::policy::config::SeedingPolicy;
 use radicle::prelude::NodeId;
-use radicle::storage::refs::RefsAt;
 use radicle::storage::{ReadRepository, ReadStorage};
 use radicle::{Storage, cob, crypto};
 
@@ -91,7 +92,7 @@ impl Worker {
     ) {
         let remote = fetch.remote();
         let channels = channels::ChannelsFlush::new(self.handle.clone(), channels, remote, stream);
-        let result = self._process(fetch, stream, channels, self.notifications.clone());
+        let result = self._process(fetch, stream, channels);
 
         log::trace!(target: "worker", "Sending response back to service..");
 
@@ -113,17 +114,12 @@ impl Worker {
         fetch: FetchRequest,
         stream: StreamId,
         mut channels: channels::ChannelsFlush,
-        notifs: notifications::StoreWriter,
     ) -> FetchResult {
         match fetch {
-            FetchRequest::Initiator {
-                rid,
-                remote,
-                refs_at,
-                config,
-            } => {
+            FetchRequest::Initiator(job) => {
+                let rid = job.rid;
                 log::debug!(target: "worker", "Worker processing outgoing fetch for {rid}");
-                let result = self.fetch(rid, remote, refs_at, config, channels, notifs);
+                let result = self.fetch(job, channels);
                 FetchResult::Initiator {
                     rid,
                     result: Box::new(result),
@@ -229,20 +225,16 @@ impl Worker {
 
     fn fetch(
         &mut self,
-        rid: RepoId,
-        remote: NodeId,
-        refs_at: Option<Vec<RefsAt>>,
-        fetch_config: ::fetch::Config,
+        job: FetchJob,
         channels: channels::ChannelsFlush,
-        notifs: notifications::StoreWriter,
     ) -> Result<protocol::worker::fetch::FetchResult, FetchError> {
+        let rid = job.rid;
         let FetchConfig { local, expiry } = &self.fetch_config;
         // N.b. if the `rid` is blocked this will return an error, so
         // we won't continue with any further set up of the fetch.
         let allowed = ::fetch::Allowed::from_config(rid, &self.policies)?;
         let blocked = ::fetch::BlockList::from_config(&self.policies)?;
 
-        let mut cache = self.cache.clone();
         let handle = fetch::Handle::new(
             rid,
             *local,
@@ -250,17 +242,9 @@ impl Worker {
             allowed,
             blocked,
             channels,
-            notifs,
+            self.notifications.clone(),
         )?;
-        let result = handle.fetch(
-            rid,
-            &self.storage,
-            &mut cache,
-            &mut self.db,
-            fetch_config,
-            remote,
-            refs_at,
-        )?;
+        let result = handle.fetch(job, &self.storage, &mut self.cache, &mut self.db)?;
 
         if let Err(e) = garbage::collect(&self.storage, &rid, expiry) {
             // N.b. ensure that `git gc` works in debug mode.

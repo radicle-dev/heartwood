@@ -727,10 +727,10 @@ fn subscribe_replays_updates_from_late_peer() {
     for msg in cid.messages(*amy.nid()) {
         amy.receive(*cid.nid(), msg);
     }
-    assert!(amy.outbox().any(
-        |io| matches!(io, Io::Fetch { remote, refs_at: Some(refs), .. }
-        if remote == *cid.nid() && refs == [update])
-    ));
+    assert!(
+        amy.fetch_jobs()
+            .any(|job| job.remote == *cid.nid() && job.refs_at.as_deref() == Some(&[update]))
+    );
 }
 
 #[test]
@@ -781,22 +781,11 @@ fn reconcile_relayed_refs_when_announcer_connects() {
     assert!(!amy.outbox().any(|io| matches!(io, Io::Fetch { .. })));
     amy.connect_from(&cid);
     assert!(!amy.fetcher().queued_fetches().contains_key(cid.nid()));
-    let mut fetches = amy.outbox().filter_map(|io| {
-        if let Io::Fetch {
-            remote,
-            refs_at,
-            rid: fetched,
-            ..
-        } = io
-        {
-            assert_eq!(fetched, rid);
-            assert_eq!(remote, *cid.nid());
-            refs_at
-        } else {
-            None
-        }
-    });
-    let refs = fetches.next().unwrap();
+    let mut fetches = amy.fetch_jobs();
+    let job = fetches.next().unwrap();
+    assert_eq!(job.rid, rid);
+    assert_eq!(job.remote, *cid.nid());
+    let refs = job.refs_at.unwrap();
     assert_eq!(refs.len(), 2);
     assert!(refs.contains(&latest) && refs.contains(&other));
     assert!(fetches.next().is_none());
@@ -1925,9 +1914,7 @@ fn fetch_missing_inventory_on_gossip() {
             bob.secret_key(),
         ),
     );
-    amy.outbox()
-        .find(|m| matches!(m, Io::Fetch { rid: other, .. } if other == &rid))
-        .unwrap();
+    assert!(amy.fetch_jobs().any(|job| job.rid == rid));
 }
 
 #[test]
@@ -1958,9 +1945,7 @@ fn fetch_missing_inventory_on_schedule() {
     );
     amy.outbox().for_each(drop);
     amy.elapse(service::SYNC_INTERVAL);
-    amy.outbox()
-        .find(|m| matches!(m, Io::Fetch { rid: other, .. } if other == &rid))
-        .unwrap();
+    assert!(amy.fetch_jobs().any(|job| job.rid == rid));
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::str::FromStr;
 use fetch::git::refs::Applied;
 use fetch::{Allowed, BlockList};
 use localtime::LocalTime;
+use protocol::worker::FetchJob;
 pub(crate) use protocol::worker::fetch::error;
 use protocol::worker::fetch::{FetchResult, UpdatedCanonicalRefs};
 use radicle::cob::TypedId;
@@ -13,7 +14,6 @@ use radicle::prelude::NodeId;
 use radicle::prelude::RepoId;
 use radicle::storage::git::Repository;
 use radicle::storage::git::TempRepository;
-use radicle::storage::refs::RefsAt;
 use radicle::storage::{
     IdentityLookup, ReadRepository, ReadStorage as _, RefUpdate, RemoteRepository,
     WriteRepository as _,
@@ -59,14 +59,17 @@ impl Handle {
 
     pub fn fetch<D: node::refs::Store>(
         self,
-        rid: RepoId,
+        job: FetchJob,
         storage: &Storage,
         cache: &mut cob::cache::StoreWriter,
         refsdb: &mut D,
-        config: fetch::Config,
-        remote: PublicKey,
-        refs_at: Option<Vec<RefsAt>>,
     ) -> Result<FetchResult, error::Fetch> {
+        let FetchJob {
+            rid,
+            remote,
+            refs_at,
+            config,
+        } = job;
         let (result, clone, notifs) = match self {
             Self::Clone { mut handle } => {
                 log::debug!(target: "worker", "{} cloning from {remote}", handle.local());

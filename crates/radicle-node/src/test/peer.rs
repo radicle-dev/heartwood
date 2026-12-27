@@ -12,6 +12,7 @@ use protocol::service::io::Io;
 use protocol::service::message::*;
 use protocol::service::*;
 use protocol::wire::MessageType;
+use protocol::worker::FetchJob;
 use radicle::Storage;
 use radicle::crypto::{Signer as _, SigningKey};
 use radicle::git::Oid;
@@ -492,14 +493,19 @@ where
         iter::from_fn(|| Service::outbox(&mut self.service).next())
     }
 
-    /// Get a draining iterator over the peer's I/O outbox, which only returns fetches.
-    pub fn fetches(&mut self) -> impl Iterator<Item = (RepoId, NodeId)> + '_ {
-        iter::from_fn(|| Service::outbox(&mut self.service).next()).filter_map(|io| {
-            if let Io::Fetch { rid, remote, .. } = io {
-                Some((rid, remote))
+    /// Drain outgoing fetch jobs from the peer's I/O outbox.
+    pub fn fetch_jobs(&mut self) -> impl Iterator<Item = FetchJob> + '_ {
+        self.outbox().filter_map(|io| {
+            if let Io::Fetch { job, .. } = io {
+                Some(job)
             } else {
                 None
             }
         })
+    }
+
+    /// Drain the repository and peer IDs of outgoing fetches.
+    pub fn fetches(&mut self) -> impl Iterator<Item = (RepoId, NodeId)> + '_ {
+        self.fetch_jobs().map(|job| (job.rid, job.remote))
     }
 }

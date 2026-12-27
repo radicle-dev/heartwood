@@ -617,7 +617,8 @@ where
                     );
                 }
             }
-            Io::Fetch { rid, remote, .. } => {
+            Io::Fetch { job, .. } => {
+                let (rid, remote) = (job.rid, job.remote);
                 log::info!(
                     target: "sim",
                     "{:05} {} ~> {} ({}): Fetch outgoing",

@@ -1066,12 +1066,11 @@ where
                     self.actions.push_back(reactor::Action::SetTimer(d.into()));
                 }
                 Io::Fetch {
-                    rid,
-                    remote,
+                    job,
+                    timeout,
                     reader_limit,
-                    refs_at,
-                    config,
                 } => {
+                    let (rid, remote) = (job.rid, job.remote);
                     log::trace!(target: "wire", "Processing fetch for {rid} from {remote}..");
 
                     let Some((fd, Peer::Connected { link, streams, .. })) =
@@ -1093,20 +1092,14 @@ where
                         );
                         continue;
                     };
-                    let (stream, channels) = streams.open(
-                        ChannelsConfig::new(config.timeout()).with_reader_limit(reader_limit),
-                    );
+                    let (stream, channels) =
+                        streams.open(ChannelsConfig::new(timeout).with_reader_limit(reader_limit));
 
                     log::debug!(target: "wire", "Opened new stream with id {stream} for {rid} and remote {remote}");
 
                     let link = *link;
                     let task = Task {
-                        fetch: FetchRequest::Initiator {
-                            rid,
-                            remote,
-                            refs_at,
-                            config: config.fetch_config(),
-                        },
+                        fetch: FetchRequest::Initiator(job),
                         stream,
                         channels,
                     };
