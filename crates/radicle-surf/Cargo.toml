@@ -34,7 +34,7 @@ flate2 = "1.1"
 hex-literal = "1.1.0"
 proptest = { workspace = true }
 radicle-git-metadata = { workspace = true, features = ["git2"] }
-serde_json = { workspace = true }
+serde_json = { workspace = true, default-features = true }
 tempfile = { workspace = true }
 
 [lints]

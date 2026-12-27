@@ -29,7 +29,7 @@ radicle-git-metadata = { workspace = true }
 radicle-oid = { workspace = true, features = ["git2", "serde", "sha1", "std"] }
 radicle-payload = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
+serde_json = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
 
 [dev-dependencies]

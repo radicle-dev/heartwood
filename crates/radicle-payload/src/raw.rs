@@ -1,6 +1,5 @@
-use std::collections::BTreeMap;
-use std::fmt;
-use std::ops::Deref;
+use alloc::{collections::BTreeMap, format, string::String};
+use core::{fmt, ops::Deref};
 
 use serde::{Deserialize, Deserializer, Serialize, de, de::MapAccess as _};
 use serde_json::Value;

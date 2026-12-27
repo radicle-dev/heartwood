@@ -29,7 +29,7 @@ thiserror = { workspace = true, default-features = false }
 [dev-dependencies]
 qcheck = { workspace = true }
 qcheck-macros = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

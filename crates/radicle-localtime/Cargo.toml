@@ -16,4 +16,4 @@ serde = { workspace = true, optional = true, features = ["derive"] }
 schemars = { workspace = true, optional = true, features = ["derive", "std"] }
 
 [dev-dependencies]
-serde_json = { workspace = true }
+serde_json = { workspace = true, default-features = true }

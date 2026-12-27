@@ -1,3 +1,5 @@
+#![no_std]
+
 //! Versioned JSON payloads for identity documents and collaborative objects.
 //!
 //! A payload is encoded as its data, with an optional top-level `meta` field
@@ -25,9 +27,13 @@
 //! # Ok::<(), serde_json::Error>(())
 //! ```
 
+extern crate alloc;
+
 mod raw;
 
 pub use raw::{RawPayload, deserialize_map};
+
+use alloc::borrow::ToOwned as _;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::IntoDeserializer, ser};
 use serde_json::Value;

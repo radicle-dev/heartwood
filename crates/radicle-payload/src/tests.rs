@@ -1,3 +1,5 @@
+use alloc::{borrow::ToOwned as _, collections::BTreeMap, string::String, vec::Vec};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{from_value, json, to_value};
 
@@ -27,7 +29,7 @@ fn payload_map_rejects_duplicate_ids() {
     #[derive(Deserialize)]
     struct Document {
         #[serde(deserialize_with = "super::deserialize_map")]
-        payloads: std::collections::BTreeMap<String, RawPayload>,
+        payloads: BTreeMap<String, RawPayload>,
     }
 
     let doc: Document = serde_json::from_str(r#"{"payloads":{"com.example.foo":42}}"#).unwrap();

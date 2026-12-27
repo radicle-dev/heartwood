@@ -3,6 +3,7 @@ name = "radicle-payload"
 version = "0.1.0"
 description = "Versioned JSON payloads for Radicle"
 
+categories = ["no-std"]
 keywords = ["radicle", "json", "serde"]
 
 edition.workspace = true
@@ -11,9 +12,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-serde = { workspace = true, features = ["derive", "std"] }
+serde = { workspace = true, features = ["alloc", "derive"] }
 serde-untagged = "0.1.7"
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["alloc"] }
 thiserror = { workspace = true }
 
 [lints]
