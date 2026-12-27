@@ -4,8 +4,9 @@ pub mod trailers;
 mod parse;
 pub use parse::ParseError;
 
+use alloc::{string::String, vec::Vec};
 use core::fmt;
-use std::str::{self, FromStr};
+use core::str::{self, FromStr};
 
 use headers::{Headers, Signature};
 use trailers::{OwnedTrailer, Trailer};
@@ -161,8 +162,8 @@ impl<Tree, Parent> FromStr for CommitData<Tree, Parent>
 where
     Tree: str::FromStr,
     Parent: str::FromStr,
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
+    Tree::Err: core::error::Error + Send + Sync + 'static,
+    Parent::Err: core::error::Error + Send + Sync + 'static,
 {
     type Err = ParseError;
 
@@ -210,8 +211,8 @@ impl<'a, Tree, Parent> ParsedCommit<'a, Tree, Parent>
 where
     Tree: str::FromStr,
     Parent: str::FromStr,
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
+    Tree::Err: core::error::Error + Send + Sync + 'static,
+    Parent::Err: core::error::Error + Send + Sync + 'static,
 {
     /// Parse a [`ParsedCommit`] from its raw Git object bytes.
     ///
@@ -263,7 +264,7 @@ impl<Tree, Parent> ParsedCommit<'_, Tree, Parent> {
     }
 }
 
-impl<Tree, Parent> std::ops::Deref for ParsedCommit<'_, Tree, Parent> {
+impl<Tree, Parent> core::ops::Deref for ParsedCommit<'_, Tree, Parent> {
     type Target = CommitData<Tree, Parent>;
 
     fn deref(&self) -> &Self::Target {

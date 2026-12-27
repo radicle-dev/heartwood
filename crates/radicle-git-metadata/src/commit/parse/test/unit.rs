@@ -1,3 +1,5 @@
+use alloc::vec;
+
 use crate::commit::parse::{parse_body, try_parse_trailers};
 
 #[test]

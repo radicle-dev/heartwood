@@ -1,7 +1,12 @@
 #[cfg(test)]
 mod test;
 
-use std::borrow::Cow;
+use alloc::{
+    borrow::Cow,
+    boxed::Box,
+    string::{String, ToString as _},
+    vec::Vec,
+};
 
 use crate::author::Author;
 
@@ -14,41 +19,41 @@ use super::{
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
     #[error("the provided commit data contained invalid UTF-8")]
-    Utf8(#[source] std::str::Utf8Error),
+    Utf8(#[source] core::str::Utf8Error),
     #[error("the commit header is missing the 'tree' entry")]
     MissingTree,
     #[error("failed to parse 'tree' value: {0}")]
-    InvalidTree(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    InvalidTree(#[source] Box<dyn core::error::Error + Send + Sync + 'static>),
     #[error("invalid format: {reason}")]
     InvalidFormat { reason: &'static str },
     #[error("failed to parse 'parent' value: {0}")]
-    InvalidParent(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    InvalidParent(#[source] Box<dyn core::error::Error + Send + Sync + 'static>),
     #[error("invalid header")]
     InvalidHeader,
     #[error("failed to parse 'author' value: {0}")]
-    InvalidAuthor(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    InvalidAuthor(#[source] Box<dyn core::error::Error + Send + Sync + 'static>),
     #[error("the commit header is missing the 'author' entry")]
     MissingAuthor,
     #[error("failed to parse 'committer' value: {0}")]
-    InvalidCommitter(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    InvalidCommitter(#[source] Box<dyn core::error::Error + Send + Sync + 'static>),
     #[error("the commit header is missing the 'committer' entry")]
     MissingCommitter,
 }
 
-pub(super) fn parse<Tree: std::str::FromStr, Parent: std::str::FromStr>(
+pub(super) fn parse<Tree: core::str::FromStr, Parent: core::str::FromStr>(
     commit: &str,
 ) -> Result<ParsedCommit<'_, Tree, Parent>, ParseError>
 where
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
+    Tree::Err: core::error::Error + Send + Sync + 'static,
+    Parent::Err: core::error::Error + Send + Sync + 'static,
 {
     ParsedCommit::parse_with(commit, |body| Ok(parse_body(body)))
 }
 
-impl<'a, Tree: std::str::FromStr, Parent: std::str::FromStr> ParsedCommit<'a, Tree, Parent>
+impl<'a, Tree: core::str::FromStr, Parent: core::str::FromStr> ParsedCommit<'a, Tree, Parent>
 where
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
+    Tree::Err: core::error::Error + Send + Sync + 'static,
+    Parent::Err: core::error::Error + Send + Sync + 'static,
 {
     /// Parse a commit with a custom message and trailer parser. Displaying
     /// the result preserves the original bytes regardless of trailer syntax.
@@ -79,13 +84,17 @@ where
     }
 }
 
-fn parse_headers<Tree: std::str::FromStr, Parent: std::str::FromStr, Signature: std::str::FromStr>(
+fn parse_headers<
+    Tree: core::str::FromStr,
+    Parent: core::str::FromStr,
+    Signature: core::str::FromStr,
+>(
     header: &str,
 ) -> Result<(Tree, Vec<Parent>, Signature, Signature, Headers), ParseError>
 where
-    Tree::Err: std::error::Error + Send + Sync + 'static,
-    Parent::Err: std::error::Error + Send + Sync + 'static,
-    Signature::Err: std::error::Error + Send + Sync + 'static,
+    Tree::Err: core::error::Error + Send + Sync + 'static,
+    Parent::Err: core::error::Error + Send + Sync + 'static,
+    Signature::Err: core::error::Error + Send + Sync + 'static,
 {
     let mut lines = header.lines();
 

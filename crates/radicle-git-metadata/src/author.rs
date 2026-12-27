@@ -1,4 +1,5 @@
-use std::{
+use alloc::{borrow::ToOwned as _, string::String};
+use core::{
     fmt,
     num::ParseIntError,
     str::{self, FromStr},

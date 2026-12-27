@@ -1,3 +1,5 @@
+use alloc::string::String;
+
 use crate::commit::parse::{ParseError, parse};
 
 /// Helper type whose FromStr always fails.
@@ -11,15 +13,15 @@ struct AlwaysFails;
 #[derive(Debug)]
 struct AlwaysFailsErr;
 
-impl std::fmt::Display for AlwaysFailsErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for AlwaysFailsErr {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "always fails to parse")
     }
 }
 
-impl std::error::Error for AlwaysFailsErr {}
+impl core::error::Error for AlwaysFailsErr {}
 
-impl std::str::FromStr for AlwaysFails {
+impl core::str::FromStr for AlwaysFails {
     type Err = AlwaysFailsErr;
 
     fn from_str(_s: &str) -> Result<Self, Self::Err> {

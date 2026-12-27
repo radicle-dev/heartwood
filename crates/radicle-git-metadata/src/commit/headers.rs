@@ -1,5 +1,9 @@
+use alloc::{
+    borrow::{Cow, ToOwned as _},
+    string::String,
+    vec::Vec,
+};
 use core::fmt;
-use std::borrow::Cow;
 
 const BEGIN_SSH: &str = "-----BEGIN SSH SIGNATURE-----\n";
 const BEGIN_PGP: &str = "-----BEGIN PGP SIGNATURE-----\n";
@@ -32,7 +36,7 @@ impl<'a> Signature<'a> {
 }
 
 impl fmt::Display for Signature<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Signature::Pgp(pgp) => f.write_str(pgp.as_ref()),
             Signature::Ssh(ssh) => f.write_str(ssh.as_ref()),
@@ -96,9 +100,9 @@ pub enum ParseError {
 }
 
 pub fn parse_commit_header<
-    Tree: std::str::FromStr,
-    Parent: std::str::FromStr,
-    Signature: std::str::FromStr,
+    Tree: core::str::FromStr,
+    Parent: core::str::FromStr,
+    Signature: core::str::FromStr,
 >(
     header: &str,
 ) -> Result<(Tree, Vec<Parent>, Signature, Signature, Headers), ParseError> {

@@ -3,6 +3,7 @@ name = "radicle-git-metadata"
 version = "0.3.0"
 description = "Radicle structs that carry Git commit metadata"
 
+categories = ["no-std"]
 keywords = ["radicle", "git", "metadata"]
 
 edition.workspace = true
@@ -11,7 +12,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-thiserror = { workspace = true, default-features = true }
+thiserror = { workspace = true }
 git2 = { workspace = true, optional = true }
 
 [lints]

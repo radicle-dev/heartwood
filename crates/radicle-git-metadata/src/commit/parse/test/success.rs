@@ -1,3 +1,9 @@
+use alloc::{
+    format,
+    string::{String, ToString as _},
+    vec::Vec,
+};
+
 use crate::commit::{CommitData, ParsedCommit, parse::parse};
 
 #[test]

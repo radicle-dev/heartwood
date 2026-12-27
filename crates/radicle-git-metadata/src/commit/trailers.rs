@@ -1,4 +1,8 @@
-use std::{borrow::Cow, fmt, ops::Deref};
+use alloc::{
+    borrow::Cow,
+    string::{String, ToString as _},
+};
+use core::{fmt, ops::Deref};
 
 pub trait Separator<'a> {
     fn sep_for(&self, token: &Token) -> &'a str;

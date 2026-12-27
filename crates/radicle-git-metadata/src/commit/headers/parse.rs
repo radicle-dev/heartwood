@@ -1,9 +1,11 @@
+use alloc::{string::String, vec::Vec};
+
 use super::Headers;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
     #[error("invalid utf-8")]
-    Utf8(#[source] std::str::Utf8Error),
+    Utf8(#[source] core::str::Utf8Error),
     #[error("missing tree")]
     MissingTree,
     #[error("invalid tree")]
@@ -25,9 +27,9 @@ pub enum ParseError {
 }
 
 pub fn parse_commit_header<
-    Tree: std::str::FromStr,
-    Parent: std::str::FromStr,
-    Signature: std::str::FromStr,
+    Tree: core::str::FromStr,
+    Parent: core::str::FromStr,
+    Signature: core::str::FromStr,
 >(
     header: &str,
 ) -> Result<(Tree, Vec<Parent>, Signature, Signature, Headers), ParseError> {
