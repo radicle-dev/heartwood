@@ -467,6 +467,10 @@ impl radicle_cob::change::Storage for MockRepository {
     type PublicKey = crypto::PublicKey;
     type Signature = crypto::Signature;
 
+    fn repository_id(&self) -> Option<RepoId> {
+        Some(self.id())
+    }
+
     fn store(
         &self,
         _resource: Option<Self::Parent>,

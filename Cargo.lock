@@ -3170,6 +3170,7 @@ dependencies = [
  "nonempty 0.9.0",
  "qcheck",
  "qcheck-macros",
+ "radicle-core",
  "radicle-crypto",
  "radicle-dag",
  "radicle-did",

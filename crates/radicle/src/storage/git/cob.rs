@@ -79,6 +79,10 @@ impl change::Storage for Repository {
     type PublicKey = <git::raw::Repository as change::Storage>::PublicKey;
     type Signature = <git::raw::Repository as change::Storage>::Signature;
 
+    fn repository_id(&self) -> Option<identity::RepoId> {
+        Some(self.id())
+    }
+
     fn store(
         &self,
         authority: Option<Self::Parent>,
@@ -251,6 +255,10 @@ impl<R: storage::WriteRepository> change::Storage for DraftStore<'_, R> {
 
     type PublicKey = <git::raw::Repository as change::Storage>::PublicKey;
     type Signature = <git::raw::Repository as change::Storage>::Signature;
+
+    fn repository_id(&self) -> Option<identity::RepoId> {
+        Some(self.id())
+    }
 
     fn store(
         &self,

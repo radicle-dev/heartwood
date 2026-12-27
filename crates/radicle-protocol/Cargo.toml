@@ -27,7 +27,7 @@ log = { workspace = true, features = ["std"] }
 nonempty = { workspace = true, features = ["serialize"] }
 qcheck = { workspace = true, optional = true }
 radicle = { workspace = true }
-radicle-core = { workspace = true }
+radicle-core = { workspace = true, default-features = true }
 radicle-fetch = { workspace = true }
 radicle-localtime = { workspace = true }
 sqlite = { workspace = true, features = ["bundled"] }

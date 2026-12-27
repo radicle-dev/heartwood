@@ -121,6 +121,12 @@ pub trait Storage {
     type PublicKey;
     type Signature;
 
+    /// The Radicle repository containing these changes, if known.
+    /// A standalone Git repository need not have a Radicle identity.
+    fn repository_id(&self) -> Option<radicle_core::RepoId> {
+        None
+    }
+
     /// Store a new change entry.
     #[allow(clippy::type_complexity)]
     fn store(
