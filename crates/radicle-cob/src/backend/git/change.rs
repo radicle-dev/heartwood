@@ -13,7 +13,9 @@ use metadata::commit::headers::Headers;
 use metadata::commit::trailers::{OwnedTrailer, Trailer};
 use nonempty::NonEmpty;
 use oid::Oid;
+use radicle_core::RepoId;
 
+use crate::address::Resource;
 use crate::change::store::VerifiedSignature;
 use crate::signatures;
 use crate::trailers::CommitTrailer;
@@ -190,55 +192,63 @@ impl change::Storage for git2::Repository {
     }
 
     fn load(&self, id: Self::ObjectId) -> Result<Entry, Self::LoadError> {
-        let odb = self.odb().map_err(commit::error::Read::from)?;
-        let object = odb.read(id.into()).map_err(commit::error::Read::from)?;
-        let commit = commit::parse(object.data())?;
-        let timestamp = commit.committer().time.seconds() as u64;
-        let trailers = parse_trailers(commit.trailers())?;
-        let (resources, related): (Vec<_>, Vec<_>) = trailers.iter().partition(|t| match t {
-            CommitTrailer::Resource(_) => true,
-            CommitTrailer::Related(_) => false,
-        });
-        let mut resources = resources.into_iter().map(|r| r.oid()).collect::<Vec<_>>();
-        let related = related.into_iter().map(|r| r.oid()).collect::<Vec<_>>();
-        let parents = commit
-            .parents()
-            .filter(|p| !resources.contains(p) && !related.contains(p))
-            .filter(|p| {
-                // Before `a46bcb22`, operations on `xyz.radicle.patch` had parents
-                // that were not COB operations but commits in the underlying
-                // repository, i.e. "code commits".
-                !matches!(self.manifest_of(p), Err(error::Load::NoManifest(_)))
-            })
-            .collect();
-
-        if resources.len() > 1 {
-            return Err(error::Load::TooManyResources(id));
-        }
-        if log::log_enabled!(target: "cob", log::Level::Debug)
-            && let Some(&resource) = resources.first()
-            && !commit.parents().any(|p| p == resource)
-        {
-            log::debug!(target: "cob", "Resource {resource} is not a parent of change {id}");
-        }
-
-        let tree = self.find_tree(commit.tree().into())?;
-        let manifest = load_manifest(self, &tree)?;
-        let signature = verify_commit_signatures(id, &commit, &manifest)?;
-        let contents = load_contents(self, &tree)?;
-
-        Ok(Entry {
-            id,
-            revision: tree.id().into(),
-            signature,
-            resource: resources.pop(),
-            related,
-            parents,
-            manifest,
-            contents,
-            timestamp,
-        })
+        load(self, None, id)
     }
+}
+
+/// Load a single change from Git, identifying its repository in diagnostics.
+/// A standalone change does not tell us which COB it belongs to.
+pub fn load(repo: &git2::Repository, rid: Option<RepoId>, id: Oid) -> Result<Entry, error::Load> {
+    use crate::change::Storage as _;
+
+    let odb = repo.odb().map_err(commit::error::Read::from)?;
+    let object = odb.read(id.into()).map_err(commit::error::Read::from)?;
+    let commit = commit::parse(object.data())?;
+    let timestamp = commit.committer().time.seconds() as u64;
+    let trailers = parse_trailers(commit.trailers())?;
+    let (resources, related): (Vec<_>, Vec<_>) = trailers.iter().partition(|t| match t {
+        CommitTrailer::Resource(_) => true,
+        CommitTrailer::Related(_) => false,
+    });
+    let mut resources = resources.into_iter().map(|r| r.oid()).collect::<Vec<_>>();
+    let related = related.into_iter().map(|r| r.oid()).collect::<Vec<_>>();
+    let parents = commit
+        .parents()
+        .filter(|p| !resources.contains(p) && !related.contains(p))
+        .filter(|p| {
+            // Before `a46bcb22`, operations on `xyz.radicle.patch` had parents
+            // that were not COB operations but commits in the underlying
+            // repository, i.e. "code commits".
+            !matches!(repo.manifest_of(p), Err(error::Load::NoManifest(_)))
+        })
+        .collect();
+
+    if resources.len() > 1 {
+        return Err(error::Load::TooManyResources(id));
+    }
+    if log::log_enabled!(target: "cob", log::Level::Debug)
+        && let Some(&resource) = resources.first()
+        && !commit.parents().any(|p| p == resource)
+    {
+        log::debug!(target: "cob", "Resource {resource} is not a parent of change {}", Resource(rid, "commit", id));
+    }
+
+    let tree = repo.find_tree(commit.tree().into())?;
+    let manifest = load_manifest(repo, &tree)?;
+    let signature = verify_commit_signatures(id, &commit, &manifest)?;
+    let contents = load_contents(repo, &tree, rid)?;
+
+    Ok(Entry {
+        id,
+        revision: tree.id().into(),
+        signature,
+        resource: resources.pop(),
+        related,
+        parents,
+        manifest,
+        contents,
+        timestamp,
+    })
 }
 
 /// Verify exactly the signatures declared by the signed tree. Without a
@@ -348,7 +358,11 @@ fn load_manifest(
     })
 }
 
-fn load_contents(repo: &git2::Repository, tree: &git2::Tree) -> Result<Contents, error::Load> {
+fn load_contents(
+    repo: &git2::Repository,
+    tree: &git2::Tree,
+    rid: Option<RepoId>,
+) -> Result<Contents, error::Load> {
     use error::ActionIndex;
 
     let oid = tree.id().into();
@@ -363,7 +377,10 @@ fn load_contents(repo: &git2::Repository, tree: &git2::Tree) -> Result<Contents,
         let name = match entry.name() {
             Ok(name) => name,
             Err(err) => {
-                log::debug!("Ignoring entry in tree '{oid}' with invalid name: {err}");
+                log::debug!(
+                    "Ignoring entry in tree {} with invalid name: {err}",
+                    Resource(rid, "tree", oid)
+                );
                 continue;
             }
         };
@@ -1200,7 +1217,7 @@ mod tests {
         let actions = NonEmpty::collect((0..300u32).map(|i| i.to_be_bytes().to_vec())).unwrap();
         let id = write_manifest(&repo, &manifest, vec![], &actions).unwrap();
         let tree = repo.find_tree(id).unwrap();
-        assert_eq!(load_contents(&repo, &tree).unwrap(), actions);
+        assert_eq!(load_contents(&repo, &tree, None).unwrap(), actions);
     }
 
     #[test]
@@ -1210,7 +1227,7 @@ mod tests {
         let mut builder = repo.treebuilder(None).unwrap();
         let tree = repo.find_tree(builder.write().unwrap()).unwrap();
         assert!(matches!(
-            load_contents(&repo, &tree),
+            load_contents(&repo, &tree, None),
             Err(error::Load::NoChange(_))
         ));
 
@@ -1220,7 +1237,7 @@ mod tests {
             .unwrap();
         let tree = repo.find_tree(builder.write().unwrap()).unwrap();
         assert!(matches!(
-            load_contents(&repo, &tree),
+            load_contents(&repo, &tree, None),
             Err(error::Load::InvalidActionIndex {
                 reason: error::ActionIndex::Gap { expected: 0 },
                 ..
@@ -1250,7 +1267,7 @@ mod tests {
                 .insert(name, blob, git2::FileMode::Blob.into())
                 .unwrap();
             let tree = repo.find_tree(builder.write().unwrap()).unwrap();
-            let err = load_contents(&repo, &tree).unwrap_err();
+            let err = load_contents(&repo, &tree, None).unwrap_err();
             let error::Load::InvalidActionIndex { id, index, reason } = err else {
                 panic!("unexpected error for '{name}': {err}");
             };

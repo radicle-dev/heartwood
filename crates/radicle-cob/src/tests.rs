@@ -4,6 +4,30 @@ use radicle_git_ref_format::refname;
 
 use crate::{ObjectId, TypeName, object, test::arbitrary::Invalid};
 
+#[test]
+fn cob_addresses() {
+    use crate::Address;
+    use radicle_core::RepoId;
+
+    let rid: RepoId = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5".parse().unwrap();
+    let name: TypeName = "com.example.foo".parse().unwrap();
+    let id: ObjectId = "e9cf5263ffffffffffffffffffffffffffffffff".parse().unwrap();
+
+    assert_eq!(
+        Address::new(rid, &name, id).to_string(),
+        "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5/cob/com.example.foo/e9cf5263ffffffffffffffffffffffffffffffff"
+    );
+    assert_eq!(
+        Address::collection(Some(rid), &name).to_string(),
+        format!("{rid}/cob/{name}")
+    );
+    assert_eq!(
+        Address::new(None, &name, id).to_string(),
+        format!("{name}/{id}")
+    );
+    assert_eq!(Address::collection(None, &name).to_string(), name.as_str());
+}
+
 #[cfg(feature = "git2")]
 mod git {
     use std::collections::BTreeSet;

@@ -780,6 +780,7 @@ pub mod test {
         use std::ops::ControlFlow;
 
         let root = history.root();
+        let address = cob::Address::new(repo.id(), T::type_name(), root.id());
         let children = history.children_of(root.id());
         let op = Op::try_from(root)?;
         let mut context = T::Context::default();
@@ -788,12 +789,12 @@ pub mod test {
             match Op::try_from(entry) {
                 Ok(op) => {
                     if let Err(err) = acc.op_in(op, [], repo, &mut context) {
-                        log::warn!("Error applying op to `{}` state: {err}", T::type_name());
+                        log::warn!("{address}: Error applying op: {err}");
                         return ControlFlow::Break(acc);
                     }
                 }
                 Err(err) => {
-                    log::warn!("Error decoding ops for `{}` state: {err}", T::type_name());
+                    log::warn!("{address}: Error decoding ops: {err}");
                     return ControlFlow::Break(acc);
                 }
             }

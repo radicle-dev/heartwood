@@ -7,6 +7,7 @@ use crate::cob::{Op, TypeName};
 use crate::git;
 use crate::git::Oid;
 use crate::git::fmt::refspec::PatternString;
+use crate::storage::git::Repository;
 
 use super::CobRange;
 use super::error;
@@ -42,7 +43,7 @@ impl From<PatternString> for Until {
 /// from.
 pub(super) struct WalkIter<'a> {
     /// Git repository for looking up the commit object during the revwalk.
-    repo: &'a git::raw::Repository,
+    repo: &'a Repository,
     /// The root commit that is being walked from.
     ///
     /// N.b. This is required since ranges are non-inclusive in Git, and if the
@@ -79,8 +80,8 @@ impl Walk {
     }
 
     /// Get the iterator for the walk.
-    pub(super) fn iter(self, repo: &git::raw::Repository) -> Result<WalkIter<'_>, git::raw::Error> {
-        let mut walk = repo.revwalk()?;
+    pub(super) fn iter(self, repo: &Repository) -> Result<WalkIter<'_>, git::raw::Error> {
+        let mut walk = repo.backend.revwalk()?;
         // N.b. ensure that we start from the `self.from` commit.
         walk.set_sorting(git::raw::Sort::TOPOLOGICAL.union(git::raw::Sort::REVERSE))?;
         match self.until {
@@ -106,10 +107,10 @@ impl<'a> Iterator for WalkIter<'a> {
         // N.b. ensure that we start using the `from` commit and use the revwalk
         // after that.
         if let Some(from) = self.from.take() {
-            return Some(self.repo.find_commit(from.into()));
+            return Some(self.repo.backend.find_commit(from.into()));
         }
         let oid = self.inner.next()?;
-        Some(oid.and_then(|oid| self.repo.find_commit(oid)))
+        Some(oid.and_then(|oid| self.repo.backend.find_commit(oid)))
     }
 }
 

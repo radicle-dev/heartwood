@@ -51,7 +51,7 @@ pub type PatchStream<'a> = cob::stream::Stream<'a, Action>;
 impl<'a> PatchStream<'a> {
     pub fn init(patch: PatchId, store: &'a storage::git::Repository) -> Self {
         let history = cob::stream::CobRange::new(&TYPENAME, &patch);
-        Self::new(&store.backend, history, TYPENAME.clone())
+        Self::new(store, history, TYPENAME.clone())
     }
 }
 
@@ -712,6 +712,10 @@ pub struct Patch {
 }
 
 impl Patch {
+    fn address(&self, rid: RepoId) -> cob::Address<'static> {
+        cob::Address::new(rid, &TYPENAME, self.root().0.into_inner())
+    }
+
     /// Construct a new patch object from a revision.
     #[must_use]
     pub fn new(
@@ -1250,6 +1254,7 @@ impl Patch {
                 verdict,
                 labels,
             } => {
+                let address = self.address(repo.id());
                 let Some(rev) = self.revisions.get_mut(&revision) else {
                     // If the revision was redacted concurrently, there's nothing to do.
                     return Ok(());
@@ -1274,7 +1279,7 @@ impl Patch {
                     } else {
                         log::error!(
                             target: "patch",
-                            "Review by {author} for {revision} already exists, ignoring action.."
+                            "{address}: Review by {author} for {revision} already exists, ignoring action."
                         );
                     }
                 }
@@ -1351,6 +1356,7 @@ impl Patch {
                 }
             }
             Action::ReviewRedact { review } => {
+                let address = self.address(repo.id());
                 // Redactions must have observed a review to be valid.
                 let Some(locator) = self.reviews.get_mut(&review) else {
                     return Err(Error::Missing(review.into_inner()));
@@ -1372,7 +1378,7 @@ impl Patch {
                     debug_assert_eq!(r.id, review);
                 } else {
                     log::error!(
-                        target: "patch", "Review {review} not found in revision {}", revision.id
+                        target: "patch", "{address}: Review {review} not found in revision {}", revision.id
                     );
                 }
                 // Set the review locator in the review index to redacted.
@@ -1622,10 +1628,10 @@ impl store::Cob for Patch {
             .ok_or(Error::MissingIdentity)?;
 
         for action in op.actions {
-            log::trace!(target: "patch", "Applying {} {action:?}", op.id);
+            log::trace!(target: "patch", "{}: Applying {} {action:?}", self.address(repo.id()), op.id);
 
             if let Err(e) = self.op_action(action, op.id, op.author, op.timestamp, &doc, repo) {
-                log::error!(target: "patch", "Error applying {}: {e}", op.id);
+                log::error!(target: "patch", "{}: Error applying {}: {e}", self.address(repo.id()), op.id);
                 return Err(e);
             }
         }

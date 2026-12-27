@@ -51,7 +51,7 @@ pub type IdentityStream<'a> = cob::stream::Stream<'a, Action>;
 impl<'a> IdentityStream<'a> {
     pub fn init(identity: ObjectId, store: &'a storage::git::Repository) -> Self {
         let history = cob::stream::CobRange::new(&TYPENAME, &identity);
-        Self::new(&store.backend, history, TYPENAME.clone())
+        Self::new(store, history, TYPENAME.clone())
     }
 }
 
@@ -676,6 +676,7 @@ impl Identity {
         timestamp: Timestamp,
         repo: &R,
     ) -> Result<(), ApplyError> {
+        let address = cob::Address::new(repo.id(), &TYPENAME, self.root);
         let did = author.into();
 
         match action {
@@ -694,7 +695,7 @@ impl Identity {
                 match revision.state {
                     state @ (State::Accepted | State::Rejected(_) | State::Redacted(_)) => {
                         log::debug!(
-                            "Skipping {noun} of revision {id} by {did} because it already is {}.",
+                            "{address}: Skipping {noun} of revision {id} by {did} because it already is {}.",
                             state.display_with_reason()
                         );
                     }
@@ -708,7 +709,7 @@ impl Identity {
                             return Err(ApplyError::non_delegate_unauthorized(did, &action));
                         }
 
-                        log::trace!("Applying {noun} of active revision {id} by {did}.");
+                        log::trace!("{address}: Applying {noun} of active revision {id} by {did}.");
 
                         match action {
                             Action::RevisionAccept { signature, .. } => {
@@ -721,7 +722,7 @@ impl Identity {
                                     self.has_accepted_active_sibling(&parent_id, &did)
                                 {
                                     log::debug!(
-                                        "Skipping accept of {id} by {did}: \
+                                        "{address}: Skipping accept of {id} by {did}: \
                                          already accepted an active revision '{revision_id}'.",
                                     );
                                     return Ok(());
@@ -742,7 +743,7 @@ impl Identity {
                                     return Err(ApplyError::DuplicateVerdict);
                                 }
 
-                                self.adopt(id);
+                                self.adopt(address, id);
                             }
                             Action::RevisionReject { .. } => {
                                 let rejection_threshold =
@@ -755,7 +756,7 @@ impl Identity {
 
                                 if revision.rejected().count() > rejection_threshold {
                                     revision.state = State::Rejected(RejectedBy::Vote);
-                                    self.cascade(id, State::Rejected(RejectedBy::Parent))
+                                    self.cascade(address, id, State::Rejected(RejectedBy::Parent))
                                 }
                             }
                             Action::Revision { .. }
@@ -772,12 +773,12 @@ impl Identity {
             } => {
                 let revision = self.revision_mut(&id)?;
                 if !revision.is_active() {
-                    log::debug!("Cannot edit revision {id} because it is not active.",);
+                    log::debug!("{address}: Cannot edit revision {id} because it is not active.",);
                     return Err(ApplyError::UnexpectedState);
                 }
                 if revision.author.public_key() != &author {
                     log::debug!(
-                        "{} cannot edit revision created by {}.",
+                        "{address}: {} cannot edit revision created by {}.",
                         author,
                         revision.author.public_key()
                     );
@@ -793,7 +794,7 @@ impl Identity {
 
                 if revision.author.public_key() != &author {
                     log::debug!(
-                        "{author} cannot redact revision created by {}.",
+                        "{address}: {author} cannot redact revision created by {}.",
                         revision.author.public_key()
                     );
                     // Since the author never changes, we can safely mark this as invalid.
@@ -801,14 +802,14 @@ impl Identity {
                 }
 
                 if !revision.is_active() {
-                    log::debug!("Cannot redact inactive revision {id}.");
+                    log::debug!("{address}: Cannot redact inactive revision {id}.");
                     return Ok(());
                 }
 
-                log::debug!("Redacting revision {id}.");
+                log::debug!("{address}: Redacting revision {id}.");
                 revision.state = State::Redacted(RedactedBy::Author);
 
-                self.cascade(id, State::Redacted(RedactedBy::Parent));
+                self.cascade(address, id, State::Redacted(RedactedBy::Parent));
             }
             Action::Revision {
                 title,
@@ -872,7 +873,7 @@ impl Identity {
                         {
                             Some(sibling) => {
                                 log::debug!(
-                                    "Revision {id} is rejected because sibling {sibling} was already accepted.",
+                                    "{address}: Revision {id} is rejected because sibling {sibling} was already accepted.",
                                 );
                                 State::Rejected(RejectedBy::Sibling(sibling))
                             }
@@ -908,14 +909,14 @@ impl Identity {
 
                 if let Some(revision_id) = should_strip_author_accept {
                     log::debug!(
-                        "Stripping implicit accept from revision {id} by {did}: \
+                        "{address}: Stripping implicit accept from revision {id} by {did}: \
                          already accepted the active revision {revision_id}.",
                     );
                     self.revision_mut(&id)?.verdicts.remove(&author);
                 }
 
                 if state == State::Active {
-                    self.adopt(id);
+                    self.adopt(address, id);
                 }
             }
         }
@@ -930,16 +931,16 @@ impl Identity {
     /// `self.revisions` returns a revision with a different ID.
     ///
     /// If the parent revision of the revision with given ID does not exist.
-    fn adopt(&mut self, id: RevisionId) {
+    fn adopt(&mut self, address: cob::Address<'_>, id: RevisionId) {
         let mut next = Some(id);
         while let Some(id) = next {
-            next = self.adopt_one(id);
+            next = self.adopt_one(address, id);
         }
     }
 
     /// Adopt one revision and return the first eligible queued child.
     /// Adopting that child rejects all its siblings.
-    fn adopt_one(&mut self, id: RevisionId) -> Option<RevisionId> {
+    fn adopt_one(&mut self, address: cob::Address<'_>, id: RevisionId) -> Option<RevisionId> {
         if self.current == id {
             return None;
         }
@@ -951,7 +952,7 @@ impl Identity {
         let parent = candidate.parent.expect("revision has parent");
         if parent != self.current {
             log::debug!(
-                "Cannot adopt revision {} because its parent {} is not the current revision {}.",
+                "{address}: Cannot adopt revision {} because its parent {} is not the current revision {}.",
                 id,
                 parent,
                 self.current
@@ -962,7 +963,7 @@ impl Identity {
         let votes = candidate.accepted().count();
         if !self.is_majority(votes) {
             log::trace!(
-                "Revision {} has {} votes, but needs {} to be adopted.",
+                "{address}: Revision {} has {} votes, but needs {} to be adopted.",
                 id,
                 votes,
                 self.majority()
@@ -980,14 +981,14 @@ impl Identity {
             }
 
             log::debug!(
-                "Adoption of {} causes {} (a sibling) to be rejected.",
+                "{address}: Adoption of {} causes {} (a sibling) to be rejected.",
                 id,
                 sibling
             );
 
             revision.state = State::Rejected(RejectedBy::Sibling(id));
 
-            self.cascade(sibling, State::Rejected(RejectedBy::Parent));
+            self.cascade(address, sibling, State::Rejected(RejectedBy::Parent));
         }
 
         self.current = id;
@@ -1010,7 +1011,7 @@ impl Identity {
     }
 
     /// Apply state to all active children of the given revision, recursively.
-    fn cascade(&mut self, parent: RevisionId, state: State) {
+    fn cascade(&mut self, address: cob::Address<'_>, parent: RevisionId, state: State) {
         debug_assert!(matches!(
             state,
             State::Rejected(RejectedBy::Parent) | State::Redacted(RedactedBy::Parent)
@@ -1028,7 +1029,7 @@ impl Identity {
             }
 
             log::trace!(
-                "Cascading state from {} causes {} to be {}.",
+                "{address}: Cascading state from {} causes {} to be {}.",
                 parent,
                 next,
                 state,

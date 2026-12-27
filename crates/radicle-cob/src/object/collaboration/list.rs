@@ -70,20 +70,23 @@ where
     let references = storage
         .types(typename)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
-    log::trace!(target: "cob", "Loaded {} references", references.len());
+    let rid = storage.repository_id();
+    let collection = crate::Address::collection(rid, typename);
+    log::trace!(target: "cob", "{collection}: Loaded {} references", references.len());
     let mut result = Vec::new();
     for (oid, tip_refs) in references {
-        log::trace!(target: "cob", "Loading object '{oid}'");
+        let address = crate::Address::new(rid, typename, oid);
+        log::trace!(target: "cob", "Loading {address}");
         match get_from_objects_with_reachability_in(storage, typename, &oid, &tip_refs, context) {
             Ok(loaded) if loaded.object.is_some() || !loaded.unreachable_authors.is_empty() => {
-                log::trace!(target: "cob", "Object '{oid}' found");
+                log::trace!(target: "cob", "{address} found");
                 result.push(loaded);
             }
             Ok(_) => {
-                log::trace!(target: "cob", "Object '{oid}' not found");
+                log::trace!(target: "cob", "{address} not found");
             }
             Err(e) => {
-                log::trace!(target: "cob", "Object '{oid}' failed to load: {e}")
+                log::trace!(target: "cob", "{address} failed to load: {e}")
             }
         }
     }

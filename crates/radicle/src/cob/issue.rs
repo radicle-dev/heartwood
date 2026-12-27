@@ -39,7 +39,7 @@ pub type IssueStream<'a> = cob::stream::Stream<'a, Action>;
 impl<'a> IssueStream<'a> {
     pub fn init(issue: IssueId, store: &'a storage::git::Repository) -> Self {
         let history = cob::stream::CobRange::new(&TYPENAME, &issue);
-        Self::new(&store.backend, history, TYPENAME.clone())
+        Self::new(store, history, TYPENAME.clone())
     }
 }
 
@@ -219,10 +219,10 @@ impl store::Cob for Issue {
             .ok_or(Error::MissingIdentity)?;
 
         for action in op.actions {
-            log::trace!(target: "issue", "Applying {} {action:?}", op.id);
+            log::trace!(target: "issue", "{}: Applying {} {action:?}", self.address(repo.id()), op.id);
 
             if let Err(e) = self.op_action(action, op.id, op.author, op.timestamp, &doc, repo) {
-                log::error!(target: "issue", "Error applying {}: {e}", op.id);
+                log::error!(target: "issue", "{}: Error applying {}: {e}", self.address(repo.id()), op.id);
                 return Err(e);
             }
         }
@@ -256,6 +256,10 @@ impl<R: ReadRepository> cob::Evaluate<R> for Issue {
 }
 
 impl Issue {
+    fn address(&self, rid: RepoId) -> cob::Address<'static> {
+        cob::Address::new(rid, &TYPENAME, self.root().0)
+    }
+
     /// Construct a new issue.
     #[must_use]
     pub fn new(thread: Thread) -> Self {

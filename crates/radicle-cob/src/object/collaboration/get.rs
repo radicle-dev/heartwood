@@ -103,12 +103,13 @@ where
         .objects(typename, oid)
         .map_err(|err| error::Retrieve::Refs { err: Box::new(err) })?;
 
+    let address = crate::Address::new(storage.repository_id(), typename, *oid);
     let restore = |author: &crypto::PublicKey| {
         storage
             .restore(author, typename, oid)
             .unwrap_or_else(|err| {
                 log::warn!(target: "cob",
-                    "Unable to restore {typename}/{oid} for {author}: {err}"
+                    "Unable to restore {address} for {author}: {err}"
                 );
                 None
             })

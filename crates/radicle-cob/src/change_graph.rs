@@ -8,7 +8,7 @@ use dag::Dag;
 use oid::Oid;
 
 use crate::{
-    CollaborativeObject, Entry, EntryId, History, ObjectId, TypeName, change, object,
+    Address, CollaborativeObject, Entry, EntryId, History, ObjectId, TypeName, change, object,
     object::collaboration::Evaluate,
 };
 
@@ -25,8 +25,8 @@ pub enum EvaluateError {
 }
 
 /// The graph of changes for a particular collaborative object
-pub(super) struct ChangeGraph {
-    object_id: ObjectId,
+pub(super) struct ChangeGraph<'a> {
+    address: Address<'a>,
     graph: Dag<Oid, Entry>,
 }
 
@@ -49,7 +49,7 @@ impl Entries {
     {
         let unpruned = ChangeGraph::load_unpruned(storage, refs, typename, oid);
         let mut pruned = BTreeSet::from_iter(unpruned.graph.keys().copied());
-        let (graph, _) = unpruned.prune(typename, oid);
+        let (graph, _) = unpruned.prune();
         let graph = graph.map_or_else(Dag::new, |g| g.graph);
         for id in graph.keys() {
             pruned.remove(id);
@@ -128,18 +128,19 @@ impl TreeChanges {
 
 /// Keep the graph intact until callers have inspected the changes that
 /// would be pruned, including those underneath other unreachable changes.
-pub(crate) struct Unpruned {
+pub(crate) struct Unpruned<'a> {
+    address: Address<'a>,
     graph: Dag<Oid, Entry>,
     unreachable: BTreeMap<crypto::PublicKey, BTreeSet<Oid>>,
 }
 
-impl ChangeGraph {
+impl<'a> ChangeGraph<'a> {
     /// Check all authors against the same graph before pruning unreachable
     /// changes and their dependents. Report authors even if no graph remains.
     pub(crate) fn load<S>(
         storage: &S,
         refs: &object::Objects,
-        typename: &TypeName,
+        typename: &'a TypeName,
         oid: &ObjectId,
     ) -> (Option<Self>, BTreeSet<crypto::PublicKey>)
     where
@@ -150,15 +151,15 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
-        Self::load_unpruned(storage, refs, typename, oid).prune(typename, oid)
+        Self::load_unpruned(storage, refs, typename, oid).prune()
     }
 
     pub(crate) fn load_unpruned<S>(
         storage: &S,
         refs: &object::Objects,
-        typename: &TypeName,
+        typename: &'a TypeName,
         oid: &ObjectId,
-    ) -> Unpruned
+    ) -> Unpruned<'a>
     where
         S: change::Storage<
                 ObjectId = Oid,
@@ -167,13 +168,14 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
+        let address = Address::new(storage.repository_id(), typename, *oid);
         let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
-        let graph = Self::load_raw(storage, typename, oid, tips, |entry| {
+        let graph = Self::load_raw(storage, address, tips, |entry| {
             changes.record(entry);
             None
         });
-        Unpruned::new(graph, changes, public_tips(refs, typename, oid))
+        Unpruned::new(address, graph, changes, public_tips(refs, typename, oid))
     }
 
     /// A restored tip can introduce further authors. Queue it just like a
@@ -181,7 +183,7 @@ impl ChangeGraph {
     pub(crate) fn load_with_restore<S>(
         storage: &S,
         refs: &object::Objects,
-        typename: &TypeName,
+        typename: &'a TypeName,
         oid: &ObjectId,
         mut restore: impl FnMut(&crypto::PublicKey) -> Option<Oid>,
     ) -> (Option<Self>, BTreeSet<crypto::PublicKey>)
@@ -193,10 +195,11 @@ impl ChangeGraph {
                 Signature = crypto::Signature,
             >,
     {
+        let address = Address::new(storage.repository_id(), typename, *oid);
         let mut changes = TreeChanges::default();
         let tips = refs.iter().map(|r| r.target.id);
         let mut public = public_tips(refs, typename, oid).collect::<BTreeMap<_, _>>();
-        let graph = Self::load_raw(storage, typename, oid, tips, |entry| {
+        let graph = Self::load_raw(storage, address, tips, |entry| {
             let author = changes.record(entry)?;
             if public.contains_key(&author) {
                 return None;
@@ -205,12 +208,13 @@ impl ChangeGraph {
             public.insert(author, tip);
             Some(tip)
         });
-        Unpruned::new(graph, changes, public).prune(typename, oid)
+        Unpruned::new(address, graph, changes, public).prune()
     }
 }
 
-impl Unpruned {
+impl<'a> Unpruned<'a> {
     fn new(
+        address: Address<'a>,
         graph: Dag<Oid, Entry>,
         changes: TreeChanges,
         public: impl IntoIterator<Item = (crypto::PublicKey, Oid)>,
@@ -234,6 +238,7 @@ impl Unpruned {
         }
 
         Self {
+            address,
             graph,
             unreachable: pending,
         }
@@ -245,11 +250,10 @@ impl Unpruned {
     pub(crate) fn pruned_tip(
         &self,
         refs: &object::Objects,
-        typename: &TypeName,
-        oid: &ObjectId,
         author: &crypto::PublicKey,
     ) -> Option<(Oid, BTreeSet<crypto::PublicKey>)> {
-        let (_, tip) = public_tips(refs, typename, oid).find(|(key, _)| key == author)?;
+        let (_, tip) = public_tips(refs, self.address.type_name, &self.address.id)
+            .find(|(key, _)| key == author)?;
         let authors = self.unreachable_authors(tip);
         (!authors.is_empty()).then_some((tip, authors))
     }
@@ -269,29 +273,25 @@ impl Unpruned {
             .collect()
     }
 
-    pub(crate) fn prune(
-        self,
-        typename: &TypeName,
-        oid: &ObjectId,
-    ) -> (Option<ChangeGraph>, BTreeSet<crypto::PublicKey>) {
+    pub(crate) fn prune(self) -> (Option<ChangeGraph<'a>>, BTreeSet<crypto::PublicKey>) {
         let Self {
+            address,
             mut graph,
             unreachable,
         } = self;
-        for id in unreachable.values().flatten() {
-            log::warn!(target: "cob", "Change {id} is unreachable from its author's ref for {typename}/{oid}");
-            graph.remove(id);
+        for (author, ids) in &unreachable {
+            for id in ids {
+                log::warn!(target: "cob", "{address}: Change {id} is unreachable from its author's ref ({author})");
+                graph.remove(id);
+            }
         }
         let has_root = graph.sinks().next().is_some();
-        let graph = has_root.then_some(ChangeGraph {
-            object_id: *oid,
-            graph,
-        });
+        let graph = has_root.then_some(ChangeGraph { address, graph });
         (graph, unreachable.into_keys().collect())
     }
 }
 
-impl ChangeGraph {
+impl<'a> ChangeGraph<'a> {
     /// A single covered change in the protected history makes a ref necessary.
     pub(crate) fn required_authors(
         storage: &impl crate::Store,
@@ -306,7 +306,8 @@ impl ChangeGraph {
 
         // A draft or incoming tip may have no corresponding public ref.
         let roots = refs.iter().map(|r| r.target.id).chain(tips.iter().copied());
-        let graph = Self::load_raw(storage, typename, oid, roots, |_| None);
+        let address = Address::new(storage.repository_id(), typename, *oid);
+        let graph = Self::load_raw(storage, address, roots, |_| None);
         let mut protected = TreeChanges::default();
         for entry in ancestors(&graph, tips.to_vec()) {
             protected.record(entry);
@@ -325,8 +326,7 @@ impl ChangeGraph {
     /// Load all COB dependencies before checking reachability or evaluating changes.
     fn load_raw<S>(
         storage: &S,
-        typename: &TypeName,
-        oid: &ObjectId,
+        address: Address<'_>,
         tips: impl Iterator<Item = Oid>,
         mut visit: impl FnMut(&Entry) -> Option<Oid>,
     ) -> Dag<Oid, Entry>
@@ -339,8 +339,8 @@ impl ChangeGraph {
             >,
     {
         let mut child_ids = Vec::from_iter(tips);
-        log::debug!(target: "cob", "Loading object of type {typename} at {oid}.");
-        log::trace!(target: "cob", "Loading {typename}/{oid} from tips {child_ids:?}.");
+        log::debug!(target: "cob", "Loading {address}");
+        log::trace!(target: "cob", "{address}: Loading from tips {child_ids:?}");
 
         let mut graph = Dag::new();
         let mut edges_to_add = Vec::new();
@@ -353,8 +353,8 @@ impl ChangeGraph {
 
             match storage.load(child_id) {
                 Ok(change) => {
-                    if change.type_name() != typename {
-                        log::debug!(target: "cob", "Skipping {child_id}: expected {typename}, found {}", change.type_name());
+                    if change.type_name() != address.type_name {
+                        log::debug!(target: "cob", "{address}: Skipping {child_id} of unexpected type {}", change.type_name());
                         continue;
                     }
                     child_ids.extend(visit(&change));
@@ -368,7 +368,7 @@ impl ChangeGraph {
                 Err(e) => {
                     log::warn!(
                         target: "cob",
-                        "Unable to load change tree from commit {child_id}: {e}",
+                        "{address}: Unable to load change tree from commit {child_id}: {e}",
                     );
                 }
             }
@@ -398,7 +398,8 @@ impl ChangeGraph {
         store: &S,
         context: &mut T::Context,
     ) -> Result<CollaborativeObject<T>, EvaluateError> {
-        let root_id = *self.object_id;
+        let address = self.address;
+        let root_id = *address.id;
         let root = self
             .graph
             .get(&root_id)
@@ -425,12 +426,18 @@ impl ChangeGraph {
             |id, entry, concurrent| {
                 // Every COB parent must have been applied before the entry.
                 if !entry.parents.iter().all(|p| history.contains(p)) {
-                    log::debug!("Entry {} has a parent that was not applied.", entry.id);
+                    log::debug!(
+                        "{address}: Entry {} has a parent that was not applied.",
+                        entry.id
+                    );
                     return ControlFlow::Break(());
                 }
                 // Check the entry signatures are valid.
                 if !entry.valid_signatures() {
-                    log::debug!("Signature verification failed for entry {}.", entry.id);
+                    log::debug!(
+                        "{address}: Signature verification failed for entry {}.",
+                        entry.id
+                    );
                     return ControlFlow::Break(());
                 }
                 // Apply the entry to the state, and if there is an error, prune that branch.
@@ -440,7 +447,10 @@ impl ChangeGraph {
                     store,
                     context,
                 ) {
-                    log::debug!("Application of entry {} returned error: {err}", entry.id);
+                    log::debug!(
+                        "{address}: Application of entry {} returned error: {err}",
+                        entry.id
+                    );
                     return ControlFlow::Break(());
                 }
                 history.node(*id, entry.value().clone());
@@ -456,7 +466,7 @@ impl ChangeGraph {
             manifest,
             object,
             history: History::new(root_id, history),
-            id: self.object_id,
+            id: address.id,
         })
     }
 

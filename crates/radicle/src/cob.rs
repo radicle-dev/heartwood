@@ -20,9 +20,9 @@ pub use cache::{MigrateCallback, migrate};
 pub use common::*;
 pub use op::{ActorId, Op};
 pub use radicle_cob::{
-    CollaborativeObject, Contents, Create, Embed, Entry, Evaluate, FeatureLevel, History, Loaded,
-    Manifest, ObjectId, Store, TypeName, Update, Updated, VerifiedSignature, Version, change,
-    history::EntryId, object, object::collaboration::error, type_name::TypeNameParse,
+    Address, CollaborativeObject, Contents, Create, Embed, Entry, Evaluate, FeatureLevel, History,
+    Loaded, Manifest, ObjectId, Store, TypeName, Update, Updated, VerifiedSignature, Version,
+    change, history::EntryId, object, object::collaboration::error, type_name::TypeNameParse,
 };
 pub use radicle_cob::{
     create, get, get_with_reachability, get_with_reachability_in, get_with_restore, list,
@@ -36,6 +36,14 @@ pub struct TypedId {
     pub id: ObjectId,
     /// The type identifier of the COB in the store.
     pub type_name: TypeName,
+}
+
+impl TypedId {
+    /// Address this COB in the given repository as a RIP-4 URI.
+    #[must_use]
+    pub fn address(&self, rid: crate::identity::RepoId) -> Address<'_> {
+        Address::new(rid, &self.type_name, self.id)
+    }
 }
 
 impl std::fmt::Display for TypedId {

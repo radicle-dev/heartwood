@@ -66,6 +66,9 @@ extern crate radicle_git_metadata as metadata;
 extern crate radicle_git_ref_format as fmt;
 extern crate radicle_oid as oid;
 
+mod address;
+pub use address::Address;
+
 mod backend;
 
 #[cfg(all(any(test, feature = "test"), feature = "git2"))]

@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use crate::git;
 use crate::git::Oid;
+use crate::storage::git::Repository;
 
 use super::{ObjectId, Op, TypeName};
 
@@ -95,7 +96,7 @@ impl HasRoot for CobRange {
 ///
 /// To construct a `Stream`, use [`Stream::new`].
 pub struct Stream<'a, A> {
-    repo: &'a git::raw::Repository,
+    repo: &'a Repository,
     range: CobRange,
     typename: TypeName,
     marker: PhantomData<A>,
@@ -105,7 +106,7 @@ impl<'a, A> Stream<'a, A> {
     /// Construct a new stream providing the underlying `repo`, a [`CobRange`],
     /// and the [`TypeName`] of the COB that is being streamed.
     #[must_use]
-    pub fn new(repo: &'a git::raw::Repository, range: CobRange, typename: TypeName) -> Self {
+    pub fn new(repo: &'a Repository, range: CobRange, typename: TypeName) -> Self {
         Self {
             repo,
             range,
@@ -120,6 +121,7 @@ impl<'a, A> Stream<'a, A> {
         let mut refs = radicle_cob::object::Objects::default();
         for reference in self
             .repo
+            .backend
             .references_glob(glob.as_str())
             .map_err(error::Stream::new)?
         {
@@ -225,11 +227,12 @@ mod tests {
     use nonempty::NonEmpty;
     use serde_json as json;
 
+    use crate::cob;
     use crate::cob::change::Storage as _;
     use crate::crypto::SigningKey;
     use crate::test::arbitrary;
     use crate::test::arbitrary::r#gen;
-    use crate::{cob, test};
+    use crate::test::setup::NodeWithRepo;
 
     use super::*;
 
@@ -237,7 +240,7 @@ mod tests {
         "xyz.radicle.test".parse::<TypeName>().unwrap()
     }
 
-    fn gen_ops(repo: &git::raw::Repository, signer: &SigningKey) -> Vec<cob::Entry> {
+    fn gen_ops(repo: &Repository, signer: &SigningKey) -> Vec<cob::Entry> {
         // Number of ops
         let n = r#gen::<u8>(1).clamp(1, 10);
         let mut entries = Vec::with_capacity(n.into());
@@ -265,7 +268,7 @@ mod tests {
     }
 
     fn create_entry(
-        repo: &git::raw::Repository,
+        repo: &Repository,
         signer: &SigningKey,
         contents: NonEmpty<Vec<u8>>,
         parent: Option<Oid>,
@@ -382,12 +385,12 @@ mod tests {
 
     #[test]
     fn verified_entries_are_decoded_during_iteration() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(43);
-        let root = create_entry(&repo, &signer, NonEmpty::new(b"1".to_vec()), None);
+        let root = create_entry(repo, &signer, NonEmpty::new(b"1".to_vec()), None);
         let tip = create_entry(
-            &repo,
+            repo,
             &signer,
             NonEmpty::new(b"invalid".to_vec()),
             Some(root.id),
@@ -396,7 +399,7 @@ mod tests {
             root: root.id,
             until: tip.id.into(),
         };
-        let stream = Stream::<u32>::new(&repo, range, typename());
+        let stream = Stream::<u32>::new(repo, range, typename());
 
         // The root is a related commit, outside the tip's COB graph.
         let entries = stream.entries(None).unwrap();
@@ -416,54 +419,54 @@ mod tests {
 
     #[test]
     fn all_from() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(38);
-        let ops = gen_ops(&repo, &signer);
+        let ops = gen_ops(repo, &signer);
         let history = CobRange {
             root: ops.first().unwrap().id,
             until: ops.last().unwrap().id.into(),
         };
-        let stream = Stream::<json::Value>::new(&repo, history, typename());
+        let stream = Stream::<json::Value>::new(repo, history, typename());
         prop_all_from(&stream)
     }
 
     #[test]
     fn all_until() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(39);
-        let ops = gen_ops(&repo, &signer);
+        let ops = gen_ops(repo, &signer);
         let tip = ops.last().unwrap().id;
         let history = CobRange {
             root: ops.first().unwrap().id,
             until: tip.into(),
         };
-        let stream = Stream::<json::Value>::new(&repo, history, typename());
+        let stream = Stream::<json::Value>::new(repo, history, typename());
         prop_all_until(&stream, tip)
     }
 
     #[test]
     fn all_from_until() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(40);
-        let ops = gen_ops(&repo, &signer);
+        let ops = gen_ops(repo, &signer);
         let tip = ops.last().unwrap().id;
         let history = CobRange {
             root: ops.first().unwrap().id,
             until: tip.into(),
         };
-        let stream = Stream::<json::Value>::new(&repo, history, typename());
+        let stream = Stream::<json::Value>::new(repo, history, typename());
         prop_all_from_until(&stream, tip)
     }
 
     #[test]
     fn from_until() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(41);
-        let ops = gen_ops(&repo, &signer);
+        let ops = gen_ops(repo, &signer);
         let history = CobRange {
             root: ops.first().unwrap().id,
             until: ops.last().unwrap().id.into(),
@@ -474,30 +477,30 @@ mod tests {
         let y = y.clamp(0, n);
         let from = ops.get(x.min(y)).unwrap().id;
         let until = ops.get(x.max(y)).unwrap().id;
-        let stream = Stream::<json::Value>::new(&repo, history, typename());
+        let stream = Stream::<json::Value>::new(repo, history, typename());
         prop_from_until(&stream, from, until)
     }
 
     #[test]
     fn regression_from_until() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (repo, _) = test::fixtures::repository(tmp.path());
+        let node = NodeWithRepo::default();
+        let repo = &*node.repo;
         let signer = SigningKey::mock(42);
         // Set up 3 entries that make up the COB history
         let op1 = create_entry(
-            &repo,
+            repo,
             &signer,
             create_contents(std::iter::once("hello".to_string())),
             None,
         );
         let op2 = create_entry(
-            &repo,
+            repo,
             &signer,
             create_contents(std::iter::once("radicle".to_string())),
             Some(op1.id),
         );
         let op3 = create_entry(
-            &repo,
+            repo,
             &signer,
             create_contents(std::iter::once("world".to_string())),
             Some(op2.id),
@@ -508,7 +511,7 @@ mod tests {
             root: op1.id,
             until: op3.id.into(),
         };
-        let stream = Stream::<json::Value>::new(&repo, history, typename());
+        let stream = Stream::<json::Value>::new(repo, history, typename());
         eprintln!("Op 1: {}", op1.id);
         eprintln!("Op 2: {}", op2.id);
         eprintln!("Op 3: {}", op3.id);

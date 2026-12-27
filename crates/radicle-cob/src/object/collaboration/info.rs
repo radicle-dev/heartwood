@@ -133,7 +133,7 @@ where
         >,
 {
     ChangeGraph::load_unpruned(storage, refs, typename, oid)
-        .pruned_tip(refs, typename, oid, author)
+        .pruned_tip(refs, author)
         .map(|(_, authors)| authors)
         .unwrap_or_default()
 }

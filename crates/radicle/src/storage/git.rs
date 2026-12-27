@@ -15,7 +15,7 @@ use std::{fs, io};
 
 use crate::cob::identity::TYPENAME as IDENTITY_TYPENAME;
 use crate::cob::object::{self, collaboration::get_from_objects};
-use crate::cob::{ObjectId, TypedId, error, store};
+use crate::cob::{Address, ObjectId, TypedId, error, store};
 use crate::git::raw::ErrorExt as _;
 use crate::identity::doc::{DocError, GetPayload as _};
 use crate::identity::{Doc, DocAt, RepoId};
@@ -680,7 +680,7 @@ impl Repository {
                 continue;
             };
             let (Ok(type_name), Ok(id)) = (typename.parse(), id.parse()) else {
-                log::warn!(target: "storage", "Skipping invalid COB reference '{name}'");
+                log::warn!(target: "storage", "{}: Skipping invalid COB reference '{name}'", self.id);
                 continue;
             };
             tips.entry(TypedId { type_name, id }).or_default().push(tip);
@@ -1209,7 +1209,7 @@ impl ReadRepository for Repository {
 
         let root = match self.reference_oid(founder, &git::refs::storage::IDENTITY_ROOT) {
             Ok(root) => {
-                log::debug!(target: "storage", "Obtained identity COB root commit '{root}' via reference '{}' in namespace of founder '{founder}' of identity document '{}'.", git::refs::storage::IDENTITY_ROOT.as_str(), self.id);
+                log::debug!(target: "storage", "Resolved {} via '{}' in founder {founder}'s namespace", Address::new(self.id, &IDENTITY_TYPENAME, root), git::refs::storage::IDENTITY_ROOT.as_str());
                 root
             }
             Err(err) if err.is_not_found() => {
@@ -1234,7 +1234,7 @@ impl ReadRepository for Repository {
                         }
                     })?;
 
-                log::debug!(target: "storage", "Obtained identity COB root commit '{root}' via identity root of the repository.");
+                log::debug!(target: "storage", "Resolved {} via the repository identity root", Address::new(self.id, &IDENTITY_TYPENAME, root));
                 root
             }
             Err(err) => {
@@ -1296,7 +1296,7 @@ impl WriteRepository for Repository {
     }
 
     fn set_identity_head_to(&self, commit: Oid) -> Result<(), RepositoryError> {
-        log::debug!(target: "storage", "Setting ref: {} -> {}", *CANONICAL_IDENTITY, commit);
+        log::debug!(target: "storage", "{}: Setting ref: {} -> {}", self.id, *CANONICAL_IDENTITY, commit);
         self.raw().reference(
             CANONICAL_IDENTITY.as_str(),
             commit.into(),
@@ -1346,7 +1346,7 @@ impl Repository {
         let head = self.identity_head_of(founder)?;
         let root = self.identity_root_at(head)?;
 
-        log::debug!(target: "storage", "Obtained identity COB root commit '{root}' via '{}' in namespace of founder '{founder}' of identity document '{}'.", git::refs::storage::IDENTITY_BRANCH.as_str(), self.id);
+        log::debug!(target: "storage", "Resolved {} via '{}' in founder {founder}'s namespace", Address::new(self.id, &IDENTITY_TYPENAME, root), git::refs::storage::IDENTITY_BRANCH.as_str());
         Ok(root)
     }
 

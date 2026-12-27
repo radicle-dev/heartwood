@@ -91,16 +91,14 @@ where
     let graph = ChangeGraph::load_unpruned(storage, &existing_refs, typename, &object_id);
     // Building on the surviving tips would rewind our ref. Peers that
     // already have our tip would reject the entire signed snapshot.
-    if let Some((tip, authors)) =
-        graph.pruned_tip(&existing_refs, typename, &object_id, signer.public_key())
-    {
+    if let Some((tip, authors)) = graph.pruned_tip(&existing_refs, signer.public_key()) {
         return Err(error::Update::PrunedTip {
             object: object_id,
             tip,
             authors,
         });
     }
-    let (graph, unreachable_authors) = graph.prune(typename, &object_id);
+    let (graph, unreachable_authors) = graph.prune();
     let graph = graph.ok_or(error::Update::NoSuchObject)?;
     let mut context = T::Context::default();
     let mut object: CollaborativeObject<T> = graph

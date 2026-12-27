@@ -55,12 +55,13 @@ pub enum TypesError {
 /// A reference that does not point to a commit is skipped with a warning, so that
 /// one bad reference from any peer does not make the object or type unreadable.
 fn cob_reference(
+    address: cob::Address<'_>,
     reference: git::raw::Reference,
 ) -> Result<Option<cob::object::Reference>, cob::object::storage::convert::Error> {
     match cob::object::Reference::try_from(reference) {
         Ok(reference) => Ok(Some(reference)),
         Err(err @ cob::object::storage::convert::Error::NotCommit { .. }) => {
-            log::warn!(target: "storage", "Skipping invalid COB reference: {err}");
+            log::warn!(target: "storage", "{address}: Skipping invalid COB reference: {err}");
             Ok(None)
         }
         Err(err) => Err(err),
@@ -94,7 +95,7 @@ impl change::Storage for Repository {
     }
 
     fn load(&self, id: Self::ObjectId) -> Result<cob::Entry, Self::LoadError> {
-        self.backend.load(id)
+        change::load_from_git(&self.backend, self.repository_id(), id)
     }
 
     fn parents_of(&self, id: &Oid) -> Result<Vec<Oid>, Self::LoadError> {
@@ -122,7 +123,9 @@ impl cob::object::Storage for Repository {
         self.backend
             .references_glob(&git::refs::storage::cob(typename, object_id))?
             .try_fold(cob::object::Objects::default(), |mut objects, reference| {
-                if let Some(reference) = cob_reference(reference?)? {
+                if let Some(reference) =
+                    cob_reference(cob::Address::new(self.id, typename, *object_id), reference?)?
+                {
                     objects.push(reference);
                 }
                 Ok(objects)
@@ -175,7 +178,10 @@ impl cob::object::Storage for Repository {
             )
             .filter_map(
                 |result: Result<(ObjectId, git2::Reference<'_>), Self::TypesError>| match result {
-                    Ok((object_id, reference)) => match cob_reference(reference) {
+                    Ok((object_id, reference)) => match cob_reference(
+                        cob::Address::new(self.id, typename, object_id),
+                        reference,
+                    ) {
                         Ok(Some(reference)) => {
                             Some(Ok::<_, Self::TypesError>((object_id, reference)))
                         }
@@ -271,7 +277,7 @@ impl<R: storage::WriteRepository> change::Storage for DraftStore<'_, R> {
     }
 
     fn load(&self, id: Self::ObjectId) -> Result<cob::Entry, Self::LoadError> {
-        self.repo.raw().load(id)
+        change::load_from_git(self.repo.raw(), self.repository_id(), id)
     }
 
     fn parents_of(&self, id: &Oid) -> Result<Vec<Oid>, Self::LoadError> {
