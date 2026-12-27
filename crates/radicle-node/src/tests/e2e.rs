@@ -3383,9 +3383,9 @@ fn identity_resurrect_propagates_via_scope_all_delegate() {
 
     // Create Bob's remote namespace in Alice's storage so threshold = 2 validates,
     // then add Bob as a co-delegate with threshold = 2.
-    // Alice then proposes `r2` (making the repo private) and immediately redacts it.
+    // Alice requests redaction of `r2` (making the repo private) and Bob rejects it.
     rad::fork_remote(rid, &alice.id, &bob.secret_key, &alice.storage).unwrap();
-    let (root, r2, r2_redact) = {
+    let (root, r2, r2_reject) = {
         let repo = alice.storage.repository(rid).unwrap();
         let root = repo.identity_root().unwrap();
         let mut identity = Identity::load_mut(&repo, &alice.secret_key).unwrap();
@@ -3409,7 +3409,9 @@ fn identity_resurrect_propagates_via_scope_all_delegate() {
             .unwrap();
         assert_eq!(identity.revision(&r2).unwrap().state, State::Active);
 
-        let r2_redact = identity.redact(r2).unwrap();
+        identity.redact(r2).unwrap();
+        let mut identity = Identity::load_mut(&repo, &bob.secret_key).unwrap();
+        let r2_reject = identity.reject(r2).unwrap();
         assert!(matches!(
             identity.revision(&r2).unwrap().state,
             State::Redacted(_)
@@ -3422,7 +3424,7 @@ fn identity_resurrect_propagates_via_scope_all_delegate() {
 
         repo.sign_refs(&alice.secret_key).unwrap();
         repo.sign_refs(&bob.secret_key).unwrap();
-        (root, r2, r2_redact)
+        (root, r2, r2_reject)
     };
 
     let mut alice = alice.spawn();
@@ -3460,11 +3462,11 @@ fn identity_resurrect_propagates_via_scope_all_delegate() {
     );
 
     // Mallory takes Alice's redacted proposal commit `r2` (its tree + legacy tree gpgsig)
-    // and re-wraps it on top of `r2_redact` under Mallory's own namespace on the seed.
+    // and re-wraps it on top of `r2_reject` under Mallory's own namespace on the seed.
     let wrapper = {
         let repo = seed.storage.repository_mut(rid).unwrap();
         let wrapper =
-            radicle::test::cob::reparent_as_tree_only(&repo, r2, r2_redact, None, 1700000100);
+            radicle::test::cob::reparent_as_tree_only(&repo, r2, r2_reject, None, 1700000100);
 
         let mallory_key = mallory.public_key();
         let cob_ref = format!(

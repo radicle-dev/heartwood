@@ -676,6 +676,7 @@ impl Identity {
         timestamp: Timestamp,
         repo: &R,
     ) -> Result<(), ApplyError> {
+        let entry = id;
         let address = cob::Address::new(repo.id(), &TYPENAME, self.root);
         let did = author.into();
 
@@ -746,8 +747,7 @@ impl Identity {
                                 revision.vote(author, Verdict::Reject)?;
 
                                 if revision.rejected().count() > rejection_threshold {
-                                    revision.state = State::Rejected(RejectedBy::Vote);
-                                    self.cascade(address, id, State::Rejected(RejectedBy::Parent))
+                                    self.reject(address, id, RejectedBy::Vote);
                                 }
                             }
                             Action::Revision { .. }
@@ -797,10 +797,8 @@ impl Identity {
                     return Ok(());
                 }
 
-                log::debug!("{address}: Redacting revision {id}.");
-                revision.state = State::Redacted(RedactedBy::Author);
-
-                self.cascade(address, id, State::Redacted(RedactedBy::Parent));
+                // Independent requests can be visible on different branches.
+                revision.redactions.insert(entry);
             }
             Action::Revision {
                 title,
@@ -963,29 +961,12 @@ impl Identity {
         }
 
         for sibling in self.siblings_of(&id).copied().collect::<Vec<_>>() {
-            let Some(revision) = self.revisions.get_mut(&sibling) else {
-                continue;
-            };
-
-            if revision.state != State::Active {
-                continue;
-            }
-
-            log::debug!(
-                "{address}: Adoption of {} causes {} (a sibling) to be rejected.",
-                id,
-                sibling
-            );
-
-            revision.state = State::Rejected(RejectedBy::Sibling(id));
-
-            self.cascade(address, sibling, State::Rejected(RejectedBy::Parent));
+            self.reject(address, sibling, RejectedBy::Sibling(id));
         }
 
         self.current = id;
-        self.revision_mut(&id)
-            .expect("current revision exists")
-            .state = State::Accepted;
+        let revision = self.revision_mut(&id).expect("current revision exists");
+        revision.state = State::Accepted;
 
         // Re-evaluate active children under the new quorum rules.
         // Because `self.current` just changed, the delegate list
@@ -1001,32 +982,33 @@ impl Identity {
             .copied()
     }
 
-    /// Apply state to all active children of the given revision, recursively.
-    fn cascade(&mut self, address: cob::Address<'_>, parent: RevisionId, state: State) {
-        debug_assert!(matches!(
-            state,
-            State::Rejected(RejectedBy::Parent) | State::Redacted(RedactedBy::Parent)
-        ));
-
-        let mut descendants = self.children_of(&parent).copied().collect::<Vec<_>>();
-
-        while let Some(next) = descendants.pop() {
-            let Some(revision) = self.revisions.get_mut(&next) else {
+    /// Reject a revision and its active descendants, honoring pending redactions.
+    fn reject(&mut self, address: cob::Address<'_>, id: RevisionId, reason: RejectedBy) {
+        let mut pending = vec![(id, State::Rejected(reason))];
+        while let Some((id, state)) = pending.pop() {
+            let Some(revision) = self.revisions.get_mut(&id) else {
                 continue;
             };
-
-            if revision.state != State::Active {
+            if !revision.is_active() {
                 continue;
             }
 
+            revision.state = if revision.redaction_requested() {
+                State::Redacted(RedactedBy::Author)
+            } else {
+                state
+            };
             log::trace!(
-                "{address}: Cascading state from {} causes {} to be {}.",
-                parent,
-                next,
-                state,
+                "{address}: Revision {id} is now {}.",
+                revision.state.display_with_reason()
             );
-            revision.state = state;
-            descendants.extend(self.children_of(&next));
+
+            let inherited = if matches!(revision.state, State::Redacted(_)) {
+                State::Redacted(RedactedBy::Parent)
+            } else {
+                State::Rejected(RejectedBy::Parent)
+            };
+            pending.extend(revision.children.iter().map(|child| (*child, inherited)));
         }
     }
 
@@ -1089,33 +1071,27 @@ pub enum State {
     /// The initial state of any revision.
     ///
     /// If a revision receives a majority of accepting votes, it is adopted and
-    /// transitions to [`Self::Accepted`]. Also, all its sibling revisions
-    /// transition to [`Self::Rejected`].
+    /// transitions to [`Self::Accepted`]. Its active siblings are rejected.
     ///
-    /// If a revision receives a majority of rejecting votes,
-    /// it transitions to [`Self::Rejected`]. This has no impact on sibling
-    /// revisions.
-    ///
-    /// If a revision is redacted (this can only be done by its authoring
-    /// delegate), it transitions to [`Self::Redacted`]. From there, no further
-    /// state transitions are possible. This can be viewed as a form of
-    /// withdrawal of the revision.
+    /// Once enough delegates reject a revision to rule out acceptance, it
+    /// transitions to [`Self::Rejected`]. If its author requested redaction,
+    /// any rejection instead transitions it to [`Self::Redacted`].
     Active,
     /// The revision was accepted by a majority of delegates.
     /// Accepted revisions cannot be redacted or rejected.
     Accepted,
-    /// The revision was rejected by a majority of delegates, or
+    /// Enough delegates voted against the revision to rule out acceptance,
     /// a sibling revision was accepted by a majority of delegates or
     /// an ancestor was rejected.
     Rejected(RejectedBy),
-    /// The author decided to redact/withdraw the revision, or
-    /// an ancestor was redacted.
+    /// The author requested redaction and acceptance became impossible,
+    /// or an ancestor was redacted.
     Redacted(RedactedBy),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum RejectedBy {
-    /// Rejected due to majority of delegates rejecting this revision.
+    /// Too few delegates remain to reach an accepting majority.
     Vote,
     /// Rejected due to the parent revision being rejected.
     Parent,
@@ -1194,6 +1170,9 @@ pub struct Revision {
     pub title: cob::Title,
     /// State of the revision.
     pub state: State,
+    /// Valid redaction requests, retained for causal checks during replay.
+    #[serde(skip)]
+    redactions: BTreeSet<EntryId>,
     /// Description of the proposal.
     pub description: String,
     /// Author of this proposed revision.
@@ -1236,6 +1215,12 @@ impl Revision {
     #[must_use]
     pub fn is_active(&self) -> bool {
         matches!(self.state, State::Active)
+    }
+
+    /// The author requested redaction, but the revision can still be accepted.
+    #[must_use]
+    pub fn redaction_requested(&self) -> bool {
+        self.is_active() && !self.redactions.is_empty()
     }
 
     pub fn verdicts(&self) -> impl Iterator<Item = (&PublicKey, &Verdict)> {
@@ -1294,6 +1279,7 @@ impl Revision {
             blob,
             doc,
             state,
+            redactions: BTreeSet::new(),
             verdicts,
             parent,
             children: Vec::new(),
@@ -1493,7 +1479,7 @@ where
         self.transaction("Reject revision", |tx, _| tx.reject(revision))
     }
 
-    /// Redact a revision.
+    /// Request redaction of an active revision if it is eventually rejected.
     pub fn redact(&mut self, revision: RevisionId) -> Result<EntryId, Error> {
         self.transaction("Redact revision", |tx, _| tx.redact(revision))
     }
@@ -2199,8 +2185,17 @@ mod test {
         assert_eq!(bob_identity.revision(&a2).unwrap().state, State::Active);
         assert_eq!(bob_identity.revision(&b1).unwrap().state, State::Active);
 
-        // Bob must redact his revision, before he accepts Alice's proposal.
+        // Local authoring still requires a rejection before Bob can switch.
         bob_identity.redact(b1).unwrap();
+        assert!(matches!(
+            bob_identity.accept(&a2),
+            Err(Error::Apply(ApplyError::SiblingAccepted { revision })) if revision == b1
+        ));
+        alice.repo.fetch(bob);
+        alice_identity.reload().unwrap();
+        alice_identity.reject(b1).unwrap();
+        bob.repo.fetch(alice);
+        bob_identity.reload().unwrap();
         bob_identity.accept(&a2).unwrap();
         assert_eq!(bob_identity.current, a2);
         assert_eq!(bob_identity.revision(&a1).unwrap().state, State::Accepted);
@@ -2246,10 +2241,11 @@ mod test {
         assert_eq!(alice_identity.timeline, vec![a0, a1, a2, a3]);
 
         let mut bob_identity = Identity::load_mut(&*bob.repo, &bob.signer).unwrap();
-        let b1 = cob::stable::with_advanced_timestamp(|| bob_identity.accept(&a2).unwrap());
-
-        assert_eq!(bob_identity.timeline, vec![a0, a1, a2, b1]);
-        assert_eq!(bob_identity.revision(&a2).unwrap().state, State::Accepted);
+        let b1 = cob::stable::with_advanced_timestamp(|| bob_identity.reject(a2).unwrap());
+        assert_eq!(
+            bob_identity.revision(&a2).unwrap().state,
+            State::Rejected(RejectedBy::Vote)
+        );
         bob.repo.fetch(alice);
         bob_identity.reload().unwrap();
 
@@ -2261,9 +2257,7 @@ mod test {
         assert_eq!(bob_identity.current, a1);
     }
 
-    #[test]
-    fn redact_parent_cascades() {
-        let network = Network::default();
+    fn parent_and_child(network: &Network) -> (RevisionId, RevisionId) {
         let alice = &network.alice;
         let bob = &network.bob;
 
@@ -2313,12 +2307,43 @@ mod test {
             })
             .unwrap();
 
-        // Alice redacts A₂.
-        alice_identity.redact(a2).unwrap();
+        (a2, b1)
+    }
 
-        // Bob fetches Alice's redaction.
+    #[test]
+    fn rejection_of_parent_completes_child_redaction() {
+        let network = Network::default();
+        let (parent, child) = parent_and_child(&network);
+        let bob = &network.bob;
+        let mut identity = Identity::load_mut(&*bob.repo, &bob.signer).unwrap();
+        identity.redact(child).unwrap();
+        assert!(identity.revision(&child).unwrap().is_active());
+        identity.reject(parent).unwrap();
+        assert_eq!(
+            identity.revision(&parent).unwrap().state,
+            State::Rejected(RejectedBy::Vote)
+        );
+        assert_eq!(
+            identity.revision(&child).unwrap().state,
+            State::Redacted(RedactedBy::Author)
+        );
+    }
+
+    #[test]
+    fn redact_parent_cascades() {
+        let network = Network::default();
+        let (a2, b1) = parent_and_child(&network);
+        let alice = &network.alice;
+        let bob = &network.bob;
+        let mut alice_identity = Identity::load_mut(&*alice.repo, &alice.signer).unwrap();
+
+        // Alice's request leaves both revisions active until Bob rejects A₂.
+        alice_identity.redact(a2).unwrap();
         bob.repo.fetch(alice);
-        bob_identity.reload().unwrap();
+        let mut bob_identity = Identity::load_mut(&*bob.repo, &bob.signer).unwrap();
+        assert!(bob_identity.revision(&a2).unwrap().is_active());
+        assert!(bob_identity.revision(&b1).unwrap().is_active());
+        bob_identity.reject(a2).unwrap();
 
         //     b1   (Propose "B₁") 1/2 (RedactedBy::Parent due to parent A₂ being redacted)
         //     |
@@ -2338,10 +2363,9 @@ mod test {
         );
     }
 
-    /// When a sibling revision is accepted, competing siblings from other
-    /// delegates are rejected with `Rejected(Sibling)`.
+    /// Accepting a sibling makes a pending redaction effective.
     #[test]
-    fn accepted_sibling_causes_rejection() {
+    fn accepted_sibling_completes_redaction() {
         let network = Network::default();
         let alice = &network.alice;
         let bob = &network.bob;
@@ -2392,14 +2416,26 @@ mod test {
                 .unwrap()
         });
 
-        // Eve fetches Bob's proposal. She redacts her own proposal e1
-        // before accepting Bob's b1 (sibling-accept invariant).
+        // Eve cannot reuse her vote while her proposal might still be accepted.
         eve.repo.fetch(bob);
         eve_identity.reload().unwrap();
-        cob::stable::with_advanced_timestamp(|| eve_identity.redact(e1).unwrap());
-        cob::stable::with_advanced_timestamp(|| eve_identity.accept(&b1).unwrap());
+        eve_identity.redact(e1).unwrap();
+        assert!(matches!(
+            eve_identity.accept(&b1),
+            Err(Error::Apply(ApplyError::SiblingAccepted { revision })) if revision == e1
+        ));
+        let proposal = &bob_identity.revision(&b1).unwrap().doc;
+        assert!(matches!(
+            eve_identity.update(cob::Title::new("Another proposal").unwrap(), "", proposal),
+            Err(Error::Apply(ApplyError::SiblingAccepted { revision })) if revision == e1
+        ));
 
-        // b1 is accepted (Bob + Eve = 2/3), becomes current.
+        // Alice's vote gives Bob's proposal a majority.
+        alice.repo.fetch(eve);
+        alice_identity.reload().unwrap();
+        alice_identity.accept(&b1).unwrap();
+        eve.repo.fetch(alice);
+        eve_identity.reload().unwrap();
         assert_eq!(eve_identity.current, b1);
         // e1 was redacted by Eve.
         assert_eq!(
@@ -2951,10 +2987,7 @@ mod test {
         alice.repo.fetch(bob);
         alice_identity.reload().unwrap();
 
-        assert_eq!(
-            alice_identity.revision(&a2).unwrap().state,
-            State::Redacted(RedactedBy::Author)
-        );
+        assert_eq!(alice_identity.revision(&a2).unwrap().state, State::Accepted);
 
         let mut alice_doc3 = alice_identity.doc().clone().edit();
         alice_doc3.visibility = Visibility::private([alice.signer.public_key().into()]);
@@ -3001,10 +3034,10 @@ mod test {
         //  a4      (Propose "A4") 1/2 (Rejected by Bob) -> Redact attempt ignored
         //  |
         //  a3      (Propose "A3") 2/2 (Accepted by Alice, Bob) -> Redact attempt ignored
-        //  | \
-        //  |  a2   (Propose "A2") 1/2 (Redacted by Alice concurrently with Bob's Accept)
-        //  | /
-        //  a1      (Add Bob) 2/2 (Accepted by Alice, Bob)
+        //  |
+        //  a2      (Propose "A2") 2/2 (Accepted despite Alice's concurrent request)
+        //  |
+        //  a1      (Add Bob) 1/1 (Accepted by Alice)
         //  |
         //  a0
 
@@ -3079,9 +3112,8 @@ mod test {
         assert_eq!(alice_identity.current, a2);
     }
 
-    /// When Alice redacts a revision and Bob concurrently accepts it,
-    /// the outcome depends on CRDT evaluation order (timestamp-based).
-    /// Regardless of which node syncs first, both must converge.
+    /// Bob's deciding vote stands even if Alice's concurrent redaction is
+    /// replayed first.
     #[test]
     fn concurrent_redact_and_accept_converge() {
         let network = Network::default();
@@ -3124,11 +3156,10 @@ mod test {
         let _b1 = cob::stable::with_advanced_timestamp(|| bob_identity.accept(&a2).unwrap());
 
         // Before sync: each node has a different local view.
-        // Alice: A₂ is Redacted(Author), current = A₁.
-        assert_eq!(
-            alice_identity.revision(&a2).unwrap().state,
-            State::Redacted(RedactedBy::Author)
-        );
+        let pending = alice_identity.revision(&a2).unwrap();
+        assert!(pending.is_active());
+        assert!(pending.redaction_requested());
+        assert_eq!(pending.accepted().count(), 1);
         assert_eq!(alice_identity.current, a1);
 
         // Bob: A₂ is Accepted (2/2 votes locally), current = A₂.
@@ -3143,8 +3174,6 @@ mod test {
         alice_identity.reload().unwrap();
 
         // After sync: both must agree.
-        // The redaction (earlier timestamp) is processed before the accept.
-        // When the accept is processed, A₂ is already Redacted → accept is skipped.
         assert_eq!(
             alice_identity.revision(&a2).unwrap().state,
             bob_identity.revision(&a2).unwrap().state,
@@ -3155,12 +3184,9 @@ mod test {
             "Alice and Bob must agree on the current revision"
         );
 
-        // The redaction wins (earlier timestamp), so current reverts to A₁.
-        assert_eq!(
-            alice_identity.revision(&a2).unwrap().state,
-            State::Redacted(RedactedBy::Author)
-        );
-        assert_eq!(alice_identity.current, a1);
+        assert_eq!(alice_identity.revision(&a2).unwrap().state, State::Accepted);
+        assert!(!alice_identity.current().redaction_requested());
+        assert_eq!(alice_identity.current, a2);
     }
 
     /// Companion to `concurrent_redact_and_accept_converge`: here Bob

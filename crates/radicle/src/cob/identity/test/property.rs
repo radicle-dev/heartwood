@@ -23,11 +23,17 @@ fn prop_invariants() {
 
         let mut harness = Harness::new();
         for op in ops {
+            let head = harness.identity_for(&op.actor).current;
             harness.apply(&op);
+            harness.assert_still_accepted(op.actor, head);
         }
 
         harness.assert_local_invariants();
+        let heads = ACTORS.map(|actor| harness.identity_for(&actor).current);
         harness.converge();
+        for (actor, head) in ACTORS.into_iter().zip(heads) {
+            harness.assert_still_accepted(actor, head);
+        }
         harness.assert_local_invariants();
         harness.assert_convergence();
 
@@ -508,6 +514,15 @@ impl Harness {
         bob.repo.fetch(alice);
         eve.repo.fetch(alice);
         dave.repo.fetch(alice);
+    }
+
+    /// The previous head must remain on the accepted chain after a sync.
+    fn assert_still_accepted(&self, actor: Actor, head: RevisionId) {
+        let identity = self.identity_for(&actor);
+        assert!(
+            identity.revision(&head).unwrap().is_accepted(),
+            "{actor:?} lost accepted revision {head}"
+        );
     }
 
     fn assert_local_invariants(&self) {
