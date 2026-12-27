@@ -57,7 +57,7 @@ pub fn run(_args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     let storage = &profile.storage;
     let mut stats = Stats::default();
 
-    for repo in storage.repositories()? {
+    for repo in storage.repositories()?.infos {
         let repo = storage.repository(repo.rid)?;
         let issues = term::cob::issues(&profile, &repo)?.counts()?;
         let patches = term::cob::patches(&profile, &repo)?.counts()?;

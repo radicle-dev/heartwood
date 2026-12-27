@@ -182,7 +182,7 @@ fn rad_init_sha256_and_sync() {
 
     environment.test("rad-init-sha256", &alice).unwrap();
 
-    let repositories = alice.storage.repositories().unwrap();
+    let repositories = alice.storage.repositories().unwrap().infos;
     let [repository] = repositories.as_slice() else {
         panic!("expected exactly one repository, got {repositories:?}");
     };

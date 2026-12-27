@@ -162,7 +162,7 @@ impl Store for Database {
     fn populate<S: ReadStorage>(&mut self, storage: &S) -> Result<(), Error> {
         let now = LocalTime::now();
 
-        for info in storage.repositories()? {
+        for info in storage.repositories()?.infos {
             let repo = storage.repository(info.rid)?;
             for refs_at in repo.remote_refs_at()? {
                 self.set(&repo.id(), &refs_at.remote, refs_at.path(), refs_at.at, now)?;

@@ -19,7 +19,7 @@ fn rebuild(
     migration: &Progress,
     callback: &mut dyn MigrateCallback,
 ) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
-    let repos = storage.repositories()?;
+    let repos = storage.repositories()?.infos;
     let mut rows = Progress::new(repos.len());
     callback.progress(MigrateProgress {
         migration,

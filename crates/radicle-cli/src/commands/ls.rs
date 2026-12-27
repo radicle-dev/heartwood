@@ -15,7 +15,7 @@ use term::Element;
 pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
     let profile = ctx.profile()?;
     let storage = &profile.storage;
-    let repos = storage.repositories()?;
+    let repos = storage.repositories()?.infos;
     let policy = profile.policies()?;
     let mut table = term::Table::new(term::TableOptions::bordered());
     let mut rows = Vec::new();

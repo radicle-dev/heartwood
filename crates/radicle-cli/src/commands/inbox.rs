@@ -113,7 +113,7 @@ fn list_all<'a>(
     storage: &Storage,
     profile: &Profile,
 ) -> anyhow::Result<Vec<term::VStack<'a>>> {
-    let mut repos = storage.repositories()?;
+    let mut repos = storage.repositories()?.infos;
     repos.sort_by_key(|r| r.rid);
 
     let mut vstacks = Vec::new();

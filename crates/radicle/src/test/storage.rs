@@ -95,8 +95,8 @@ impl ReadStorage for MockStorage {
             .cloned()
     }
 
-    fn repositories(&self) -> Result<Vec<RepositoryInfo>, Error> {
-        Ok(self
+    fn repositories(&self) -> Result<Repositories, Error> {
+        let infos = self
             .repos
             .iter()
             .map(|(rid, r)| RepositoryInfo {
@@ -106,7 +106,11 @@ impl ReadStorage for MockStorage {
                 refs: SignedRefsInfo::None,
                 synced_at: None,
             })
-            .collect())
+            .collect();
+        Ok(Repositories {
+            infos,
+            broken: Vec::new(),
+        })
     }
 }
 

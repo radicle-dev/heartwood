@@ -62,6 +62,15 @@ impl SignedRefsInfo {
     }
 }
 
+/// Repositories found during an inventory scan.
+#[derive(Debug, Default)]
+pub struct Repositories {
+    /// Repositories with a verified identity document.
+    pub infos: Vec<RepositoryInfo>,
+    /// Repositories whose stored identity may need additional namespaces.
+    pub broken: Vec<RepoId>,
+}
+
 /// Basic repository information.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryInfo {
@@ -162,6 +171,27 @@ pub enum IdentityDocError {
     Doc(#[from] DocError),
     #[error("commit {0} is not an accepted revision of the repository identity")]
     UnacceptedRevision(Oid),
+}
+
+impl IdentityDocError {
+    /// Namespace keys identified by the pruned identity graph.
+    /// An absent deciding vote may leave no author to identify.
+    pub fn missing_namespaces(&self) -> impl ExactSizeIterator<Item = &PublicKey> {
+        let authors = if let Self::Repository(err) = self
+            && let RepositoryError::Store(cob::store::Error::PrunedRoot(root)) = err.as_ref()
+        {
+            root.authors().iter()
+        } else {
+            Default::default()
+        };
+        authors.map(Did::as_key)
+    }
+
+    /// Whether the error identifies any missing namespaces.
+    #[must_use]
+    pub fn is_missing_namespaces(&self) -> bool {
+        self.missing_namespaces().len() != 0
+    }
 }
 
 impl From<RepositoryError> for IdentityDocError {
@@ -498,7 +528,7 @@ pub trait ReadStorage {
     /// Check whether storage contains a repository.
     fn contains(&self, rid: &RepoId) -> Result<bool, RepositoryError>;
     /// Return all repositories (public and private).
-    fn repositories(&self) -> Result<Vec<RepositoryInfo>, Error>;
+    fn repositories(&self) -> Result<Repositories, Error>;
     /// Open or create a read-only repository.
     fn repository(&self, rid: RepoId) -> Result<Self::Repository, RepositoryError>;
     /// Get a repository's identity if it exists.
@@ -823,7 +853,7 @@ where
         self.deref().repository(rid)
     }
 
-    fn repositories(&self) -> Result<Vec<RepositoryInfo>, Error> {
+    fn repositories(&self) -> Result<Repositories, Error> {
         self.deref().repositories()
     }
 }

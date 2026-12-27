@@ -150,6 +150,8 @@ pub enum Error {
     Serialize(#[from] serde_json::Error),
     #[error("object `{1}` of type `{0}` was not found")]
     NotFound(TypeName, ObjectId),
+    #[error("cannot load {0}")]
+    PrunedRoot(#[from] cob::error::PrunedRoot),
     #[error("signed refs: {0}")]
     SignRefs(Box<storage::RepositoryError>),
     #[error("invalid or unknown embed URI: {0}")]

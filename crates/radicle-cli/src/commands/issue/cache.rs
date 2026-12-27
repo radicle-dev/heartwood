@@ -22,7 +22,7 @@ pub enum CacheMode<'a> {
 pub fn run(mode: CacheMode, profile: &Profile) -> anyhow::Result<()> {
     match mode {
         CacheMode::Storage => {
-            let repos = profile.storage.repositories()?;
+            let repos = profile.storage.repositories()?.infos;
             for info in repos {
                 term::info!("Caching all issues for {}", info.rid);
                 cache(None, &profile.storage.repository(info.rid)?, profile)?

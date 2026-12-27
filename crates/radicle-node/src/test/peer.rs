@@ -191,7 +191,7 @@ where
         let ip = [198, 18, 0, id].into();
 
         let addr = net::SocketAddr::new(ip, 58776 + (id as u16));
-        let inventory = storage.repositories().unwrap();
+        let inventory = storage.repositories().unwrap().infos;
 
         // Make sure the peer address is advertised.
         config.config.external_addresses.push(addr.into());

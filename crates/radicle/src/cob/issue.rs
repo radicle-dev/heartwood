@@ -1568,8 +1568,10 @@ mod test {
         let Err(cache::Error::PrunedRoot(err)) = issues.get_mut(&id) else {
             panic!("expected a pruned root");
         };
-        assert_eq!(err.id, id);
-        assert_eq!(err.authors, BTreeSet::from([*bob.public_key()]));
+        assert_eq!(err.id(), &id);
+        let author = Did::from(bob.public_key());
+        assert_eq!(err.authors(), &BTreeSet::from([author]));
+        assert!(err.to_string().ends_with(&author.to_string()));
     }
 
     #[test]

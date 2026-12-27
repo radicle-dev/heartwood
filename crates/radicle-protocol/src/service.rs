@@ -473,7 +473,7 @@ where
         let mut inventory = BTreeSet::new();
         let mut private = BTreeSet::new();
 
-        for repo in self.storage.repositories()? {
+        for repo in self.storage.repositories()?.infos {
             let repo = self.upgrade_sigrefs(repo)?;
             let rid = repo.rid;
 

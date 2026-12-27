@@ -260,7 +260,9 @@ where
         &'g mut self,
         id: &ObjectId,
     ) -> Result<PatchMut<'a, 'b, 'g, Repo, Signer, StoreWriter>, Error> {
-        let patch = cache::for_update(self.get_with_reachability(id)?)?
+        let patch = self
+            .get_with_reachability(id)?
+            .into_object()?
             .ok_or_else(move || Error::NotFound(super::TYPENAME.clone(), *id))?;
 
         Ok(PatchMut {
@@ -411,8 +413,8 @@ impl Remove<Patch> for StoreWriter {
 pub enum Error {
     #[error("object `{1}` of type `{0}` was not found")]
     NotFound(TypeName, ObjectId),
-    #[error(transparent)]
-    PrunedRoot(#[from] cache::PrunedRoot),
+    #[error("cannot update {0}")]
+    PrunedRoot(#[from] cob::error::PrunedRoot),
     #[error(transparent)]
     ObjectId(#[from] cob::object::ParseObjectId),
     #[error("object {0} failed to parse: {1}")]

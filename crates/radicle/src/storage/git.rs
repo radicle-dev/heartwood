@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock};
 use std::{fs, io};
 
 use crate::cob::identity::TYPENAME as IDENTITY_TYPENAME;
-use crate::cob::object::{self, collaboration::get_from_objects};
+use crate::cob::object::{self, collaboration::get_from_objects_with_reachability};
 use crate::cob::{Address, ObjectId, TypedId, error, store};
 use crate::git::raw::ErrorExt as _;
 use crate::identity::doc::{DocError, GetPayload as _};
@@ -22,8 +22,8 @@ use crate::identity::{Doc, DocAt, RepoId};
 use crate::identity::{Identity, Project};
 use crate::storage::refs::{FeatureLevel, Refs, SignedRefs};
 use crate::storage::{
-    IdentityDocError, IdentityLookup, ReadRepository, ReadStorage, Remote, Remotes, RepositoryInfo,
-    SignRepository, WriteRepository, WriteStorage,
+    IdentityDocError, IdentityLookup, ReadRepository, ReadStorage, Remote, Remotes, Repositories,
+    RepositoryInfo, SignRepository, WriteRepository, WriteStorage,
 };
 use crate::storage::{SignedRefsInfo, refs};
 use crate::{git, git::Oid, node};
@@ -111,8 +111,8 @@ impl ReadStorage for Storage {
         Repository::open(paths::repository(self, &rid), rid)
     }
 
-    fn repositories(&self) -> Result<Vec<RepositoryInfo>, Error> {
-        let mut repos = Vec::new();
+    fn repositories(&self) -> Result<Repositories, Error> {
+        let mut repos = Repositories::default();
 
         for result in fs::read_dir(&self.path)? {
             let path = result?;
@@ -159,6 +159,11 @@ impl ReadStorage for Storage {
                 Ok(doc) => doc.into(),
                 Err(e) => {
                     log::warn!(target: "storage", "Repository {rid} is invalid: looking up doc: {e}");
+                    if e.is_missing_namespaces()
+                        || matches!(e, IdentityDocError::UnacceptedRevision(_))
+                    {
+                        repos.broken.push(rid);
+                    }
                     continue;
                 }
             };
@@ -180,7 +185,7 @@ impl ReadStorage for Storage {
                 SignedRefsInfo::None | SignedRefsInfo::NeedsMigration => None,
             };
 
-            repos.push(RepositoryInfo {
+            repos.infos.push(RepositoryInfo {
                 rid,
                 head,
                 doc,
@@ -284,7 +289,7 @@ impl Storage {
     }
 
     pub fn inspect(&self) -> Result<(), RepositoryError> {
-        for r in self.repositories()? {
+        for r in self.repositories()?.infos {
             let rid = r.rid;
             let repo = self.repository(rid)?;
 
@@ -627,9 +632,11 @@ impl Repository {
         {
             drop(cached);
 
-            let identity = get_from_objects(self, &IDENTITY_TYPENAME, root, &refs)?
-                .ok_or_else(|| store::Error::NotFound(IDENTITY_TYPENAME.clone(), *root))?
-                .object;
+            let identity =
+                get_from_objects_with_reachability(self, &IDENTITY_TYPENAME, root, &refs)?
+                    .into_object()?
+                    .ok_or_else(|| store::Error::NotFound(IDENTITY_TYPENAME.clone(), *root))?
+                    .object;
 
             *self.cached_identity.borrow_mut() = Some(CachedIdentity {
                 root: *root,
@@ -1571,7 +1578,7 @@ mod tests {
             .path()
             .join(multibase::encode(multibase::Base::Base58Btc, [1; 32]));
         fs::create_dir(&dir).unwrap();
-        let repos = storage.repositories().unwrap();
+        let repos = storage.repositories().unwrap().infos;
         assert_eq!(repos.len(), 1);
         assert_eq!(repos.first().unwrap().rid, rid);
         assert!(dir.exists());
@@ -1581,6 +1588,43 @@ mod tests {
         assert!(
             matches!(storage.repositories(), Err(Error::InvalidId(name)) if name == invalid.as_str())
         );
+    }
+
+    #[test]
+    fn repositories_report_incomplete_identities() {
+        use crate::test::{cob, setup::NodeWithRepo};
+
+        let NodeWithRepo { node, repo } = NodeWithRepo::default();
+        let bob = SigningKey::mock(42);
+        let root = repo.identity_root().unwrap();
+        let legacy = cob::as_tree_only(&repo, &node.signer, root);
+
+        // An unsupported tree-only tip need not affect the accepted head.
+        cob::publish(&repo, &bob, &IDENTITY_TYPENAME, &root.into(), legacy);
+        let repos = node.storage.repositories().unwrap();
+        assert_eq!(repos.infos.len(), 1);
+        assert!(repos.broken.is_empty());
+
+        // An absent object with no evidence of pruning is not a repair.
+        repo.set_identity_head_to(legacy).unwrap();
+        assert!(matches!(
+            repo.identity_from(&legacy.into()),
+            Err(store::Error::NotFound(_, missing)) if missing == ObjectId::from(legacy)
+        ));
+        let err = repo.identity_doc().unwrap_err();
+        assert!(!err.is_missing_namespaces());
+        assert_eq!(err.missing_namespaces().len(), 0);
+        let repos = node.storage.repositories().unwrap();
+        assert!(repos.infos.is_empty());
+        assert!(repos.broken.is_empty());
+
+        cob::publish(&repo, &bob, &IDENTITY_TYPENAME, &legacy.into(), legacy);
+        let err = repo.identity_doc().unwrap_err();
+        assert!(err.is_missing_namespaces());
+        assert!(err.missing_namespaces().eq([node.signer.public_key()]));
+        let repos = node.storage.repositories().unwrap();
+        assert!(repos.infos.is_empty());
+        assert_eq!(repos.broken, [repo.id()]);
     }
 
     #[test]
@@ -1599,7 +1643,8 @@ mod tests {
         object::Storage::remove(&*repo, node.signer.public_key(), &IDENTITY_TYPENAME, &id).unwrap();
         assert!(matches!(
             repo.identity_from(&id),
-            Err(store::Error::NotFound(_, missing)) if missing == id
+            Err(store::Error::PrunedRoot(err))
+                if err.id() == &id && err.authors() == &BTreeSet::from([node.signer.public_key().into()])
         ));
     }
 

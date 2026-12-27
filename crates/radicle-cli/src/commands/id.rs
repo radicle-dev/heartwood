@@ -302,7 +302,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
             set_identity_head(&repo)?;
         }
         Command::Cache { storage: true } => {
-            for info in profile.storage.repositories()? {
+            for info in profile.storage.repositories()?.infos {
                 if let Err(err) = set_identity_head(&profile.storage.repository(info.rid)?) {
                     term::error(format!(
                         "Failed to cache identity for repository {}: {err}",

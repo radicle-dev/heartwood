@@ -304,7 +304,7 @@ fn replication() {
     alice.connect(&bob);
     converge([&alice, &bob]);
 
-    let inventory = alice.storage.repositories().unwrap();
+    let inventory = alice.storage.repositories().unwrap().infos;
     assert!(inventory.is_empty());
 
     let updated = alice.handle.seed(acme, Scope::All).unwrap();
@@ -329,7 +329,7 @@ fn replication() {
 
     log::debug!(target: "test", "Fetch complete with {}", bob.id);
 
-    let inventory = alice.storage.repositories().unwrap();
+    let inventory = alice.storage.repositories().unwrap().infos;
     let alice_repo = alice.storage.repository(acme).unwrap();
     let bob_repo = bob.storage.repository(acme).unwrap();
 
@@ -2843,7 +2843,7 @@ fn multiple_offline_inits() {
 
     alice.connect(&bob).converge([&bob]);
 
-    for repo in bob.storage.repositories().unwrap() {
+    for repo in bob.storage.repositories().unwrap().infos {
         assert!(projects.contains(&repo.rid), "Bob is missing {}", repo.rid);
     }
 }

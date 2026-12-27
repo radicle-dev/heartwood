@@ -255,7 +255,9 @@ where
         &'g mut self,
         id: &ObjectId,
     ) -> Result<IssueMut<'a, 'b, 'g, Repo, Signer, StoreWriter>, Error> {
-        let issue = cache::for_update(self.get_with_reachability(id)?)?
+        let issue = self
+            .get_with_reachability(id)?
+            .into_object()?
             .ok_or_else(move || Error::NotFound(super::TYPENAME.clone(), *id))?;
 
         Ok(IssueMut {
@@ -434,8 +436,8 @@ where
 pub enum Error {
     #[error("object `{1}` of type `{0}` was not found")]
     NotFound(TypeName, ObjectId),
-    #[error(transparent)]
-    PrunedRoot(#[from] cache::PrunedRoot),
+    #[error("cannot update {0}")]
+    PrunedRoot(#[from] cob::error::PrunedRoot),
     #[error(transparent)]
     Object(#[from] cob::object::ParseObjectId),
     #[error(transparent)]

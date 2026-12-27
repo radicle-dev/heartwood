@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::fmt::Debug;
 
+use did::Did;
 use nonempty::NonEmpty;
 use oid::Oid;
 
@@ -47,6 +48,19 @@ pub struct Loaded<T> {
 }
 
 impl<T> Loaded<T> {
+    /// Return `None` for a missing object and an error for a pruned root.
+    pub fn into_object(self) -> Result<Option<T>, error::PrunedRoot> {
+        if self.object.is_none() && !self.unreachable_authors.is_empty() {
+            let authors = self
+                .unreachable_authors
+                .into_iter()
+                .map(Did::from)
+                .collect();
+            return Err(error::PrunedRoot::new(self.id, authors));
+        }
+        Ok(self.object)
+    }
+
     /// Transform the value while preserving its reachability information.
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Loaded<U> {
         Loaded {
