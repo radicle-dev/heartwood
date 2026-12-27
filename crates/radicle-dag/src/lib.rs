@@ -1,9 +1,19 @@
 //! Directed-acyclic graph implementation.
+#![no_std]
 #![warn(missing_docs)]
-use std::{
+
+extern crate alloc;
+
+use alloc::{
+    boxed::Box,
+    collections::{BTreeMap, BTreeSet, VecDeque, btree_map, btree_set},
+    string::String,
+    vec,
+    vec::Vec,
+};
+use core::{
     borrow::Borrow,
     cmp::Ordering,
-    collections::{BTreeMap, BTreeSet, VecDeque, btree_map, btree_set},
     fmt,
     fmt::Write,
     iter,
@@ -655,6 +665,8 @@ fn option_cmp<T, F: Fn(T, T) -> Ordering>(a: Option<T>, b: Option<T>, ordering: 
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
 
     #[test]
@@ -1218,9 +1230,9 @@ mod tests {
     /// quadratic in the length of the history.
     #[test]
     fn prune_avoids_quadratic_reachability_walks() {
-        use std::cell::Cell;
+        use core::cell::Cell;
 
-        thread_local!(static COMPARISONS: Cell<usize> = const { Cell::new(0) });
+        std::thread_local!(static COMPARISONS: Cell<usize> = const { Cell::new(0) });
 
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         struct Key(usize);

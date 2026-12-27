@@ -3,6 +3,8 @@ name = "radicle-dag"
 version = "0.11.0"
 description = "Radicle DAG implementation"
 
+categories = ["no-std"]
+
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
