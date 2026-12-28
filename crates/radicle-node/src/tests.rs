@@ -881,6 +881,33 @@ fn subscribe_since_advances_for_the_responding_peer_only() {
 }
 
 #[test]
+fn node_announcement_stores_work() {
+    let mut amy = Peer::amy();
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    amy.connect_to(&bob);
+    amy.connect_to(&cid);
+    amy.outbox().for_each(drop);
+
+    let timestamp = Timestamp::from(*bob.clock()) + 1;
+    let solved = gossip::node(bob.config(), timestamp).solve(1).unwrap();
+    let score = solved.work();
+    assert!(score > 0);
+
+    // A newer announcement without a proof must clear the previous score.
+    let unsolved = gossip::node(bob.config(), timestamp + 1);
+    assert_eq!(unsolved.nonce, 0);
+    for (node, expected) in [(solved, score), (unsolved, 0)] {
+        let msg = Message::node(node, bob.secret_key());
+        amy.receive(*bob.nid(), msg.clone());
+
+        let stored = amy.database().addresses().get(bob.nid()).unwrap().unwrap();
+        assert_eq!(stored.pow, expected);
+        assert_eq!(amy.relayed(*cid.nid()).next(), Some(msg));
+    }
+}
+
+#[test]
 fn announcement_relay() {
     let mut amy = Peer::amy();
     let mut bob = Peer::bob();

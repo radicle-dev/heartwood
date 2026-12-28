@@ -97,6 +97,9 @@ impl NodeAnnouncement {
     /// [`Encode::encode_to_vec`]: crate::wire::Encode::encode_to_vec
     #[must_use]
     pub fn work(&self) -> u32 {
+        if self.nonce == 0 {
+            return 0;
+        }
         let (n, r, p) = Announcement::POW_PARAMS;
         let params = scrypt::Params::new(n, r, p, 32).expect("proof-of-work parameters are valid");
         let mut output = [0u8; 32];
@@ -909,7 +912,7 @@ mod tests {
             timestamp: Timestamp::try_from(42491841u64).unwrap(),
             alias: Alias::new("alice"),
             addresses: BoundedVec::new(),
-            nonce: 0,
+            nonce: 5,
             agent: UserAgent::test(),
         };
 
@@ -917,5 +920,19 @@ mod tests {
         assert_eq!(ann.clone().solve(1).unwrap().work(), 1);
         assert_eq!(ann.clone().solve(8).unwrap().work(), 8);
         assert_eq!(ann.solve(14).unwrap().work(), 14);
+    }
+
+    #[test]
+    fn node_announcement_zero_nonce_has_no_work() {
+        let ann = NodeAnnouncement {
+            version: 1,
+            features: node::Features::SEED,
+            timestamp: Timestamp::try_from(42491841u64).unwrap(),
+            alias: Alias::new("alice"),
+            addresses: BoundedVec::new(),
+            nonce: 0,
+            agent: UserAgent::test(),
+        };
+        assert_eq!(ann.work(), 0);
     }
 }
