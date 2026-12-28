@@ -751,7 +751,7 @@ where
         Ok(Lookup { local, remote })
     }
 
-    pub fn tick(&mut self, now: LocalTime, metrics: &Metrics) {
+    pub fn tick(&mut self, now: LocalTime) {
         trace!(
             target: "service",
             "Tick +{}",
@@ -768,7 +768,14 @@ where
                 "System clock is not monotonic: {now} is not greater or equal to {}", self.clock
             );
         }
-        self.metrics = metrics.clone();
+    }
+
+    /// Update the metrics reported by [`ServiceState::metrics`].
+    ///
+    /// This copies an entry for every peer seen since the node was started,
+    /// so call it before the state is queried, not on every tick.
+    pub fn update_metrics(&mut self, metrics: &Metrics) {
+        self.metrics.clone_from(metrics);
     }
 
     pub fn wake(&mut self) {

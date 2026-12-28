@@ -14,7 +14,7 @@ use std::{io, thread};
 
 use crossbeam_channel::{Receiver, TryRecvError, unbounded};
 use mio::event::{Event, Source};
-use mio::{Events, Interest, Poll, Waker};
+use mio::{Events, Interest, Poll, Registry, Waker};
 use thiserror::Error;
 
 use timer::Timer;
@@ -281,6 +281,7 @@ impl Reactor {
                 receiver,
                 listeners: HashMap::new(),
                 transports: HashMap::new(),
+                armed: HashMap::new(),
                 timeouts: Timer::new(),
             };
 
@@ -317,23 +318,48 @@ pub struct Runtime<H: ReactionHandler> {
     receiver: Receiver<ControlMessage>,
     listeners: HashMap<Token, H::Listener>,
     transports: HashMap<Token, H::Transport>,
+    /// Interests of the resources which are registered with `poll` and have
+    /// not received an event since. See [`arm`].
+    armed: HashMap<Token, Interest>,
     timeouts: Timer,
+}
+
+/// Register the current interests of `resource`, unless it is still armed.
+///
+/// Events are edge-triggered, but handlers do not necessarily drain a resource.
+/// Thus, a resource must be registered again after each of its events, so that
+/// any remaining readiness is reported by the next poll. If there was no event
+/// and the interests are the same, then the previous registration still stands,
+/// and registering again would only cost a system call. This matters because it
+/// would be one call per connection, for every iteration of the event loop.
+fn arm<R: EventHandler + Source>(
+    registry: &Registry,
+    armed: &mut HashMap<Token, Interest>,
+    token: Token,
+    resource: &mut R,
+) -> io::Result<()> {
+    match resource.interests() {
+        None => {
+            armed.remove(&token);
+            registry.deregister(resource)
+        }
+        Some(interests) if armed.get(&token) == Some(&interests) => Ok(()),
+        Some(interests) => {
+            registry.reregister(resource, token, interests)?;
+            armed.insert(token, interests);
+            Ok(())
+        }
+    }
 }
 
 impl<H: ReactionHandler> Runtime<H> {
     fn register_interests(&mut self) -> io::Result<()> {
         let registry = self.poll.registry();
         for (id, res) in self.listeners.iter_mut() {
-            match res.interests() {
-                None => registry.deregister(res)?,
-                Some(interests) => registry.reregister(res, *id, interests)?,
-            };
+            arm(registry, &mut self.armed, *id, res)?;
         }
         for (id, res) in self.transports.iter_mut() {
-            match res.interests() {
-                None => registry.deregister(res)?,
-                Some(interests) => registry.reregister(res, *id, interests)?,
-            };
+            arm(registry, &mut self.armed, *id, res)?;
         }
         Ok(())
     }
@@ -412,6 +438,9 @@ impl<H: ReactionHandler> Runtime<H> {
 
         for event in events.into_iter() {
             let token = event.token();
+
+            // The event consumed the registration of this resource.
+            self.armed.remove(&token);
 
             if token == WAKER {
                 log::trace!(target: "reactor", "Awoken by the controller");
@@ -545,6 +574,8 @@ impl<H: ReactionHandler> Runtime<H> {
     }
 
     fn deregister_listener(&mut self, token: Token) -> Option<H::Listener> {
+        self.armed.remove(&token);
+
         let Some(mut source) = self.listeners.remove(&token) else {
             log::debug!(target: "reactor", token=token.0; "Deregistering non-registered listener with token {}", token.0);
             return None;
@@ -558,6 +589,8 @@ impl<H: ReactionHandler> Runtime<H> {
     }
 
     fn deregister_transport(&mut self, token: Token) -> Option<H::Transport> {
+        self.armed.remove(&token);
+
         let Some(mut source) = self.transports.remove(&token) else {
             log::debug!(target: "reactor", token=token.0; "Deregistering non-registered transport with token {}", token.0);
             return None;
@@ -568,5 +601,97 @@ impl<H: ReactionHandler> Runtime<H> {
         }
 
         Some(source)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::io::Write as _;
+
+    use mio::net::TcpStream;
+
+    use super::*;
+
+    /// A resource which never reads, and counts its registrations.
+    struct Resource {
+        stream: TcpStream,
+        interests: Interest,
+        registrations: usize,
+    }
+
+    impl EventHandler for Resource {
+        type Reaction = ();
+
+        fn interests(&self) -> Option<Interest> {
+            Some(self.interests)
+        }
+
+        fn handle(&mut self, _: &Event) -> Vec<()> {
+            vec![]
+        }
+    }
+
+    impl Source for Resource {
+        fn register(&mut self, r: &Registry, t: Token, i: Interest) -> io::Result<()> {
+            self.stream.register(r, t, i)
+        }
+
+        fn reregister(&mut self, r: &Registry, t: Token, i: Interest) -> io::Result<()> {
+            self.registrations += 1;
+            self.stream.reregister(r, t, i)
+        }
+
+        fn deregister(&mut self, r: &Registry) -> io::Result<()> {
+            self.stream.deregister(r)
+        }
+    }
+
+    #[test]
+    fn arm_only_when_needed() {
+        const TOKEN: Token = Token(1);
+        const TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut remote = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (local, _) = listener.accept().unwrap();
+        local.set_nonblocking(true).unwrap();
+
+        let mut poll = Poll::new().unwrap();
+        let mut events = Events::with_capacity(8);
+        let mut armed = HashMap::new();
+        let mut res = Resource {
+            stream: TcpStream::from_std(local),
+            interests: Interest::READABLE,
+            registrations: 0,
+        };
+        poll.registry()
+            .register(&mut res, TOKEN, Interest::READABLE)
+            .unwrap();
+
+        // Idle resources are registered once.
+        for _ in 0..3 {
+            arm(poll.registry(), &mut armed, TOKEN, &mut res).unwrap();
+        }
+        assert_eq!(res.registrations, 1);
+
+        // Readiness is reported even if registration was skipped, and is
+        // reported again after arming, since the resource was not drained.
+        remote.write_all(b"radicle").unwrap();
+        for registrations in 1..4 {
+            arm(poll.registry(), &mut armed, TOKEN, &mut res).unwrap();
+            assert_eq!(res.registrations, registrations);
+            poll.poll(&mut events, TIMEOUT).unwrap();
+            assert!(events.iter().any(|e| e.token() == TOKEN && e.is_readable()));
+            armed.remove(&TOKEN);
+        }
+
+        // A change of interests is always registered.
+        arm(poll.registry(), &mut armed, TOKEN, &mut res).unwrap();
+        res.interests = Interest::READABLE | Interest::WRITABLE;
+        arm(poll.registry(), &mut armed, TOKEN, &mut res).unwrap();
+        assert_eq!(res.registrations, 5);
+        poll.poll(&mut events, TIMEOUT).unwrap();
+        assert!(events.iter().any(|e| e.is_writable()));
     }
 }
