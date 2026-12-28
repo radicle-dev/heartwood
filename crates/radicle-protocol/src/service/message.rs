@@ -615,11 +615,9 @@ impl Ping {
     // prefix.
 
     pub fn new(rng: &mut fastrand::Rng) -> Self {
-        let ponglen = rng.u16(0..Self::MAX_PONG_ZEROES);
-
         Ping {
-            ponglen,
-            zeroes: ZeroBytes::new(rng.u16(0..Self::MAX_PING_ZEROES)),
+            ponglen: rng.u8(..).into(),
+            zeroes: ZeroBytes::new(rng.u8(..).into()),
         }
     }
 }
@@ -768,6 +766,16 @@ mod tests {
     use crate::wire::Decode as _;
 
     use super::*;
+
+    #[test]
+    fn keepalive_padding() {
+        let mut rng = fastrand::Rng::with_seed(42);
+        for _ in 0..256 {
+            let ping = Ping::new(&mut rng);
+            assert!(ping.zeroes.len() <= usize::from(u8::MAX));
+            assert!(ping.ponglen <= u16::from(u8::MAX));
+        }
+    }
 
     #[test]
     fn ref_remote_limit_sha1() {
