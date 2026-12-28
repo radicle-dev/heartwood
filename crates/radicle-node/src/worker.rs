@@ -24,8 +24,6 @@ use crate::runtime::{handle::Handle, thread};
 
 /// Worker pool configuration.
 pub struct Config {
-    /// Number of worker threads.
-    pub capacity: usize,
     /// Git storage.
     pub storage: Storage,
     /// Configuration for performing fetched.
@@ -286,12 +284,12 @@ impl Pool {
         nid: NodeId,
         handle: Handle,
         notifications: notifications::StoreWriter,
-        cache: cob::cache::StoreWriter,
+        caches: Vec<cob::cache::StoreWriter>,
         db: radicle::node::Database,
         config: Config,
     ) -> Result<Self, policy::Error> {
-        let mut pool = Vec::with_capacity(config.capacity);
-        for i in 0..config.capacity {
+        let mut pool = Vec::with_capacity(caches.len());
+        for (i, cache) in caches.into_iter().enumerate() {
             let policies =
                 policy::Config::new(config.policy, policy::Store::reader(&config.policies_db)?);
             let worker = Worker {
@@ -302,7 +300,7 @@ impl Pool {
                 fetch_config: config.fetch.clone(),
                 policies,
                 notifications: notifications.clone(),
-                cache: cache.clone(),
+                cache,
                 db: db.clone(),
             };
             let thread = thread::spawn(&nid, format!("worker#{i}"), || worker.run());

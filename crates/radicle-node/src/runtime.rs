@@ -112,6 +112,17 @@ pub struct Runtime {
     pub signals: mpsc::Receiver<Signal>,
 }
 
+/// SQLite transactions belong to a connection. A cache rebuild must not
+/// commit or roll back writes from another worker.
+fn worker_caches(
+    home: &Home,
+    count: usize,
+) -> Result<Vec<cob::cache::StoreWriter>, cob::cache::Error> {
+    let path = home.cobs().join(cob::cache::COBS_DB_FILE);
+    cob::cache::Store::open(&path)?.check_version()?;
+    (0..count).map(|_| cob::cache::Store::open(&path)).collect()
+}
+
 impl Runtime {
     /// Initialize the runtime.
     ///
@@ -141,8 +152,7 @@ impl Runtime {
         let policies = home.policies_mut()?;
         let policies = policy::Config::new(policy, policies);
         let notifications = home.notifications_mut()?;
-        let cobs_cache = cob::cache::Store::open(home.cobs().join(cob::cache::COBS_DB_FILE))?;
-        cobs_cache.check_version()?;
+        let caches = worker_caches(&home, config.workers.into())?;
 
         log::info!(target: "node", "Default seeding policy set to '{}'", policy);
         log::info!(target: "node", "Initializing service ({network:?})..");
@@ -224,10 +234,9 @@ impl Runtime {
             nid,
             handle.clone(),
             notifications,
-            cobs_cache,
+            caches,
             db,
             worker::Config {
-                capacity: config.workers.into(),
                 storage: storage.clone(),
                 fetch,
                 policy,
@@ -345,4 +354,29 @@ impl Runtime {
             Err(err) => Err(err.into()),
         }
     }
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn worker_cache_transactions_are_independent() {
+    use radicle::cob::cache;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = node::Config::test(node::Alias::new("alice"));
+    let node = crate::test::node::Node::init(tmp.path(), config, 13);
+    let caches = worker_caches(&node.home, 2).unwrap();
+    let [repair, sync] = caches.as_slice() else {
+        panic!("expected two worker caches");
+    };
+
+    // Both workers can begin a transaction before either takes the write lock.
+    let result = repair.raw_query(|_| {
+        sync.raw_query(|db| {
+            db.execute("PRAGMA user_version = 42")?;
+            Ok::<_, cache::Error>(())
+        })?;
+        Err::<(), _>(cache::Error::Cancelled)
+    });
+    assert!(matches!(result, Err(cache::Error::Cancelled)), "{result:?}");
+    assert_eq!(repair.version().unwrap(), 42);
 }
