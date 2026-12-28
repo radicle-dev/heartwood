@@ -302,13 +302,22 @@ impl<K: Ord + Copy, V> Dag<K, V> {
         sources == 1 && sinks == 1 && edges == nodes - 1
     }
 
-    /// Add a node to the graph.
-    pub fn node(&mut self, key: K, value: V) -> Option<Node<K, V>> {
-        self.sources.insert(key);
-        self.sinks.insert(key);
-        let old = self.graph.insert(key, Box::new(Node::new(value)))?;
-        self.edges -= old.outgoing.len();
-        Some(*old)
+    /// Insert a new isolated node and return `None`.
+    ///
+    /// If the key already exists, replace its value and return the previous
+    /// value, preserving all incoming and outgoing edges.
+    pub fn node(&mut self, key: K, value: V) -> Option<V> {
+        match self.graph.entry(key) {
+            btree_map::Entry::Occupied(mut entry) => {
+                Some(core::mem::replace(&mut entry.get_mut().value, value))
+            }
+            btree_map::Entry::Vacant(entry) => {
+                entry.insert(Box::new(Node::new(value)));
+                self.sources.insert(key);
+                self.sinks.insert(key);
+                None
+            }
+        }
     }
 
     /// Add the directed edge `from -> to`.
@@ -721,6 +730,34 @@ mod tests {
 
         dag.node(0, ());
         assert!(!dag.is_empty());
+    }
+
+    #[test]
+    fn replace_node_value() {
+        let mut dag = Dag::new();
+        assert_eq!(dag.node(0, "source"), None);
+        dag.node(1, "middle");
+        dag.node(2, "sink");
+        dag.edge(0, 1);
+        dag.edge(1, 2);
+
+        assert_eq!(dag.node(1, "updated"), Some("middle"));
+        assert_eq!(*dag[&1].value(), "updated");
+        assert!(dag[&1].incoming().copied().eq([0]));
+        assert!(dag[&1].outgoing().copied().eq([2]));
+        assert_eq!(dag.edge_count(), 2);
+        assert!(dag.is_path());
+
+        assert_eq!(dag.node(0, "start"), Some("source"));
+        dag.edge(0, 2);
+        assert_eq!(dag.edge_count(), 3);
+        assert!(!dag.is_path());
+        let mut visited = Vec::new();
+        dag.prune(vec![2], |&key, _, _| {
+            visited.push(key);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(visited, [2, 1, 0]);
     }
 
     #[test]
