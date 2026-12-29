@@ -2819,9 +2819,15 @@ where
 
     /// Try to maintain a target number of connections.
     fn maintain_connections(&mut self) {
-        let PeerConfig::Dynamic = self.config.peers else {
-            return;
-        };
+        match self.config.peers {
+            PeerConfig::Dynamic => {
+                // Fall through and maintain connections.
+            }
+            PeerConfig::Static => {
+                // Connections are not maintained.
+            }
+        }
+
         trace!(target: "service", "Maintaining connections..");
 
         let target = TARGET_OUTBOUND_PEERS;
