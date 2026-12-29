@@ -1298,11 +1298,9 @@ where
         }
     }
 
-    /// Inbound connection attempt.
+    /// Check an inbound attempt before authentication.
     pub fn accepted(&mut self, ip: IpAddr) -> bool {
-        // Always accept localhost connections, even if we already reached
-        // our inbound connection limit.
-        if ip.is_loopback() || ip.is_unspecified() {
+        if inbound_exempt(ip) {
             return true;
         }
         // Check for inbound connection limit.
@@ -3019,6 +3017,12 @@ where
     fn metrics(&self) -> &Metrics {
         &self.metrics
     }
+}
+
+/// Loopback and unspecified addresses bypass inbound connection limits.
+#[must_use]
+pub fn inbound_exempt(ip: IpAddr) -> bool {
+    ip.is_loopback() || ip.is_unspecified()
 }
 
 /// Disconnect reason.

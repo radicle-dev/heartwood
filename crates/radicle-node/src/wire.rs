@@ -23,7 +23,7 @@ use protocol::wire::frame;
 use protocol::wire::frame::{Frame, FrameData, StreamId};
 use protocol::wire::*;
 use protocol::worker::{FetchRequest, FetchResult};
-use radicle::collections::{RandomMap, RandomSet};
+use radicle::collections::RandomMap;
 use radicle::crypto::{self, Signer as _};
 #[cfg(any(feature = "i2p", feature = "tor"))]
 use radicle::node::config::AddressConfig;
@@ -184,6 +184,12 @@ impl Streams {
     }
 }
 
+/// Inbound connections awaiting authentication.
+enum Inbound {
+    Local,
+    Remote { deadline: Instant },
+}
+
 /// The initial state of an outbound peer before handshake is completed.
 #[derive(Debug)]
 struct Outbound {
@@ -328,7 +334,7 @@ pub(crate) struct Wire<D, S> {
     /// Outbound attempted peers without a session.
     outbound: RandomMap<Token, Outbound>,
     /// Inbound peers without a session.
-    inbound: RandomSet<Token>,
+    inbound: RandomMap<Token, Inbound>,
     /// Listening addresses that are not yet registered.
     listening: RandomMap<Token, net::SocketAddr>,
     /// Peer (established) sessions.
@@ -355,7 +361,7 @@ where
             secret_key,
             metrics: Metrics::default(),
             actions: VecDeque::new(),
-            inbound: RandomSet::default(),
+            inbound: RandomMap::default(),
             outbound: RandomMap::default(),
             listening: RandomMap::default(),
             peers: Peers(RandomMap::default()),
@@ -537,7 +543,7 @@ where
     }
 
     fn cleanup(&mut self, token: Token, reason: Option<DisconnectReason>) {
-        if self.inbound.remove(&token) {
+        if self.inbound.remove(&token).is_some() {
             log::debug!(target: "wire", token=token.0; "Cleaning up inbound peer state");
         } else if let Some(outbound) = self.outbound.remove(&token) {
             log::debug!(target: "wire", token=token.0; "Cleaning up outbound peer state");
@@ -573,6 +579,15 @@ where
     type Transport = Transport<WireSession>;
 
     fn tick(&mut self) {
+        let now = Instant::now();
+        self.inbound.retain(|token, inbound| {
+            if matches!(inbound, Inbound::Remote { deadline } if *deadline <= now) {
+                self.actions.push_back(Action::UnregisterTransport(*token));
+                return false;
+            }
+            true
+        });
+
         self.metrics.open_channels = self
             .peers
             .iter()
@@ -597,27 +612,30 @@ where
         &mut self,
         _: Token, // Note that this is the token of the listener socket.
         event: io::Result<(TcpStream, std::net::SocketAddr)>,
-        _: Instant,
+        now: Instant,
     ) {
         match event {
             Ok((connection, peer)) => {
                 let remote = NetAddr::from(peer);
                 let InetHost::Ip(ip) = remote.host else {
                     log::debug!(target: "wire", "Unexpected host type for inbound connection {remote}; dropping..");
-                    drop(connection);
-
                     return;
                 };
                 log::debug!(target: "wire", "Inbound connection from {remote}..");
 
-                // If the service doesn't want to accept this connection,
-                // we drop the connection here, which disconnects the socket.
-                if !self.service.accepted(ip) {
-                    log::debug!(target: "wire", "Rejecting inbound connection from {ip}..");
-                    drop(connection);
+                let inbound = if service::inbound_exempt(ip) {
+                    Inbound::Local
+                } else {
+                    let limit = self.service.config().limits.connection.inbound;
+                    if self.inbound.len() >= usize::from(limit) || !self.service.accepted(ip) {
+                        log::debug!(target: "wire", "Rejecting inbound connection from {ip}..");
+                        return;
+                    }
 
-                    return;
-                }
+                    Inbound::Remote {
+                        deadline: now + DEFAULT_CONNECTION_TIMEOUT,
+                    }
+                };
 
                 let session = accept(remote.clone().into(), connection, self.secret_key.clone());
                 let transport = match Transport::with_session(session) {
@@ -631,7 +649,7 @@ where
                 let token = self.tokens.advance();
                 log::debug!(target: "wire", token=token.0; "Accepted inbound connection from {remote}..");
 
-                self.inbound.insert(token);
+                self.inbound.insert(token, inbound);
                 self.actions
                     .push_back(reactor::Action::RegisterTransport(token, transport))
             }
@@ -650,7 +668,7 @@ where
     fn transport_registered(&mut self, token: Token, _transport: &Self::Transport) {
         if let Some(outbound) = self.outbound.get(&token) {
             log::debug!(target: "wire", token=token.0; "Outbound peer resource registered for {}", outbound.nid);
-        } else if self.inbound.contains(&token) {
+        } else if self.inbound.contains_key(&token) {
             log::debug!(target: "wire", token=token.0; "Inbound peer resource registered");
         } else {
             log::debug!(target: "wire", token=token.0; "Unknown peer registered");
@@ -671,7 +689,7 @@ where
                 }
 
                 let established_addr: NetAddr<HostName> = session.state;
-                let (addr, link) = if self.inbound.remove(&token) {
+                let (addr, link) = if self.inbound.remove(&token).is_some() {
                     self.metrics.peer(nid).inbound_connection_attempts += 1;
                     (established_addr, Link::Inbound)
                 } else if let Some(peer) = self.outbound.remove(&token) {
@@ -1371,6 +1389,39 @@ mod test {
 
     use crate::wire;
     use crate::wire::varint;
+
+    #[test]
+    fn pending_inbound_handshakes_are_bounded_and_expire() {
+        use crate::reactor::ReactionHandler as _;
+        use crate::test::peer::Peer as TestPeer;
+
+        let alice = TestPeer::amy_with(|c| c.config.limits.connection.inbound = 1.into());
+        let key = alice.secret_key().clone();
+        let mut wire = Wire::new(alice.into_service(), chan::unbounded().0, key);
+        let listener = net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let connect = || {
+            let _client = net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_nonblocking(true).unwrap();
+            // Use a non-loopback source address for admission.
+            Ok((
+                TcpStream::from_std(stream),
+                "192.0.2.1:8776".parse().unwrap(),
+            ))
+        };
+        let now = Instant::now();
+        let listener = wire.tokens.advance();
+        wire.listener_reacted(listener, connect(), now - DEFAULT_CONNECTION_TIMEOUT);
+        wire.listener_reacted(listener, connect(), now);
+        assert_eq!(wire.inbound.len(), 1);
+        let token = *wire.inbound.keys().next().unwrap();
+
+        wire.tick();
+        assert!(wire.inbound.is_empty());
+        assert!(matches!(wire.actions.back(), Some(Action::UnregisterTransport(t)) if *t == token));
+        wire.listener_reacted(listener, connect(), now);
+        assert_eq!(wire.inbound.len(), 1);
+    }
 
     #[test]
     fn route_failure_tries_the_next_dns_answer() {
