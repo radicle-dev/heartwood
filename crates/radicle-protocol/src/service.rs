@@ -2844,6 +2844,7 @@ where
             }
             PeerConfig::Static => {
                 // Connections are not maintained.
+                return;
             }
         }
 
