@@ -226,6 +226,14 @@ $ rad config schema
           },
           "default": []
         },
+        "reserved": {
+          "description": "Reserve inbound connection capacity for nodes with these node IDs.\nThe number of node IDs in `reserved` must not exceed `limits.connection.inbound`.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/PublicKey"
+          }
+        },
         "externalAddresses": {
           "description": "Specify the node's public addresses",
           "type": "array",
@@ -370,6 +378,17 @@ $ rad config schema
             "type"
           ]
         }
+      ]
+    },
+    "PublicKey": {
+      "title": "Ed25519",
+      "description": "An Ed25519 public key in Base58Btc multibase encoding (prefix 'z').",
+      "type": "string",
+      "examples": [
+        "z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7",
+        "z6MkvUJtYD9dHDJfpevWRT98mzDDpdAtmUjwyDSkyqksUr7C",
+        "z6MknSLrJoTcukLrE435hVNQT4JUhbvWLX4kUzqkEStBU8Vi",
+        "z6MkkfM3tPXNPrPevKr3uSiQtHPuwnNhu2yUVjgd2jXVsVz5"
       ]
     },
     "Address": {

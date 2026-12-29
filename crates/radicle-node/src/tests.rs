@@ -227,6 +227,53 @@ fn inbound_connection() {
 }
 
 #[test]
+fn reserved_inbound_connections() {
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    let dan = Peer::dan();
+    let mut amy = Peer::amy_with(|c| {
+        c.config.limits.connection.inbound = 2.into();
+        c.config.reserved.insert(*bob.nid());
+    });
+
+    // Both ordinary peers can start a handshake, but only one can finish.
+    let ip = [198, 18, 0, 1].into();
+    assert!(amy.accepted(ip));
+    assert!(amy.accepted(ip));
+    assert!(amy.has_inbound_capacity(cid.nid()));
+    amy.connect_from(&cid);
+    assert!(!amy.has_inbound_capacity(dan.nid()));
+
+    assert!(amy.accepted(ip));
+    assert!(amy.has_inbound_capacity(bob.nid()));
+    amy.connect_from(&bob);
+    assert!(!amy.accepted(ip));
+    assert!(!amy.has_inbound_capacity(dan.nid()));
+
+    // A connected reserved node does not consume an ordinary slot.
+    amy.disconnected(*cid.nid(), Link::Inbound, &DisconnectReason::Command);
+    assert!(amy.has_inbound_capacity(dan.nid()));
+    amy.connect_from(&dan);
+    amy.disconnected(*bob.nid(), Link::Inbound, &DisconnectReason::Command);
+    assert!(!amy.has_inbound_capacity(cid.nid()));
+    assert!(amy.has_inbound_capacity(bob.nid()));
+}
+
+#[test]
+fn all_inbound_connections_reserved() {
+    let bob = Peer::bob();
+    let cid = Peer::cid();
+    let amy = Peer::amy_with(|c| {
+        c.config.limits.connection.inbound = 1.into();
+        c.config.reserved.insert(*bob.nid());
+    });
+
+    assert!(!amy.config().is_persistent(bob.nid()));
+    assert!(!amy.has_inbound_capacity(cid.nid()));
+    assert!(amy.has_inbound_capacity(bob.nid()));
+}
+
+#[test]
 fn persistent_peer_connect() {
     use indexmap::IndexSet;
 

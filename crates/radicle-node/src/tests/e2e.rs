@@ -51,6 +51,51 @@ mod config {
 }
 
 #[test]
+fn startup_rejects_excess_inbound_reservations() {
+    use crate::runtime::{Error, Runtime};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut config = config::relay("alice");
+    config.limits.connection.inbound = 0.into();
+    config.reserved.insert(*SigningKey::mock(37).public_key());
+    let alice = Node::init(tmp.path(), config, 13);
+    let socket = alice.home.socket_default();
+    let (_, signals) = std::sync::mpsc::channel();
+    let result = Runtime::init(
+        alice.home,
+        alice.config,
+        socket.clone(),
+        vec![],
+        signals,
+        alice.secret_key,
+    );
+    assert_matches!(
+        result.err(),
+        Some(Error::Service(err)) if matches!(*err, service::Error::TooManyReservedNodes { reserved: 1, limit: 0 })
+    );
+    assert!(!socket.exists());
+}
+
+#[test]
+fn loopback_bypasses_inbound_limit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut config = config::relay("alice");
+    config.limits.connection.inbound = 0.into();
+    let alice = Node::init(tmp.path(), config, 13).spawn();
+    let mut bob = Node::init(tmp.path(), config::relay("bob"), 37).spawn();
+
+    bob.connect(&alice);
+    assert!(
+        alice
+            .handle
+            .sessions()
+            .unwrap()
+            .iter()
+            .any(|s| s.nid == bob.id)
+    );
+}
+
+#[test]
 fn startup_leaves_outdated_cob_cache_untouched() {
     use crate::runtime::{Error, Runtime};
 

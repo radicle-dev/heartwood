@@ -689,7 +689,16 @@ where
                 }
 
                 let established_addr: NetAddr<HostName> = session.state;
-                let (addr, link) = if self.inbound.remove(&token).is_some() {
+                let (addr, link) = if let Some(inbound) = self.inbound.remove(&token) {
+                    // Reject before resolving conflicts so a refused inbound
+                    // connection cannot displace an existing outbound one.
+                    if matches!(inbound, Inbound::Remote { .. })
+                        && !self.service.has_inbound_capacity(&nid)
+                    {
+                        log::debug!(target: "wire", "No inbound slot available for {nid}");
+                        self.actions.push_back(Action::UnregisterTransport(token));
+                        return;
+                    }
                     self.metrics.peer(nid).inbound_connection_attempts += 1;
                     (established_addr, Link::Inbound)
                 } else if let Some(peer) = self.outbound.remove(&token) {

@@ -190,6 +190,8 @@ struct Peer {
 /// General service error.
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
+    #[error("size of node.reserved ({reserved}) exceeds node.limits.connection.inbound ({limit})")]
+    TooManyReservedNodes { reserved: usize, limit: usize },
     #[error(transparent)]
     Git(#[from] radicle::git::raw::Error),
     #[error(transparent)]
@@ -444,6 +446,12 @@ where
     pub fn initialize(&mut self, time: LocalTime) -> Result<(), Error> {
         debug!(target: "service", "Init @{}", time.as_millis());
         assert_ne!(time, LocalTime::default());
+
+        let reserved = self.config.reserved.len();
+        let limit = self.config.limits.connection.inbound.into();
+        if reserved > limit {
+            return Err(Error::TooManyReservedNodes { reserved, limit });
+        }
 
         let nid = *self.nid();
 
@@ -1324,6 +1332,19 @@ where
             return false;
         }
         true
+    }
+
+    /// Recheck capacity after authentication. Multiple handshakes may have
+    /// started while the same slot was available.
+    pub fn has_inbound_capacity(&self, remote: &NodeId) -> bool {
+        let limit = usize::from(self.config.limits.connection.inbound);
+        let reserved = &self.config.reserved;
+        let inbound = self.sessions.inbound();
+
+        if reserved.is_empty() || reserved.contains(remote) {
+            return inbound.count() < limit;
+        }
+        inbound.filter(|(id, _)| !reserved.contains(*id)).count() < limit - reserved.len()
     }
 
     pub fn attempted(&mut self, nid: NodeId, addr: Address) -> bool {

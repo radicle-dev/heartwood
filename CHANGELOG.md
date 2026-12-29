@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Improvements
+
+- `node.reserved` reserves one inbound connection for each listed node ID
+  within `node.limits.connection.inbound`. Other peers cannot use these
+  slots, even when the listed nodes are offline.
+
 ### Fixes
 
 - A failed `COMMIT` no longer leaves the database connection inside a

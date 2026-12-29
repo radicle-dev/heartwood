@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Deref;
 use std::str::FromStr;
 use std::{fmt, net};
@@ -614,6 +615,10 @@ pub struct Config {
         schemars(with = "std::collections::HashSet<ConnectAddress>")
     )]
     pub connect: IndexSet<ConnectAddress>,
+    /// Reserve inbound connection capacity for nodes with these node IDs.
+    /// The number of node IDs in `reserved` must not exceed `limits.connection.inbound`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub reserved: BTreeSet<NodeId>,
     /// Specify the node's public addresses
     #[serde(default)]
     pub external_addresses: Vec<Address>,
@@ -686,6 +691,7 @@ impl Config {
             peers: PeerConfig::default(),
             listen: vec![],
             connect: IndexSet::default(),
+            reserved: BTreeSet::new(),
             external_addresses: vec![],
             network: Network::default(),
             proxy: None,
