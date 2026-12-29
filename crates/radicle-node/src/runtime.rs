@@ -119,7 +119,6 @@ fn worker_caches(
     count: usize,
 ) -> Result<Vec<cob::cache::StoreWriter>, cob::cache::Error> {
     let path = home.cobs().join(cob::cache::COBS_DB_FILE);
-    cob::cache::Store::open(&path)?.check_version()?;
     (0..count).map(|_| cob::cache::Store::open(&path)).collect()
 }
 
@@ -152,6 +151,7 @@ impl Runtime {
         let policies = home.policies_mut()?;
         let policies = policy::Config::new(policy, policies);
         let notifications = home.notifications_mut()?;
+        home.init_cobs_db(&storage)?;
         let caches = worker_caches(&home, config.workers.into())?;
 
         log::info!(target: "node", "Default seeding policy set to '{}'", policy);

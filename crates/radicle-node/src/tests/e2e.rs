@@ -96,7 +96,23 @@ fn loopback_bypasses_inbound_limit() {
 }
 
 #[test]
+fn startup_initializes_missing_cob_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let alice = Node::init(tmp.path(), config::relay("alice"), 13);
+    std::fs::remove_file(alice.home.cobs().join(cob::cache::COBS_DB_FILE)).unwrap();
+
+    let alice = alice.spawn();
+    alice.home.cobs_db().unwrap().check_version().unwrap();
+}
+
+#[test]
 fn startup_leaves_outdated_cob_cache_untouched() {
+    // Even an empty file already exists and requires explicit migration.
+    assert_startup_rejects_cob_cache(0);
+    assert_startup_rejects_cob_cache(3);
+}
+
+fn assert_startup_rejects_cob_cache(version: usize) {
     use crate::runtime::{Error, Runtime};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -105,7 +121,7 @@ fn startup_leaves_outdated_cob_cache_untouched() {
     std::fs::remove_file(home.cobs().join(cob::cache::COBS_DB_FILE)).unwrap();
     home.cobs_db_mut()
         .unwrap()
-        .migrate_to(3, &alice.storage, cob::migrate::ignore)
+        .migrate_to(version, &alice.storage, cob::migrate::ignore)
         .unwrap();
 
     let socket = home.socket_default();
@@ -122,7 +138,7 @@ fn startup_leaves_outdated_cob_cache_untouched() {
         result.err(),
         Some(Error::CobsCache(cob::cache::Error::OutOfDate))
     );
-    assert_eq!(home.cobs_db().unwrap().version().unwrap(), 3);
+    assert_eq!(home.cobs_db().unwrap().version().unwrap(), version);
     assert!(!socket.exists());
 }
 

@@ -788,6 +788,23 @@ impl Home {
         self.database_mut(config)
     }
 
+    /// Initialize a missing COB cache or check the version of an existing one.
+    pub fn init_cobs_db(&self, storage: &Storage) -> Result<(), cob::cache::Error> {
+        let path = self.cobs().join(cob::cache::COBS_DB_FILE);
+        // SQLite would otherwise create the file before we can tell whether
+        // it was already there.
+        match fs::File::create_new(&path) {
+            Ok(_) => {
+                cob::cache::Store::open(path)?.migrate(storage, migrate::log)?;
+                Ok(())
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                cob::cache::Store::open(path)?.check_version()
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Get read access to the COBs cache.
     pub fn cobs_db(&self) -> Result<cob::cache::StoreReader, Error> {
         let path = self.cobs().join(cob::cache::COBS_DB_FILE);

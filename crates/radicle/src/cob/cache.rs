@@ -100,6 +100,9 @@ pub mod migrate {
 
 #[derive(Error, Debug)]
 pub enum Error {
+    /// Failed to create the cache file.
+    #[error("failed to create COB cache: {0}")]
+    Create(#[from] std::io::Error),
     /// An Internal error.
     #[error("internal error: {0}")]
     Internal(#[from] sql::Error),
