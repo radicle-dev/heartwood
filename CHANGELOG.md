@@ -7,11 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Upgrading
+
+- On startup, the node creates the collaborative object (COB) cache if
+  it is missing, but no longer migrates an existing cache automatically.
+  If `rad node start` or `radicle-node` reports that the database is out
+  of date, run `rad cob migrate` and start the node again.
+  A cache already up to date for 1.11.0 needs no migration for 1.12.0.
+
 ### Improvements
 
 - `node.reserved` reserves one inbound connection for each listed node ID
-  within `node.limits.connection.inbound`. Other peers cannot use these
-  slots, even when the listed nodes are offline.
+  within `node.limits.connection.inbound`.
+  The node refuses to start if you attempt to reserve more connections than
+  the inbound connection limit would allow.
+- Nodes now limit pending inbound handshakes separately from established
+  connections. Both limits use `node.limits.connection.inbound`.
+- Idle connections use less bandwidth. Nodes now send at most 255 bytes
+  of padding per ping and request at most 255 bytes per pong.
+- Nodes use less CPU when processing node announcements with a zero
+  nonce. They assign a proof-of-work score of zero without running scrypt.
+- Loading COB histories is faster and uses less memory, especially for
+  long histories without branches. The node reuses verified changes when
+  reading a history and checks the tree signature first for older changes
+  with a single signature.
+- Fetches and cache rebuilds reuse identity lookups across issues and
+  patches in the same repository.
+- COB log messages now identify the repository and object by URI.
+  Warnings about unreachable changes also identify the author whose
+  published history is missing the change.
+- `rad issue list` and `rad patch list` now show a yellow exclamation
+  mark in place of the status symbol when an issue or patch may be
+  incomplete because some changes are unreachable from their authors'
+  namespaces. Use `rad [patch|issue] show` to investigate.
 
 ### Fixes
 
@@ -19,6 +47,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transaction. Previously, a node with a `journalMode` other than the
   default `WAL` could stop updating its routing table and address book
   until it was restarted.
+- Older clones may lack the namespaces needed to verify the repository
+  identity under the rules introduced in 1.11.0. For repositories you
+  seed, the node now tries to fetch the missing history from known seeds
+  in the background. It makes up to three attempts per repository after
+  each startup. On success, it rebuilds the issue and patch cache for
+  that repository and announces it again if it is public.
+- Rolling back a cache rebuild no longer discards issue and patch updates
+  from a concurrent fetch.
+- A second vote by the same delegate on an identity revision no longer
+  overwrites the first vote.
+- The node no longer expires timers up to a millisecond early.
 
 ## 1.11.0 - 2026-12-23
 
