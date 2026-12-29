@@ -176,30 +176,11 @@ $ rad id show [=private]
  }
 ```
 
-Alice can request redaction. Her proposal remains active until Bob and Eve
-reject it.
+And she can redact her revision:
 
 ``` ~alice
 $ rad id redact [=private]
-✓ Redaction requested for revision [=private]
-$ rad id show [=private]
-...
-│ State    active (redaction requested)                                  │
-...
-```
-``` ~bob
-$ rad sync --fetch [=repo]
-...
-$ rad id reject [=private] --repo [=repo] -q
-```
-``` ~eve
-$ rad sync --fetch [=repo]
-...
-$ rad id reject [=private] --repo [=repo] -q
-```
-``` ~alice
-$ rad sync --fetch [=repo]
-...
+✓ Revision [=private] redacted
 ```
 ``` ~alice (fail)
 $ rad id show [=private]

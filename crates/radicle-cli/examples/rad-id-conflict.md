@@ -87,32 +87,12 @@ $ rad id accept [=bob_edit:7]
 ✗ Error: apply failed: delegate already accepted a sibling revision '[=alice_edit]'
 ```
 
-Alice decides to go with Bob's proposal. She requests redaction of her own
-revision, but her vote still counts while it can be accepted.
+However this isn't a problem as long as we don't try to accept both. Alice
+decides to go with Bob's proposal, so she redacts her own first and then
+accepts his:
 
 ``` ~alice
 $ rad id redact [=alice_edit:7] -q
-```
-``` ~alice (fail)
-$ rad id accept [=bob_edit:7]
-✗ Error: apply failed: delegate already accepted a sibling revision '[=alice_edit]'
-```
-
-Bob rejects Alice's proposal. With two delegates, this rules out acceptance
-and completes the redaction. Alice can now accept Bob's proposal.
-
-``` ~bob
-$ rad sync --fetch [=repo]
-Fetching [=repo] from the network, found 1 potential seed(s).
-✓ Target met: 1 seed(s)
-🌱 Fetched from [=alice]
-$ rad id reject [=alice_edit:7] -q
-```
-``` ~alice
-$ rad sync --fetch [=repo]
-Fetching [=repo] from the network, found 1 potential seed(s).
-✓ Target met: 1 seed(s)
-🌱 Fetched from [=bob]
 $ rad id accept [=bob_edit:7] -q
 $ rad id list
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮

@@ -222,7 +222,7 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
                 }
                 .into();
                 let state = match &r.state {
-                    identity::State::Active => active_status(r).to_string(),
+                    identity::State::Active => "active".to_string(),
                     identity::State::Accepted => "accepted".to_string(),
                     identity::State::Rejected(identity::RejectedBy::Vote) => {
                         "rejected ✘".to_string()
@@ -275,17 +275,17 @@ pub fn run(args: Args, ctx: impl term::Context) -> anyhow::Result<()> {
         Command::Redact { revision } => {
             let revision = get(revision, &identity, &repo)?.clone();
 
-            if !revision.is_active() {
-                anyhow::bail!("cannot redact {} revision", revision.state);
+            if revision.is_accepted() {
+                anyhow::bail!("cannot redact accepted revision");
             }
             if interactive.confirm(format!(
-                "Request redaction of revision {} if rejected?",
+                "Redact revision {}?",
                 term::format::tertiary(revision.id)
             )) {
                 identity.redact(revision.id)?;
 
                 if !args.quiet {
-                    term::success!("Redaction requested for revision {}", revision.id);
+                    term::success!("Revision {} redacted", revision.id);
                 }
             }
         }
@@ -329,14 +329,6 @@ fn get<'a>(
     Ok(revision)
 }
 
-fn active_status(revision: &Revision) -> &'static str {
-    if revision.redaction_requested() {
-        "active (redaction requested)"
-    } else {
-        "active"
-    }
-}
-
 fn print_meta(revision: &Revision, previous: &Doc, profile: &Profile) -> anyhow::Result<()> {
     let mut attrs = term::Table::<2, term::Label>::new(Default::default());
 
@@ -376,7 +368,7 @@ fn print_meta(revision: &Revision, previous: &Doc, profile: &Profile) -> anyhow:
         identity::State::Active => {
             attrs.push([
                 term::format::bold("State").into(),
-                term::label(term::format::tertiary(active_status(revision))),
+                term::label(term::format::tertiary(revision.state.to_string())),
             ]);
         }
         identity::State::Accepted => {
