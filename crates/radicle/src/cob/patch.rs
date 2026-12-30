@@ -3909,20 +3909,33 @@ mod test {
         );
     }
 
+    /// A commit in the history `Base <- Merge <- Descendant` of
+    /// [`merge_after_rename`].
+    #[derive(Clone, Copy)]
+    enum Head {
+        /// The base of the patch, which does not contain the merge commit.
+        Base,
+        /// The merge commit.
+        Merge,
+        /// A commit on top of the merge commit.
+        Descendant,
+    }
+
     /// Apply a merge by Alice, the only delegate, to a patch with `target`.
     ///
     /// The merge is evaluated with a document whose default branch is
     /// `before`. The current document has default branch `after`, and Alice
-    /// publishes only the branches in `published`, each pointing at the
-    /// merge commit.
+    /// publishes only the branches in `published`, each pointing at a
+    /// [`Head`].
     fn merge_after_rename(
         target: MergeTarget,
         before: &str,
         after: &str,
-        published: &[&str],
+        published: &[(&str, Head)],
     ) -> (Patch, RevisionId, git::Oid) {
         let base = git::Oid::from_str("cb18e95ada2bb38aadd8e6cef0963ce37a87add3").unwrap();
         let commit = git::Oid::from_str("518d5069f94c03427f694bb494ac1cd7d1339380").unwrap();
+        let descendant = git::Oid::from_str("3e1c0a7b9f2d4e5c6b7a8d9e0f1a2b3c4d5e6f70").unwrap();
         let alice = SigningKey::mock(14);
 
         let doc = |branch: &str| {
@@ -3940,9 +3953,19 @@ mod test {
         let after = doc(after);
 
         let mut repo = MockRepository::new(r#gen::<RepoId>(1), after);
+        repo.ancestry = Some(
+            [(base, commit), (base, descendant), (commit, descendant)]
+                .into_iter()
+                .collect(),
+        );
         let mut refs = crate::storage::refs::Refs::new();
-        for branch in published {
-            refs.insert(git::fmt::RefString::try_from(*branch).unwrap(), commit);
+        for (branch, head) in published {
+            let oid = match head {
+                Head::Base => base,
+                Head::Merge => commit,
+                Head::Descendant => descendant,
+            };
+            refs.insert(git::fmt::RefString::try_from(*branch).unwrap(), oid);
         }
         repo.remotes.insert(
             *alice.public_key(),
@@ -3978,7 +4001,7 @@ mod test {
             MergeTarget::Delegates,
             "master",
             "main",
-            &["refs/heads/main"],
+            &[("refs/heads/main", Head::Merge)],
         );
 
         assert_eq!(
@@ -3994,7 +4017,7 @@ mod test {
             MergeTarget::Delegates,
             "master",
             "main",
-            &["refs/heads/feature"],
+            &[("refs/heads/feature", Head::Merge)],
         );
 
         assert!(
@@ -4005,12 +4028,50 @@ mod test {
     }
 
     #[test]
+    fn patch_merge_after_default_branch_rename_and_rewind() {
+        let (patch, revision, commit) = merge_after_rename(
+            MergeTarget::Delegates,
+            "master",
+            "main",
+            &[
+                ("refs/heads/master", Head::Base),
+                ("refs/heads/main", Head::Descendant),
+            ],
+        );
+
+        assert_eq!(
+            *patch.state(),
+            State::Merged { revision, commit },
+            "`master` was rewound, but `main` contains the merge commit"
+        );
+    }
+
+    #[test]
+    fn patch_merge_after_default_branch_rename_not_contained() {
+        let (patch, _, _) = merge_after_rename(
+            MergeTarget::Delegates,
+            "master",
+            "main",
+            &[
+                ("refs/heads/master", Head::Base),
+                ("refs/heads/main", Head::Base),
+            ],
+        );
+
+        assert!(
+            patch.merges.is_empty(),
+            "neither `master` nor `main` contains the merge commit"
+        );
+        assert!(!patch.is_merged());
+    }
+
+    #[test]
     fn patch_merge_default_branch_removed_without_rename() {
         let (patch, _, _) = merge_after_rename(
             MergeTarget::Delegates,
             "master",
             "master",
-            &["refs/heads/main"],
+            &[("refs/heads/main", Head::Merge)],
         );
 
         assert!(
@@ -4026,7 +4087,7 @@ mod test {
             MergeTarget::Branch(TargetBranch::try_from("refs/heads/release").unwrap()),
             "master",
             "main",
-            &["refs/heads/main"],
+            &[("refs/heads/main", Head::Merge)],
         );
 
         assert!(
