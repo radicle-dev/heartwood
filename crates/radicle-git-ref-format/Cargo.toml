@@ -1,6 +1,6 @@
 [package]
 name = "radicle-git-ref-format"
-version = "0.3.0"
+version = "0.3.1"
 description = "Everything you never knew you wanted for handling git ref names."
 
 categories = ["no-std"]

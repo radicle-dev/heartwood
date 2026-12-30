@@ -1,6 +1,6 @@
 [package]
 name = "radicle-git-metadata"
-version = "0.3.0"
+version = "0.3.1"
 description = "Radicle structs that carry Git commit metadata"
 
 categories = ["no-std"]

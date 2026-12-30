@@ -1,6 +1,6 @@
 [package]
 name = "radicle-oid"
-version = "0.3.0"
+version = "0.3.1"
 description = "Radicle representation of Git object identifiers"
 
 categories = ["no-std"]

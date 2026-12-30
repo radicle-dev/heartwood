@@ -3054,7 +3054,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "radicle"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "base64 0.21.7",
  "bytesize",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-cli"
-version = "0.24.0"
+version = "0.25.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -3148,7 +3148,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-cli-test"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "escargot",
  "log",
@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-cob"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "fastrand",
  "git2",
@@ -3186,7 +3186,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "git2",
  "gix-hash",
@@ -3205,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-crypto"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "curve25519-dalek",
  "cyphernet",
@@ -3228,14 +3228,14 @@ dependencies = [
 
 [[package]]
 name = "radicle-dag"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "fastrand",
 ]
 
 [[package]]
 name = "radicle-did"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "qcheck",
  "qcheck-macros",
@@ -3248,7 +3248,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-fetch"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "bstr",
  "either",
@@ -3266,7 +3266,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-git-metadata"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "git2",
  "thiserror 2.0.21",
@@ -3274,7 +3274,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-git-ref-format"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bstr",
  "percent-encoding",
@@ -3284,7 +3284,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-localtime"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
@@ -3293,7 +3293,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-log"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "colored",
@@ -3302,7 +3302,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-node"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "backtrace",
  "bytes",
@@ -3342,7 +3342,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-oid"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "git2",
  "gix-hash",
@@ -3355,7 +3355,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-payload"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde-untagged",
@@ -3365,7 +3365,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-protocol"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "bloomy",
  "bytes",
@@ -3388,7 +3388,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-remote-helper"
-version = "0.18.2"
+version = "0.18.3"
 dependencies = [
  "dunce",
  "log",
@@ -3401,7 +3401,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-schemars"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "radicle",
  "schemars",
@@ -3410,7 +3410,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-signals"
-version = "0.12.2"
+version = "0.12.3"
 dependencies = [
  "libc",
  "signals_receipts",
@@ -3419,7 +3419,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-surf"
-version = "0.30.0"
+version = "0.30.1"
 dependencies = [
  "base64 0.21.7",
  "flate2",
@@ -3439,7 +3439,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-systemd"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "log",
  "systemd-journal-logger",
@@ -3447,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-term"
-version = "0.19.2"
+version = "0.19.3"
 dependencies = [
  "anstyle-query",
  "crossterm",
@@ -3467,7 +3467,7 @@ dependencies = [
 
 [[package]]
 name = "radicle-windows"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thiserror 2.0.21",
  "windows 0.62.2",

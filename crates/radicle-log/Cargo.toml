@@ -1,6 +1,6 @@
 [package]
 name = "radicle-log"
-version = "0.2.1"
+version = "0.2.2"
 description = "Radicle loggers"
 
 edition.workspace = true

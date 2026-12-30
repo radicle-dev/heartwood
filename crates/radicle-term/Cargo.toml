@@ -1,6 +1,6 @@
 [package]
 name = "radicle-term"
-version = "0.19.2"
+version = "0.19.3"
 description = "Terminal library used by the Radicle CLI"
 
 edition.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "radicle-did"
-version = "0.1.0"
+version = "0.1.1"
 description = "Radicle Decentralized Identifier (DID) representation"
 
 categories = ["no-std"]
