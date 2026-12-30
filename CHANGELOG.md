@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A second vote by the same delegate on an identity revision no longer
   overwrites the first vote.
 - The node no longer expires timers up to a millisecond early.
+- A patch merged into the default branch now stays merged after a
+  rename if the merge author's new default branch contains the merge
+  commit, even if the old branch was deleted or rewound. If the patch
+  is still listed as open, run `rad patch cache` in the repository to
+  refresh the list.
 
 ## 1.11.0 - 2026-12-23
 
@@ -105,11 +110,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Only merges by DIDs in the rule's `allow` set count, and they must
   reach the rule's `threshold`. A patch that targets a branch which no
   rule matches cannot merge.
-- A patch merged into the default branch stays merged after the default
-  branch is renamed, e.g., from `master` to `main`, and the old branch
-  is removed. Before, such a patch showed as open on nodes that
-  evaluated it after the removal. Run `rad patch cache` to evaluate
-  affected patches again.
 - A node now relays newer versions of an announcement to peers that relayed
   an older version of it. Before, a peer could stop receiving a node's
   announcements after its direct link to that node dropped.
