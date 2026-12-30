@@ -128,6 +128,10 @@ pub(crate) enum Command {
         delete: Vec<Label>,
     },
     /// List issues, optionally filtering them
+    ///
+    /// An exclamation mark (!) replaces the status symbol when some changes
+    /// are unreachable from their authors' namespaces. The displayed issue
+    /// may be incomplete.
     List(ListArgs),
     /// Open a new issue
     Open {

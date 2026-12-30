@@ -252,14 +252,15 @@ where
     let mut all = cache
         .list()?
         .filter_map(|result| {
-            let (id, issue) = match result {
-                Ok(loaded) => (loaded.id, loaded.object?),
+            let loaded = match result {
+                Ok(loaded) => loaded,
                 Err(e) => {
                     // Skip issues that failed to load.
                     log::error!(target: "cli", "Issue load error: {e}");
                     return None;
                 }
             };
+            let issue = loaded.object?;
 
             if let Some(a) = assignee
                 && !issue.assignees().any(|v| v == &Did::from(a))
@@ -273,11 +274,11 @@ where
                 return None;
             }
 
-            Some((id, issue))
+            Some((loaded.id, issue, !loaded.unreachable_authors.is_empty()))
         })
         .collect::<Vec<_>>();
 
-    all.sort_by(|(id1, i1), (id2, i2)| {
+    all.sort_by(|(id1, i1, _), (id2, i2, _)| {
         let by_timestamp = i2.timestamp().cmp(&i1.timestamp());
         let by_id = id1.cmp(id2);
 
@@ -297,7 +298,7 @@ where
     ]);
     table.divider();
 
-    table.extend(all.into_iter().map(|(id, issue)| {
+    table.extend(all.into_iter().map(|(id, issue, incomplete)| {
         let assigned: String = issue
             .assignees()
             .map(|did| {
@@ -314,7 +315,7 @@ where
         let author = issue.author().id;
         let (alias, did) = Author::new(&author, profile, verbose).labels();
 
-        mk_issue_row(id, issue, assigned, labels, alias, did)
+        mk_issue_row(id, issue, incomplete, assigned, labels, alias, did)
     }));
 
     table.print();
@@ -325,16 +326,18 @@ where
 fn mk_issue_row(
     id: cob::ObjectId,
     issue: issue::Issue,
+    incomplete: bool,
     assigned: String,
     labels: Vec<String>,
     alias: radicle_term::Label,
     did: radicle_term::Label,
 ) -> [radicle_term::Line; 8] {
+    let symbol = match issue.state() {
+        State::Open => term::format::positive("●"),
+        State::Closed { .. } => term::format::negative("●"),
+    };
     [
-        match issue.state() {
-            State::Open => term::format::positive("●").into(),
-            State::Closed { .. } => term::format::negative("●").into(),
-        },
+        term::format::cob_status(symbol, incomplete),
         term::format::tertiary(term::format::cob(&id))
             .to_owned()
             .into(),

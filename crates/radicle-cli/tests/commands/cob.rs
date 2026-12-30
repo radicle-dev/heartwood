@@ -215,6 +215,66 @@ fn cob_deletion() {
 }
 
 #[test]
+fn list_marks_unreachable_authors() {
+    use radicle::cob::{Title, cache::Update as _, issue, patch};
+    use radicle::prelude::*;
+
+    let mut env = Environment::new();
+    let mut alice = env.node("alice");
+    let bob = env.node("bob");
+    let rid = alice.project("heartwood", "");
+    let repo = alice.storage.repository(rid).unwrap();
+    let mut issues = issue::Cache::no_cache(&repo, &alice.secret_key).unwrap();
+    let mut patches = patch::Cache::no_cache(&repo, &alice.secret_key).unwrap();
+    let head = repo.head().unwrap().1;
+    let base = repo
+        .backend
+        .find_commit(head.into())
+        .unwrap()
+        .parent_id(0)
+        .unwrap();
+    let mut cache = alice.home.cobs_db_mut().unwrap();
+
+    // Both rows are complete in storage. Only the cached evaluation differs.
+    for (title, authors) in [("Complete", [].into()), ("Incomplete", [bob.id].into())] {
+        let title = Title::new(title).unwrap();
+        let issue = issues
+            .create(title.clone(), "Details", &[], &[], [])
+            .unwrap();
+        let patch = patches
+            .create(
+                title,
+                "Details",
+                patch::MergeTarget::Delegates,
+                base,
+                head,
+                &[],
+            )
+            .unwrap();
+        cache
+            .update(&rid, issue.id(), Some(&*issue), &authors)
+            .unwrap();
+        cache
+            .update(&rid, patch.id(), Some(&*patch), &authors)
+            .unwrap();
+    }
+
+    for command in ["issue", "patch"] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_rad"))
+            .env("RAD_HOME", alice.home.path())
+            .env_remove("CLICOLOR_FORCE")
+            .args([command, "--repo", &rid.to_string()])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let output = String::from_utf8(result.stdout).unwrap();
+        let row = |title: &str| output.lines().find(|line| line.contains(title)).unwrap();
+        assert!(row("Incomplete").starts_with("│ ! "), "{output}");
+        assert!(row("Complete").starts_with("│ ● "), "{output}");
+    }
+}
+
+#[test]
 fn show_suggests_following_unreachable_authors() {
     use radicle::cob::{Title, issue, patch};
     use radicle::git::refs::storage::cob_with_namespace;

@@ -31,21 +31,19 @@ pub fn run(
         None => patches.list()?,
     };
     for patch in iter {
-        let (id, patch) = match patch {
-            Ok(loaded) => {
-                let Some(patch) = loaded.object else { continue };
-                (loaded.id, patch)
-            }
+        let loaded = match patch {
+            Ok(loaded) => loaded,
             Err(e) => {
                 // Skip patches that failed to load.
                 log::error!(target: "cli", "Patch load error: {e}");
                 continue;
             }
         };
+        let Some(patch) = loaded.object else { continue };
         if !authors.is_empty() && !authors.contains(patch.author().id()) {
             continue;
         }
-        all.push((id, patch));
+        all.push((loaded.id, patch, !loaded.unreachable_authors.is_empty()));
     }
 
     if all.is_empty() {
@@ -75,7 +73,7 @@ pub fn run(
     table.divider();
 
     let me = *profile.id();
-    all.sort_by(|(id1, p1), (id2, p2)| {
+    all.sort_by(|(id1, p1, _), (id2, p2, _)| {
         let is_me = (p2.author().id().as_key() == &me).cmp(&(p1.author().id().as_key() == &me));
         let by_id = id1.cmp(id2);
         let by_rev_time = p2.updated_at().cmp(&p1.updated_at());
@@ -85,8 +83,9 @@ pub fn run(
 
     let (rows, errors): (Vec<_>, Vec<_>) = all
         .iter()
-        .map(|(id, patch)| {
-            row(id, patch, repository, profile).map_err(|e| (patch.title(), id, e.to_string()))
+        .map(|(id, patch, incomplete)| {
+            row(id, patch, *incomplete, repository, profile)
+                .map_err(|e| (patch.title(), id, e.to_string()))
         })
         .partition_result();
 
@@ -106,10 +105,16 @@ pub fn run(
 pub fn row(
     id: &PatchId,
     patch: &Patch,
+    incomplete: bool,
     repository: &Repository,
     profile: &Profile,
 ) -> anyhow::Result<[term::Line; 11]> {
-    let state = patch.state();
+    let symbol = match patch.state() {
+        patch::State::Open { .. } => term::format::positive("●"),
+        patch::State::Archived => term::format::yellow("●"),
+        patch::State::Draft => term::format::dim("●"),
+        patch::State::Merged { .. } => term::PREFIX_SUCCESS,
+    };
     let (_, revision) = patch.latest();
     let (from, to) = revision.range();
     let stats = common::diff_stats(repository.raw(), &from, &to)?;
@@ -145,12 +150,7 @@ pub fn row(
     labels.sort();
 
     Ok([
-        match state {
-            patch::State::Open { .. } => term::format::positive("●").into(),
-            patch::State::Archived => term::format::yellow("●").into(),
-            patch::State::Draft => term::format::dim("●").into(),
-            patch::State::Merged { .. } => term::PREFIX_SUCCESS.into(),
-        },
+        term::format::cob_status(symbol, incomplete),
         term::format::tertiary(term::format::cob(id)).into(),
         term::format::default(patch.title().to_owned()).into(),
         alias.into(),

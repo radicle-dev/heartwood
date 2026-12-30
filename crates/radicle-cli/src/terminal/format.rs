@@ -91,6 +91,16 @@ pub fn cob(id: &ObjectId) -> Paint<String> {
     Paint::new(format!("{:.7}", id.to_string()))
 }
 
+/// Mark a listed issue or patch whose history has unreachable changes.
+#[must_use]
+pub fn cob_status(symbol: Paint<&str>, incomplete: bool) -> Line {
+    if incomplete {
+        term::PREFIX_WARNING.into()
+    } else {
+        symbol.into()
+    }
+}
+
 /// Format a DID.
 #[must_use]
 pub fn did(did: &Did) -> Paint<String> {

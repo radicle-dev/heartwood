@@ -62,6 +62,10 @@ impl Args {
 #[derive(Subcommand, Debug)]
 pub(super) enum Command {
     /// List the patches of a repository
+    ///
+    /// An exclamation mark (!) replaces the status symbol when some changes
+    /// are unreachable from their authors' namespaces. The displayed patch
+    /// may be incomplete.
     #[command(alias = "l")]
     List(ListArgs),
 
