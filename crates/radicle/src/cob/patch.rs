@@ -3909,8 +3909,18 @@ mod test {
         );
     }
 
-    #[test]
-    fn patch_merge_after_default_branch_rename() {
+    /// Apply a merge by Alice, the only delegate, to a patch with `target`.
+    ///
+    /// The merge is evaluated with a document whose default branch is
+    /// `before`. The current document has default branch `after`, and Alice
+    /// publishes only the branches in `published`, each pointing at the
+    /// merge commit.
+    fn merge_after_rename(
+        target: MergeTarget,
+        before: &str,
+        after: &str,
+        published: &[&str],
+    ) -> (Patch, RevisionId, git::Oid) {
         let base = git::Oid::from_str("cb18e95ada2bb38aadd8e6cef0963ce37a87add3").unwrap();
         let commit = git::Oid::from_str("518d5069f94c03427f694bb494ac1cd7d1339380").unwrap();
         let alice = SigningKey::mock(14);
@@ -3926,27 +3936,23 @@ mod test {
                 .verified()
                 .unwrap()
         };
-        // The merge is evaluated with a document whose default branch is
-        // `master`. The current document has default branch `main`, and
-        // Alice publishes only `refs/heads/main`.
-        let before = doc("master");
-        let after = doc("main");
+        let before = doc(before);
+        let after = doc(after);
 
         let mut repo = MockRepository::new(r#gen::<RepoId>(1), after);
         let mut refs = crate::storage::refs::Refs::new();
-        refs.insert(
-            git::fmt::qualified!("refs/heads/main").to_ref_string(),
-            commit,
-        );
+        for branch in published {
+            refs.insert(git::fmt::RefString::try_from(*branch).unwrap(), commit);
+        }
         repo.remotes.insert(
             *alice.public_key(),
             crate::storage::refs::arbitrary::signed_refs(refs, commit, &alice),
         );
 
-        let revision = RevisionId(arbitrary::entry_id(ObjectFormat::Sha1));
+        let revision = RevisionId(arbitrary::entry_id(repo.object_format()));
         let mut patch = Patch::new(
             cob::Title::new("My Patch").unwrap(),
-            MergeTarget::Delegates,
+            target,
             (
                 revision,
                 Revision::new(
@@ -3963,11 +3969,71 @@ mod test {
 
         apply_merge(&mut patch, &before, &repo, revision, commit, &alice);
 
+        (patch, revision, commit)
+    }
+
+    #[test]
+    fn patch_merge_after_default_branch_rename() {
+        let (patch, revision, commit) = merge_after_rename(
+            MergeTarget::Delegates,
+            "master",
+            "main",
+            &["refs/heads/main"],
+        );
+
         assert_eq!(
             *patch.state(),
             State::Merged { revision, commit },
             "the merge commit is found on `main`, the current default branch"
         );
+    }
+
+    #[test]
+    fn patch_merge_after_default_branch_rename_not_published() {
+        let (patch, _, _) = merge_after_rename(
+            MergeTarget::Delegates,
+            "master",
+            "main",
+            &["refs/heads/feature"],
+        );
+
+        assert!(
+            patch.merges.is_empty(),
+            "the merge commit is on neither `master` nor `main`"
+        );
+        assert!(!patch.is_merged());
+    }
+
+    #[test]
+    fn patch_merge_default_branch_removed_without_rename() {
+        let (patch, _, _) = merge_after_rename(
+            MergeTarget::Delegates,
+            "master",
+            "master",
+            &["refs/heads/main"],
+        );
+
+        assert!(
+            patch.merges.is_empty(),
+            "the default branch was not renamed, so `main` is not consulted"
+        );
+        assert!(!patch.is_merged());
+    }
+
+    #[test]
+    fn patch_merge_to_branch_after_default_branch_rename() {
+        let (patch, _, _) = merge_after_rename(
+            MergeTarget::Branch(TargetBranch::try_from("refs/heads/release").unwrap()),
+            "master",
+            "main",
+            &["refs/heads/main"],
+        );
+
+        assert!(
+            patch.merges.is_empty(),
+            "a patch targeting a branch is not found on the default branch"
+        );
+        assert!(!patch.is_merged());
     }
 
     /// The default branch keeps the quorum it had before rules were consulted.
