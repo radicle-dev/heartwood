@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,7 @@ impl MockStorage {
                             id,
                             doc,
                             remotes: HashMap::new(),
+                            ancestry: None,
                         },
                     )
                 })
@@ -140,6 +141,11 @@ pub struct MockRepository {
     pub id: RepoId,
     pub doc: DocAt,
     pub remotes: HashMap<NodeId, refs::SignedRefs>,
+    /// The `(ancestor, head)` pairs for which
+    /// [`ReadRepository::is_ancestor_of`] holds.
+    ///
+    /// If `None`, every commit is an ancestor of every other commit.
+    pub ancestry: Option<HashSet<(Oid, Oid)>>,
 }
 
 impl MockRepository {
@@ -155,6 +161,7 @@ impl MockRepository {
                 doc,
             },
             remotes: HashMap::default(),
+            ancestry: None,
         }
     }
 }
@@ -260,8 +267,11 @@ impl ReadRepository for MockRepository {
             .any(|sigrefs| sigrefs.at == oid || sigrefs.values().any(|oid_| *oid_ == oid)))
     }
 
-    fn is_ancestor_of(&self, _ancestor: Oid, _head: Oid) -> Result<bool, crate::git::raw::Error> {
-        Ok(true)
+    fn is_ancestor_of(&self, ancestor: Oid, head: Oid) -> Result<bool, crate::git::raw::Error> {
+        Ok(self
+            .ancestry
+            .as_ref()
+            .is_none_or(|pairs| pairs.contains(&(ancestor, head))))
     }
 
     fn blob(&self, _oid: Oid) -> Result<git::raw::Blob<'_>, git::raw::Error> {
